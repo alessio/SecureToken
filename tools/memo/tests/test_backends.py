@@ -55,6 +55,13 @@ class DiskBackendTest(unittest.TestCase):
             fh.write("{not json")
         self.assertIs(d.get_text("abcd"), MISSING)
 
+    def test_entry_that_is_not_utf8_is_a_miss(self):
+        d = DiskBackend(self.root, 10)
+        d.set_text("abcd", "1")
+        with open(d._path("abcd"), "wb") as fh:
+            fh.write(b"\xff\xfe\x80 not utf-8")
+        self.assertIs(d.get_text("abcd"), MISSING)
+
     def test_evicts_oldest_beyond_max_entries(self):
         d = DiskBackend(self.root, max_entries=2)
         for i, key in enumerate(["aa01", "aa02", "aa03"]):
