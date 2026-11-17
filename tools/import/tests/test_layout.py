@@ -1,0 +1,131 @@
+"""The committed manifest follows the S1.1 layout table (issue #3).
+
+These tests read tools/import/manifest.json. They pin the layout decisions: one canonical
+copy of each file, the canonical token, no dropped tree imported, no junk or build output,
+and changes limited to path fixes in configs and docs.
+"""
+import os
+import unittest
+
+from importcheck.junk import is_junk
+from importcheck.manifest import load_manifest
+
+MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")
+
+EXACT = {
+    "foundry/src/TwoFactorToken.sol": "contracts/src/TwoFactorToken.sol",
+    "foundry/run_mutants.py": "contracts/run_mutants.py",
+    "foundry/echidna.yaml": "contracts/echidna.yaml",
+    "foundry/foundry.toml": "contracts/foundry.toml",
+    "TwoFactorToken_flow_guide.pdf": "docs/guide/TwoFactorToken_flow_guide.pdf",
+    "README.md": "docs/secure-erc20-README.md",
+}
+PREFIXES = [
+    ("foundry/test/", "contracts/test/"),
+    ("authenticator/", "packages/authenticator-core/"),
+    ("js/", "packages/e2e-js/"),
+    ("console/", "apps/console/"),
+    ("apps/", "apps/mobile/"),
+    ("rust/", "ports/rust/"),
+    ("kotlin/", "ports/kotlin/"),
+    ("swift/", "ports/swift/"),
+    ("enterprise/", "enterprise/"),
+    ("migration/", "migration/"),
+    ("Experimental code/", "research/pending-enroll/"),
+    ("docs/", "docs/"),
+    ("diagrams/", "diagrams/"),
+    ("assets/", "assets/"),
+]
+BUILD_OUTPUTS = {"node_modules", "out", "cache", "target", ".build", "build", "echidna-corpus"}
+CHANGEABLE_EXTENSIONS = {".toml", ".md", ".sh"}   # configs, docs and run scripts
+
+
+def expected_target(source):
+    if source in EXACT:
+        return EXACT[source]
+    for src, dst in PREFIXES:
+        if source.startswith(src):
+            return dst + source[len(src):]
+    return None
+
+
+class LayoutTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = load_manifest(MANIFEST)
+        cls.by_target = {e.target: e for e in cls.manifest.entries}
+        cls.by_source = {e.source: e for e in cls.manifest.entries}
+        cls.dropped = {d.source: d for d in cls.manifest.dropped}
+
+    def test_every_entry_follows_the_layout_table(self):
+        for e in self.manifest.entries:
+            with self.subTest(source=e.source):
+                self.assertEqual(e.target, expected_target(e.source))
+
+    def test_canonical_token_is_v5_with_erc1271_unchanged(self):
+        e = self.by_target["contracts/src/TwoFactorToken.sol"]
+        self.assertEqual(e.source, "foundry/src/TwoFactorToken.sol")
+        self.assertIsNone(e.change)
+
+    def test_foundry_suite_and_tooling_are_imported(self):
+        for name in ("test/EnrollmentTest.t.sol", "test/TwoFactorHandler.sol",
+                     "test/TwoFactorInvariants.t.sol", "test/Vm.sol",
+                     "test/echidna/EchidnaTwoFactor.sol", "test/echidna/TokenUnderTest.sol",
+                     "run_mutants.py", "echidna.yaml", "foundry.toml"):
+            with self.subTest(name=name):
+                self.assertEqual(self.by_target["contracts/" + name].source, "foundry/" + name)
+
+    def test_every_component_is_imported(self):
+        for src, dst in PREFIXES:
+            with self.subTest(component=src):
+                self.assertTrue(any(t.startswith(dst) for t in self.by_target), dst)
+
+    def test_later_next_steps_status_and_root_only_docs_are_kept(self):
+        self.assertEqual(self.by_target["docs/next_steps_status.md"].source,
+                         "docs/next_steps_status.md")
+        self.assertIn("docs/enterprise_mpc_design.md", self.by_target)
+        older = self.dropped["foundry/docs/next_steps_status.md"]
+        self.assertIsNone(older.same_as)
+
+    def test_approved_binaries_are_imported(self):
+        for target in ("docs/guide/TwoFactorToken_flow_guide.pdf", "assets/hacker-workstation.jpg"):
+            self.assertIn(target, self.by_target)
+        for name in ("account_lifecycle", "architecture", "end_to_end_flow", "enrollment_flow",
+                     "recovery_state_machine", "transfer_flow"):
+            for ext in (".png", ".svg"):
+                self.assertIn(f"diagrams/{name}{ext}", self.by_target)
+
+    def test_duplicate_trees_and_ecdsa_only_copies_are_dropped(self):
+        for e in self.manifest.entries:
+            with self.subTest(source=e.source):
+                self.assertFalse(e.source.startswith(("foundry/foundry/", "foundry/contracts/",
+                                                      "contracts/")))
+                self.assertFalse(e.target.startswith("foundry/"))
+        for source in ("contracts/TwoFactorToken.sol", "foundry/contracts/TwoFactorToken.sol",
+                       "foundry/foundry/src/TwoFactorToken.sol", "foundry/README.md"):
+            self.assertIn(source, self.dropped)
+
+    def test_only_foundry_suite_files_come_from_foundry(self):
+        for e in self.manifest.entries:
+            if e.source.startswith("foundry/"):
+                with self.subTest(source=e.source):
+                    self.assertTrue(e.source in EXACT or e.source.startswith("foundry/test/"))
+
+    def test_no_junk_or_build_output(self):
+        for e in self.manifest.entries:
+            for path in (e.target, e.source):
+                parts = path.split("/")
+                with self.subTest(path=path):
+                    self.assertFalse(any(is_junk(p) for p in parts))
+                    self.assertFalse(BUILD_OUTPUTS.intersection(parts[:-1]))
+
+    def test_changes_are_path_fixes_in_configs_and_docs_only(self):
+        for e in self.manifest.entries:
+            if e.change is not None:
+                with self.subTest(target=e.target):
+                    self.assertIn(os.path.splitext(e.target)[1], CHANGEABLE_EXTENSIONS)
+                    self.assertTrue(e.change.startswith("Path fix:"), e.change)
+
+
+if __name__ == "__main__":
+    unittest.main()
