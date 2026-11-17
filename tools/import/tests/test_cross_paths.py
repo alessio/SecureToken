@@ -257,6 +257,8 @@ class RuntimeReferencesTest(unittest.TestCase):
 class NoZipLayoutReferencesTest(unittest.TestCase):
     """Test case 2: no tracked file under the component directories uses the ZIP layout."""
 
+    maxDiff = None  # list every offending file on failure
+
     def test_no_tracked_file_uses_the_zip_layout(self):
         try:
             out = subprocess.run(["git", "-C", REPO_ROOT, "ls-files", "-z", "--", *SCANNED_DIRS],
