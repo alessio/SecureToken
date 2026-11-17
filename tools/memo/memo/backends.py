@@ -76,8 +76,8 @@ class DiskBackend:
         try:
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-        except OSError:
-            return MISSING
+        except (OSError, UnicodeDecodeError):
+            return MISSING  # missing, unreadable or not UTF-8: treat as a miss
         try:
             json.loads(text)
         except ValueError:
