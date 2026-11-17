@@ -19,8 +19,16 @@ def encode(value) -> str:
 
 
 def decode(text: str):
-    """Return a fresh, independent value on every call."""
-    return json.loads(text)
+    """Parse standard JSON text, returning a fresh, independent value on every call.
+
+    Raises ValueError on invalid JSON, and on NaN, Infinity and -Infinity, which
+    ``json.loads`` would otherwise accept although they are not standard JSON.
+    """
+    return json.loads(text, parse_constant=_reject_constant)
+
+
+def _reject_constant(name):
+    raise ValueError(f"{name} is not standard JSON")
 
 
 def _same(a, b) -> bool:

@@ -1,6 +1,21 @@
-"""Deterministic input hashing: identical inputs give identical keys in any process."""
+"""Deterministic input hashing: identical inputs give identical keys in any process.
+
+``FORMAT`` versions the key derivation and the entry format. Bump it whenever either one
+changes. Every key then changes, so entries written under the old format become
+unreachable instead of being misread, and the disk LRU evicts them first, as the oldest.
+"""
 import hashlib
 import json
+
+FORMAT = "2"
+
+
+def _dumps(value) -> str:
+    """Compact JSON, with the separators of ``JSON.stringify``.
+
+    Unlike ``JSON.stringify``, non-ASCII is escaped as \\uXXXX (``ensure_ascii``).
+    """
+    return json.dumps(value, separators=(",", ":"))
 
 
 def _canon(value):
@@ -23,13 +38,13 @@ def _canon(value):
     if t in (list, tuple):
         return [t.__name__, [_canon(v) for v in value]]
     if t is dict:
-        return ["dict", sorted((json.dumps(_canon(k)), _canon(v)) for k, v in value.items())]
+        return ["dict", sorted((_dumps(_canon(k)), _canon(v)) for k, v in value.items())]
     if t in (set, frozenset):
-        return [t.__name__, sorted(json.dumps(_canon(v)) for v in value)]
+        return [t.__name__, sorted(_dumps(_canon(v)) for v in value)]
     raise TypeError(f"cannot hash value of type {t.__name__} for memoization")
 
 
 def stable_key(namespace: str, version: str, args: tuple, kwargs: dict) -> str:
-    payload = json.dumps([namespace, version, _canon(tuple(args)), _canon(dict(kwargs))],
-                         separators=(",", ":"))
+    """SHA-256 hex digest of ``[FORMAT, namespace, version, args, kwargs]`` in canonical form."""
+    payload = _dumps([FORMAT, namespace, version, _canon(tuple(args)), _canon(dict(kwargs))])
     return hashlib.sha256(payload.encode()).hexdigest()
