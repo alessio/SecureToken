@@ -1,0 +1,12 @@
+[profile.default]
+src = "src"
+test = "test"
+# Dependencies are read from ../packages/e2e-js/node_modules (run `npm install` in packages/e2e-js/ first).
+remappings = ["@openzeppelin/=../packages/e2e-js/node_modules/@openzeppelin/"]
+allow_paths = ["../packages/e2e-js/node_modules"]
+# Set solc to a solc 0.8.24 binary path if it is not on PATH, or pass `forge test --use <path>`.
+
+[invariant]
+runs = 256
+depth = 150
+fail_on_revert = false

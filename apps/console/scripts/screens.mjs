@@ -1,0 +1,25 @@
+// Takes screenshots of the console and the phone page in a connected state, for visual review.
+import os from 'node:os'; import path from 'node:path';
+import chromium from '@sparticuz/chromium'; import puppeteer from 'puppeteer-core';
+import { startLocalChain } from './chain.mjs'; import { buildSite, serveSite } from './site.mjs';
+const chain = await startLocalChain(8545);
+const dir = path.join(os.tmpdir(), 'twofa-screens'); buildSite(dir, chain);
+const server = await serveSite(dir, 8093);
+const b = await puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true });
+const c = await b.newPage(); await c.setViewport({ width: 900, height: 900 });
+await c.goto('http://localhost:8093/?testwallet=1', { waitUntil: 'networkidle0' });
+await c.click('#connect');
+await c.waitForFunction(() => document.getElementById('wallet-name').textContent.length > 0);
+await c.type('#device', '0x1563915e194D8CfBA1943570603F7606A3115508');
+await c.type('#guardian', '0x00000000000000000000000000000000000000E0');
+await c.click('#enroll');
+await c.waitForFunction(() => !document.getElementById('phone').hidden && document.getElementById('request-text').value);
+await c.screenshot({ path: '/tmp/screen-console.png', fullPage: true });
+const p = await b.newPage(); await p.setViewport({ width: 600, height: 900 });
+await p.goto('http://localhost:8093/phone.html', { waitUntil: 'networkidle0' });
+await p.$eval('#request', (el, v) => el.value = v, await c.$eval('#request-text', (el) => el.value));
+await p.click('#read');
+await p.waitForFunction(() => !document.getElementById('decision').hidden);
+await p.screenshot({ path: '/tmp/screen-phone.png', fullPage: true });
+await b.close(); server.close(); await chain.stop();
+console.log('screenshots written');

@@ -1,0 +1,17 @@
+{
+  "name": "two-factor-authenticator-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reference signing core for the TwoFactorToken authenticator app: validation, summary, EIP-712 digest, signing",
+  "scripts": {
+    "test": "node --test test/core.test.mjs test/vectors.test.mjs test/chain.test.mjs",
+    "vectors": "node vectors/generate.mjs"
+  },
+  "dependencies": {
+    "ethers": "^6.13.0",
+    "ganache": "^7.9.2",
+    "solc": "0.8.24",
+    "@openzeppelin/contracts": "5.0.2"
+  }
+}

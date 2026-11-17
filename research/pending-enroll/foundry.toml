@@ -1,0 +1,11 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = []
+remappings = ["@openzeppelin/=node_modules/@openzeppelin/"]
+allow_paths = ["node_modules"]
+
+[invariant]
+runs = 128
+depth = 120
+fail_on_revert = false

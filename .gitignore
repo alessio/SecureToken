@@ -3,3 +3,13 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Dependencies and build outputs of the imported components: never commit
+node_modules/
+out/
+cache/
+target/
+.build/
+echidna-corpus/
+crytic-export/
+ports/kotlin/build/

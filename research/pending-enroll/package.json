@@ -1,0 +1,9 @@
+{
+  "name": "enrollment-race-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prototype: cancel-key veto and delayed enrollment against a wallet-key thief. Research code, not audited.",
+  "dependencies": {
+    "@openzeppelin/contracts": "5.0.2"
+  }
+}

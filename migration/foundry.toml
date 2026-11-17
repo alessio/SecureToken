@@ -1,0 +1,11 @@
+[profile.default]
+src = "src"
+test = "test"
+# OpenZeppelin comes from the console's node_modules (run `npm install` in ../apps/console first).
+remappings = ["@openzeppelin/=../apps/console/node_modules/@openzeppelin/"]
+allow_paths = ["../apps/console/node_modules"]
+
+[invariant]
+runs = 128
+depth = 80
+fail_on_revert = false

@@ -12,3 +12,9 @@ jobs:
       # Gating tests never restore the shared memo cache (see CLAUDE.md §4).
       - name: Unit tests
         run: PYTHONPATH=tools/memo python -m unittest discover -s tools/memo/tests -v
+      - name: Import tool unit tests
+        run: PYTHONPATH=tools/import python -m unittest discover -s tools/import/tests -v
+      # The ZIP is not in CI: check every imported file against the SHA-256 recorded in
+      # tools/import/manifest.json, and that no .DS_Store / __MACOSX / ._* junk is committed.
+      - name: Verify imported files against the manifest
+        run: python tools/import/verify_import.py

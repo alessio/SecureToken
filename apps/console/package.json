@@ -1,0 +1,26 @@
+{
+  "name": "two-factor-token-console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "2FA console: a working browser app (MetaMask via EIP-6963, QR transport to the phone), tests, and a local test chain",
+  "scripts": {
+    "abi": "node src/build-abi.mjs",
+    "test": "node --test test/sync.test.mjs test/transport.test.mjs test/discovery.test.mjs test/flows.e2e.test.mjs",
+    "web": "node web/serve.mjs",
+    "web:build": "node web/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.0.2",
+    "ethers": "6.17.0",
+    "ganache": "7.9.2",
+    "qr-creator": "1.0.0",
+    "solc": "0.8.24"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "153.0.0",
+    "puppeteer-core": "25.16.0"
+  }
+}
