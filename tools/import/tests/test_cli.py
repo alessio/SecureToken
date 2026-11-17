@@ -61,6 +61,14 @@ class CliTest(unittest.TestCase):
         self.assertIn("manifest", err)
         self.assertEqual(out, "")
 
+    def test_manifest_that_is_not_utf8_exits_two(self):
+        with open(self.manifest, "wb") as f:
+            f.write(b'{"version": 1, "files": {}, "description": "\xff"}')
+        code, out, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("UTF-8", err)
+        self.assertEqual(out, "")
+
     def test_missing_root_exits_two(self):
         code, _, err = self.run_cli_with_root(os.path.join(self.etc, "absent"))
         self.assertEqual(code, 2)

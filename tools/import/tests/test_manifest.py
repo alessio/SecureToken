@@ -167,6 +167,14 @@ class LoadManifestTest(unittest.TestCase):
             with self.assertRaises(ManifestError):
                 load_manifest(os.path.join(root, "absent.json"))
 
+    def test_file_that_is_not_utf8_is_a_manifest_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "manifest.json")
+            with open(path, "wb") as f:
+                f.write(b'{"version": 1, "files": {}, "description": "\xff"}')
+            with self.assertRaises(ManifestError):
+                load_manifest(path)
+
 
 if __name__ == "__main__":
     unittest.main()
