@@ -1,6 +1,6 @@
-# Plan (draft for review): import and harden "Secure ERC20" (TwoFactorToken)
+# Plan 0001: import and harden "Secure ERC20" (TwoFactorToken)
 
-Status: **awaiting your approval.** Once approved, this becomes a `type:plan` issue, and each item below becomes a `type:spec` sub-issue, run through the Adviser → Researcher → Implementer → Reviewer flow in `CLAUDE.md`.
+Status: **approved 2026-11-17.** It is tracked as a `type:plan` issue, and each item below becomes a `type:spec` sub-issue, run through the Adviser → Researcher → Implementer → Reviewer flow in `CLAUDE.md`.
 
 ## 1. What the ZIP contains (findings)
 
@@ -92,8 +92,8 @@ Each spec is one PR, written tests first. Order matters: nothing is changed unti
 ### Out of scope (blocked outside this environment)
 Native app builds and device biometric tests, real MetaMask and hardware-wallet runs, MPC integration, and the independent security audit. Each gets a tracking issue labelled `status:blocked`.
 
-## 3. Decisions needed from you
-1. Phase 0: may I open a PR from the setup branch to `main`, or push directly?
-2. Canonical token (S2.1): v5 + ERC-1271 with the EIP-7702 fix? (recommended)
-3. Seed backup (S3.3): BIP-39/BIP-32 or raw key?
-4. Should the large binaries (the 1.5 MB PDF, 13 PNG/SVG diagrams and the 190 KB photo) be committed, or kept out of git?
+## 3. Decisions (approved 2026-11-17)
+1. Phase 0: a PR from the setup branch to `main`.
+2. Canonical token (S2.1): v5 + ERC-1271 with the EIP-7702 recorded-kind fix.
+3. Seed backup (S3.3): BIP-39/BIP-32 derivation, with vectors in every core.
+4. Binaries (the PDF, diagrams and photo) are committed.
