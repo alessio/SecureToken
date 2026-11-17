@@ -46,7 +46,8 @@ class SpecTagTest(unittest.TestCase):
         for reason in ("S1.1b(#19): no space", "S1.1b (#19) missing colon", "S1.1b (19): no hash",
                        "s1.1b (#19): lower case", "S1.1b (#19):no space after colon",
                        "S (#19): no id", "S1.1b (#): no issue", "S1.1B (#19): upper-case suffix",
-                       " S1.1b (#19): leading space", "1.1b (#19): no S"):
+                       " S1.1b (#19): leading space", "1.1b (#19): no S",
+                       "S1. (#19): trailing dot", "S1..1b (#19): empty group"):
             with self.subTest(reason=reason):
                 self.assertNotEqual(change_reason_problems("packages/e2e-js/test_v5.js", reason), [])
 

@@ -147,6 +147,14 @@ class JoinReferenceTest(unittest.TestCase):
         self.assertEqual(join_reference("apps/console/src", ["..", "..", "..", "contracts", "src", "T.sol"]),
                          "contracts/src/T.sol")
 
+    def test_dot_dot_removes_the_last_segment(self):
+        # A `..` that climbs only part of the way must drop the last segment, not the first
+        # (the last case is vectors.test.mjs's path.join(here, '..', 'vectors', 'vectors.json')).
+        self.assertEqual(join_reference("a/b", ["..", "c"]), "a/c")
+        self.assertEqual(join_reference("a", ["x", "..", "y"]), "a/y")
+        self.assertEqual(join_reference("packages/authenticator-core/test", ["..", "vectors", "vectors.json"]),
+                         "packages/authenticator-core/vectors/vectors.json")
+
     def test_components_may_hold_several_segments(self):
         self.assertEqual(join_reference("", ["packages/authenticator-core/vectors/vectors.json"]),
                          "packages/authenticator-core/vectors/vectors.json")
