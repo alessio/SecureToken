@@ -2,18 +2,23 @@ name: CI
 on:
   pull_request:
   push: {branches: [main]}
+permissions: {contents: read}
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       # Gating tests never restore the shared memo cache (see CLAUDE.md §4).
       - name: Unit tests
         run: PYTHONPATH=tools/memo python -m unittest discover -s tools/memo/tests -v
       - name: Import tool unit tests
         run: PYTHONPATH=tools/import python -m unittest discover -s tools/import/tests -v
+      # Lints every workflow: SHA-pinned actions, top-level permissions, and no memo cache
+      # outside nightly.yml (tools/ci/README.md).
+      - name: CI tool unit tests and workflow lint
+        run: PYTHONPATH=tools/ci python -m unittest discover -s tools/ci/tests -v
       # The ZIP is not in CI: check every imported file against the SHA-256 recorded in
       # tools/import/manifest.json, and that no .DS_Store / __MACOSX / ._* junk is committed.
       - name: Verify imported files against the manifest
