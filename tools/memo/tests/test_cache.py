@@ -62,6 +62,57 @@ class MemoizeTest(unittest.TestCase):
         self.assertEqual(calls, [1])
         self.assertEqual(self.disk.stats()["entries"], 0)
 
+    def _returning(self, value, disk):
+        @memoize(namespace="t.ret." + repr(value), version="1", disk=disk)
+        def f():
+            return value
+        return f
+
+    def test_non_json_results_raise_on_every_call_with_and_without_disk(self):
+        for disk in (self.disk, None):
+            for bad in [(1, 2), {1: "a"}, {1: "a", "1": "b"}, float("nan"), object()]:
+                f = self._returning(bad, disk)
+                with self.subTest(bad=repr(bad), disk=disk is not None):
+                    with self.assertRaises(TypeError):
+                        f()
+                    with self.assertRaises(TypeError):
+                        f()
+        self.assertEqual(self.disk.stats()["entries"], 0)
+
+    def test_every_tier_returns_equal_values(self):
+        value = {"a": [1, {"b": 2.5}], "c": None}
+        first, _ = self._returning(value, self.disk), None
+        self.assertEqual(first(), value)          # computed
+        self.assertEqual(first(), value)          # memory tier
+        self.assertEqual(self._returning(value, self.disk)(), value)  # disk tier
+
+    def test_returned_values_are_isolated_from_the_cache(self):
+        square, _ = self._counted()
+        calls = []
+
+        @memoize(namespace="t.list", version="1", disk=self.disk)
+        def lst():
+            calls.append(1)
+            return [1, 2]
+
+        lst().append(99)
+        lst().append(99)
+        self.assertEqual(lst(), [1, 2])
+        self.assertEqual(len(calls), 1)
+
+    def test_disk_write_failure_warns_and_still_returns(self):
+        class FailingDisk(DiskBackend):
+            def set_text(self, key, text):
+                raise OSError("disk full")
+
+        @memoize(namespace="t.fail", version="1",
+                 disk=FailingDisk(self.tmp.name, max_entries=10))
+        def f(x):
+            return x + 1
+
+        with self.assertWarns(RuntimeWarning):
+            self.assertEqual(f(1), 2)
+
     def test_exposes_info_but_no_clear(self):
         square, _ = self._counted()
         square(2)

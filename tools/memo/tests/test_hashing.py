@@ -26,6 +26,30 @@ class StableKeyTest(unittest.TestCase):
         k = stable_key("ns", "1", (b"\x00\xff", [1, {"x": (2, 3)}]), {})
         self.assertRegex(k, r"^[0-9a-f]{64}$")
 
+    def test_set_and_frozenset_differ(self):
+        self.assertNotEqual(stable_key("ns", "1", ({1},), {}),
+                            stable_key("ns", "1", (frozenset({1}),), {}))
+
+    def test_subclasses_rejected(self):
+        class bytes_(str):
+            pass
+        bytes_.__name__ = "bytes"
+
+        class MyDict(dict):
+            pass
+
+        for bad in (bytes_("ab"), MyDict(a=1), _IntSub(1)):
+            with self.subTest(bad=type(bad)), self.assertRaises(TypeError):
+                stable_key("ns", "1", (bad,), {})
+
+    def test_bool_and_int_differ(self):
+        self.assertNotEqual(stable_key("ns", "1", (True,), {}),
+                            stable_key("ns", "1", (1,), {}))
+
     def test_unhashable_type_rejected(self):
         with self.assertRaises(TypeError):
             stable_key("ns", "1", (object(),), {})
+
+
+class _IntSub(int):
+    pass
