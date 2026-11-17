@@ -3,6 +3,7 @@ import unittest
 
 from memo.backends import DiskBackend
 from memo.cache import memoize
+from memo.hashing import stable_key
 
 
 class MemoizeTest(unittest.TestCase):
@@ -120,3 +121,46 @@ class MemoizeTest(unittest.TestCase):
         info = square.cache_info()
         self.assertEqual((info["hits"], info["misses"]), (1, 1))
         self.assertFalse(hasattr(square, "cache_clear"))
+
+
+# The key that the format-1 derivation (before #17) gives for namespace "ns", version "1", args (3,).
+FORMAT_1_KEY_SQ_3 = "8938f86a3b5e82e09c846b1f7aa4fca53a6e791e26e72f516735b9b09a86ac3a"
+
+# Entry texts that json.loads accepts but that are not standard JSON (spec #17, T4).
+NON_STANDARD_ENTRIES = ["NaN", "[1,NaN]", '{"a":Infinity}', "-Infinity"]
+
+
+class KeyFormatAndStrictReadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.disk = DiskBackend(self.tmp.name, max_entries=100)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_entries_written_under_the_old_key_format_are_unreachable(self):
+        self.disk.set_text(FORMAT_1_KEY_SQ_3, '{"v":9}')
+
+        @memoize(namespace="ns", version="1", disk=self.disk)
+        def sq(x):
+            return x * x
+
+        self.assertEqual(sq(3), 9)
+        self.assertEqual(sq.cache_info()["misses"], 1)
+
+    def test_non_standard_constants_on_disk_are_recomputed(self):
+        for i, text in enumerate(NON_STANDARD_ENTRIES):
+            with self.subTest(entry=text):
+                calls = []
+
+                @memoize(namespace="t.strict", version="1", disk=self.disk)
+                def f(x):
+                    calls.append(x)
+                    return [x]
+
+                key = stable_key("t.strict", "1", (i,), {})
+                self.disk.set_text(key, text)
+                self.assertEqual(f(i), [i])
+                self.assertEqual(calls, [i])
+                self.assertEqual(f.cache_info()["misses"], 1)
+                self.assertEqual(self.disk.get_text(key), f"[{i}]")  # the entry was rewritten

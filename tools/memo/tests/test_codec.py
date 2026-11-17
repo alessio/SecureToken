@@ -20,3 +20,16 @@ class CodecTest(unittest.TestCase):
         a, b = decode(text), decode(text)
         a["l"].append(2)
         self.assertEqual(b, {"l": [1]})
+
+    def test_decode_rejects_non_standard_constants(self):
+        for text in ["NaN", "Infinity", "-Infinity", "[1,NaN]", '{"a":Infinity}']:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                decode(text)
+
+    def test_decode_rejects_invalid_json_with_value_error(self):
+        with self.assertRaises(ValueError):
+            decode("{not json")
+
+    def test_decode_keeps_strings_and_finite_floats(self):
+        self.assertEqual(decode('"NaN"'), "NaN")
+        self.assertEqual(decode("[1.5]"), [1.5])
