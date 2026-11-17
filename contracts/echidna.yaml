@@ -1,0 +1,9 @@
+testMode: "property"
+testLimit: 200000
+seqLen: 100
+maxTimeDelay: 1209600
+maxBlockDelay: 1000
+corpusDir: "echidna-corpus"
+coverage: true
+deployer: "0x10000"
+sender: ["0x10000", "0x20000", "0x30000"]

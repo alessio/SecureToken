@@ -1,0 +1,17 @@
+{
+  "name": "two-factor-token-tools",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Node tooling for TwoFactorToken v5: end-to-end tests on an in-process EVM, and a model-based fuzzer",
+  "scripts": {
+    "test": "node test_v5.js",
+    "fuzz": "node fuzz.js run 1 300",
+    "fuzz:long": "for s in 1 2 3 4 5; do node fuzz.js run $s 500; done"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.0.2",
+    "ethers": "^6.13.0",
+    "ganache": "^7.9.2",
+    "solc": "0.8.24"
+  }
+}

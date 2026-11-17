@@ -1,0 +1,14 @@
+import os from 'node:os'; import path from 'node:path';
+import chromium from '@sparticuz/chromium'; import puppeteer from 'puppeteer-core';
+import { buildSite, serveSite } from './site.mjs';
+const dir = path.join(os.tmpdir(), 'twofa-dbg'); buildSite(dir, { chainId: 1337, rpcUrl: 'http://127.0.0.1:8545', owner: '0x0000000000000000000000000000000000000001', token: '0x0000000000000000000000000000000000000002' });
+const server = await serveSite(dir, 8092);
+const b = await puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true });
+const p = await b.newPage();
+p.on('console', (m) => console.log('console:', m.type(), m.text()));
+p.on('pageerror', (e) => console.log('pageerror:', e.message));
+p.on('requestfailed', (r) => console.log('requestfailed:', r.url(), r.failure()?.errorText));
+p.on('response', (r) => { if (r.status() >= 400) console.log('http', r.status(), r.url()); });
+await p.goto('http://localhost:8092/phone.html', { waitUntil: 'networkidle0' });
+console.log('address text:', JSON.stringify(await p.$eval('#address', (e) => e.textContent)));
+await b.close(); server.close();

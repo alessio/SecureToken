@@ -1,0 +1,349 @@
+{
+  "description": "Reference vectors for the TwoFactorToken authenticator core. Native implementations must match every field.",
+  "policy": {
+    "now": 1800000000,
+    "chains": {
+      "1337": {
+        "contracts": [
+          "0x00000000000000000000000000000000000000c0"
+        ],
+        "tokens": {
+          "0x00000000000000000000000000000000000000c0": {
+            "symbol": "T2F",
+            "decimals": 18
+          }
+        }
+      }
+    }
+  },
+  "deviceKey": "0x1111111111111111111111111111111111111111111111111111111111111111",
+  "deviceAddress": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+  "positive": [
+    {
+      "id": "transfer-basic",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "40000000000000000000",
+          "nonce": "3",
+          "deadline": "1800000600"
+        }
+      },
+      "primaryType": "SecureTransfer",
+      "digest": "0x7cb44a2205cacc8f31ebe0bc59d9adc84579f91ddbd4ee9363e0850482ca378e",
+      "summary": [
+        "Send 40.0 T2F",
+        "From 0x00000000000000000000000000000000000000A1",
+        "To 0x00000000000000000000000000000000000000B0",
+        "Nonce 3, expires at 2027-01-15T08:10:00.000Z"
+      ],
+      "signature": "0x0c865a2ef7706138bf3e0025407a8211ad0864d91c028b8ac9a5207449817353448666079679bc057a69626652574ac442b52b69c8ba62d69aee01395ce3ae6a1c"
+    },
+    {
+      "id": "transfer-max-window",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "1",
+          "nonce": "0",
+          "deadline": "1800000900"
+        }
+      },
+      "primaryType": "SecureTransfer",
+      "digest": "0xf885bee22953113c6204c5cf58fe91833b8d769491fe85dd4aaee0ac8d5f363f",
+      "summary": [
+        "Send 0.000000000000000001 T2F",
+        "From 0x00000000000000000000000000000000000000A1",
+        "To 0x00000000000000000000000000000000000000B0",
+        "Nonce 0, expires at 2027-01-15T08:15:00.000Z"
+      ],
+      "signature": "0xc367b4e0bdabb718378fb6a09f1fc22446ac53ac81562067628414edf6facd192a0165b22e6859db0fa678204b6e2c8dea4461ecf7f6e29f9f15b58ae96d94b11c"
+    },
+    {
+      "id": "enroll-with-roles",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "Enroll",
+        "message": {
+          "account": "0x00000000000000000000000000000000000000a1",
+          "authenticator": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+          "guardian": "0x00000000000000000000000000000000000000e0",
+          "backup": "0x00000000000000000000000000000000000000f0",
+          "nonce": "0",
+          "deadline": "1800003600"
+        }
+      },
+      "primaryType": "Enroll",
+      "digest": "0x24fed0074ddf86f669c75151736e998c9e821f810b9550236ac111ba9ab216fb",
+      "summary": [
+        "Enroll account 0x00000000000000000000000000000000000000A1",
+        "Device 0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+        "Guardian 0x00000000000000000000000000000000000000E0",
+        "Backup 0x00000000000000000000000000000000000000F0"
+      ],
+      "signature": "0x3b6a2f566d5a28b2f0eac31298c5b582bcd8ea1a7d8aa31dd8a8bdb51737a08650af702de36ac5ad090baf9db561be517053d489aef82b496c52b731aacbda6c1c"
+    },
+    {
+      "id": "enroll-no-roles",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "Enroll",
+        "message": {
+          "account": "0x00000000000000000000000000000000000000a1",
+          "authenticator": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+          "guardian": "0x0000000000000000000000000000000000000000",
+          "backup": "0x0000000000000000000000000000000000000000",
+          "nonce": "0",
+          "deadline": "1800003600"
+        }
+      },
+      "primaryType": "Enroll",
+      "digest": "0x8d5c669fc1df4b5acce34f087f49592d5b768ef45b58300b958d424771c12613",
+      "summary": [
+        "Enroll account 0x00000000000000000000000000000000000000A1",
+        "Device 0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+        "Guardian none",
+        "Backup none"
+      ],
+      "signature": "0xa09cc45f3646bc993621768d5ad99e29a823d4cf71f160db8e01291ee3b66780489086a344351815aa87b1fbe92ea8e9289fe7d92133a10eea2d9594fe89b7fe1b"
+    },
+    {
+      "id": "disable-2fa",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SetAuthenticator",
+        "message": {
+          "account": "0x00000000000000000000000000000000000000a1",
+          "newAuthenticator": "0x0000000000000000000000000000000000000000",
+          "nonce": "5",
+          "deadline": "1800003600"
+        }
+      },
+      "primaryType": "SetAuthenticator",
+      "digest": "0x827b366c8213136ea645c31b507dc763f3ab46533187bcd26e0af636beb02f0d",
+      "summary": [
+        "Change device for 0x00000000000000000000000000000000000000A1",
+        "New device none (disables 2FA, account becomes Locked)"
+      ],
+      "signature": "0x84b59783d101a920fa8f0e3a0e38ca68a76d83e6fd395f75eecc58d7948d02292aae1408c162610ee7c0fe232dde5a81ce7ce34b182050b155c848e6d76487d31b"
+    },
+    {
+      "id": "set-guardian",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SetGuardian",
+        "message": {
+          "account": "0x00000000000000000000000000000000000000a1",
+          "newGuardian": "0x00000000000000000000000000000000000000e0",
+          "nonce": "6",
+          "deadline": "1800003600"
+        }
+      },
+      "primaryType": "SetGuardian",
+      "digest": "0x2ab0eeab6eb86cfd7a924727d01e1ffde173f4714078b264189576a9b45014eb",
+      "summary": [
+        "Change guardian for 0x00000000000000000000000000000000000000A1",
+        "New guardian 0x00000000000000000000000000000000000000E0"
+      ],
+      "signature": "0x61c749862dbd08a3752fa20c6b9c2c9761f0c5fb8966d41e4290023403677a20136d803ec42cdf28fdcc5cee65bff215113fc2a44ec99eb05c93a0d53b8e64111b"
+    },
+    {
+      "id": "set-backup",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SetBackup",
+        "message": {
+          "account": "0x00000000000000000000000000000000000000a1",
+          "newBackup": "0x00000000000000000000000000000000000000f0",
+          "nonce": "7",
+          "deadline": "1800003600"
+        }
+      },
+      "primaryType": "SetBackup",
+      "digest": "0xe8fd1e7340bc32e68341bfb5ebba5158c2d7570f41da0d1506aa87264e152503",
+      "summary": [
+        "Change backup for 0x00000000000000000000000000000000000000A1",
+        "New backup 0x00000000000000000000000000000000000000F0"
+      ],
+      "signature": "0x0391293083ccb45740daf4fc27614b64f4e3a00295831a207495995d85770036376ce0290d1fdc8568b27a4cbdca95bbcca3d83fdf02c60e53c2668a650a40691c"
+    }
+  ],
+  "negative": [
+    {
+      "id": "reject-unknown-type",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "Permit",
+        "message": {}
+      },
+      "expectedError": "unknown primaryType"
+    },
+    {
+      "id": "reject-other-chain",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "1",
+          "nonce": "0",
+          "deadline": "1800000600"
+        }
+      },
+      "expectedError": "chainId 1 is not on the allowlist"
+    },
+    {
+      "id": "reject-unlisted-contract",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000ff"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "1",
+          "nonce": "0",
+          "deadline": "1800000600"
+        }
+      },
+      "expectedError": "verifyingContract is not on the allowlist"
+    },
+    {
+      "id": "reject-extra-field",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "1",
+          "nonce": "0",
+          "deadline": "1800000600",
+          "memo": "hi"
+        }
+      },
+      "expectedError": "message fields must be exactly"
+    },
+    {
+      "id": "reject-negative-amount",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "-1",
+          "nonce": "0",
+          "deadline": "1800000600"
+        }
+      },
+      "expectedError": "amount must be a non-negative integer"
+    },
+    {
+      "id": "reject-expired",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "1",
+          "nonce": "0",
+          "deadline": "1799999999"
+        }
+      },
+      "expectedError": "deadline has passed"
+    },
+    {
+      "id": "reject-window-too-long",
+      "request": {
+        "domain": {
+          "name": "TwoFactorToken",
+          "version": "1",
+          "chainId": 1337,
+          "verifyingContract": "0x00000000000000000000000000000000000000c0"
+        },
+        "primaryType": "SecureTransfer",
+        "message": {
+          "from": "0x00000000000000000000000000000000000000a1",
+          "to": "0x00000000000000000000000000000000000000b0",
+          "amount": "1",
+          "nonce": "0",
+          "deadline": "1800000901"
+        }
+      },
+      "expectedError": "more than 900 seconds away"
+    }
+  ]
+}

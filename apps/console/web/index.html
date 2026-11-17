@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>2FA console (TwoFactorToken)</title>
+  <script type="importmap">
+    { "imports": {
+        "ethers": "./vendor/ethers/index.js",
+        "qr-creator": "./vendor/qr/qr-creator.js",
+        "console/": "./vendor/console/"
+    } }
+  </script>
+  <style>
+    body { font: 15px system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+    fieldset { margin-bottom: 1.1rem; border: 1px solid #ccc; border-radius: 8px; padding: .8rem 1rem; }
+    input { margin: .2rem 0; }
+    .lines { background: #f5f7fa; border-radius: 6px; padding: .6rem .9rem; font-family: ui-monospace, monospace; font-size: 13px; }
+    .warn { color: #7a1010; }
+    .bad { color: #9b1c1c; font-weight: 600; }
+    .ok { color: #14532d; }
+    textarea { width: 100%; height: 3.5rem; font-family: ui-monospace, monospace; font-size: 12px; }
+    #request-text { height: 4.5rem; }
+    canvas#qr { display: block; margin: .5rem 0; }
+  </style>
+</head>
+<body>
+  <h1>2FA console</h1>
+  <p class="warn">Check the account, the amount and the recipient on the phone before you approve. This page never holds a key.</p>
+
+  <fieldset>
+    <legend>1. Wallet</legend>
+    <button id="connect">Connect wallet</button>
+    <div id="wallet">not connected</div>
+    <label>Phone device address <input id="device" size="44" placeholder="0x… (shown on the phone)"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Enroll the account (once)</legend>
+    <label>Guardian address <input id="guardian" size="44" placeholder="0x… (optional)"></label><br>
+    <label>Backup address <input id="backup" size="44" placeholder="0x… (optional)"></label><br>
+    <button id="enroll">Enroll with phone</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. Send tokens</legend>
+    <label>To <input id="to" size="44" placeholder="0x…"></label><br>
+    <label>Amount <input id="amount" size="14" placeholder="10.5"></label>
+    <button id="send">Send with phone</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>4. Disable 2FA</legend>
+    <button id="disable">Disable with phone</button>
+  </fieldset>
+
+  <fieldset id="phone" hidden>
+    <legend>Phone approval</legend>
+    <div>Check these lines on the phone:</div>
+    <div id="lines" class="lines"></div>
+    <canvas id="qr" width="260" height="260" aria-label="request QR code"></canvas>
+    <div>Request text (copy it to the phone page, or scan the QR code):</div>
+    <textarea id="request-text" readonly></textarea>
+    <button id="copy-request">Copy request</button>
+    <div>When the phone shows its response, paste it here:</div>
+    <textarea id="response" placeholder="twofa:sig:1:…"></textarea>
+    <button id="submit-response">Use this response</button>
+    <button id="cancel-phone">Cancel</button>
+  </fieldset>
+
+  <div id="status" role="status"></div>
+
+  <script type="module" src="./app.mjs"></script>
+  <script type="module">
+    // Test wallet: only when the page is opened with ?testwallet=1. It is NOT MetaMask.
+    if (new URLSearchParams(location.search).has('testwallet')) await import('./test-wallet.mjs');
+  </script>
+</body>
+</html>
