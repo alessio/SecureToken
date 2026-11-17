@@ -10,5 +10,6 @@ Closes #
 - [ ] Edge and failure cases are tested
 - [ ] Code is modular, with a clear public interface and no hidden global state
 - [ ] Memoized functions are pure, have a unique namespace, and bump the version if behaviour changed
+- [ ] No memoized function takes or returns secrets (keys, seeds, mnemonics, passwords)
 - [ ] No secrets in logs. Token comparisons are constant-time.
 - [ ] Docs updated

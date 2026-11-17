@@ -2,6 +2,7 @@
 import argparse
 import sys
 
+from .admin import clear_cache
 from .backends import DiskBackend
 
 
@@ -21,7 +22,7 @@ def main(argv=None) -> int:
         return 0
     if not args.yes:
         parser.error("refusing to clear the shared cache without --yes")
-    print(f"cleared {backend.clear()} entries from {backend.root}")
+    print(f"cleared {clear_cache(backend.root)} entries from {backend.root}")
     return 0
 
 

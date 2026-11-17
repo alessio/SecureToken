@@ -30,7 +30,7 @@ Each role runs as its own Claude Code session ("thread"), and is also defined as
 | **Implementer** | `implementer` | Opus, xhigh | Writes code, tests and docs from specs, opens PRs |
 | **Reviewer** | `reviewer` | Opus, max | Reviews PRs critically and merges them (separate thread from the implementer) |
 
-Any thread that hits a hard problem consults the Adviser by commenting on the issue with `@adviser` in the text (no GitHub mention), adding the `role:adviser` label, and, where possible, messaging the Adviser session.
+Any thread that hits a hard problem consults the Adviser by commenting on the issue with `` `@adviser` `` written inside backticks (a bare `@adviser` is a real GitHub mention), adding the `role:adviser` label, and, where possible, messaging the Adviser session.
 
 ## 3. Engineering rules (non-negotiable)
 - **Modular**: small single-purpose modules with explicit public interfaces and no hidden global state.
@@ -44,16 +44,19 @@ Use `@memoize` for pure, deterministic, expensive functions so threads reuse eac
 ```python
 from memo import memoize
 
-@memoize(namespace="token.derive_key", version="1", maxsize=1024)
-def derive_key(salt: bytes, rounds: int) -> str: ...
+@memoize(namespace="vectors.enroll_digest", version="1", maxsize=1024)
+def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 ```
 
-- Inputs are hashed with SHA-256 over a canonical, type-tagged encoding. Results must be JSON-serialisable.
+- **Never memoize a function whose inputs or outputs contain secrets** (private keys, seeds or mnemonics, passwords, device keys, KDF outputs). Entries are stored in plaintext. Their filenames are unsalted hashes of the inputs, so a low-entropy secret input can be brute-forced from the filename. CI also uploads entries to the Actions cache. Reviewers block any PR that breaks this rule.
+- Inputs are hashed with SHA-256 over a canonical encoding tagged with each value's exact type (subclasses are rejected).
+- Results must be **plain JSON**: lists, str-keyed dicts, str, int, finite floats, bool and None. Anything that does not round-trip exactly (tuples, int keys, NaN, bytes, objects) raises `TypeError` on every call, with or without disk. Every call returns a fresh copy, so callers cannot corrupt the cache, and both tiers return identical values.
+- If a write to the shared cache fails, the call warns and still returns its result.
 - There are two layers: an in-process LRU (`maxsize`) in front of a shared on-disk LRU (default 10,000 entries).
 - **Bump `version` whenever the function's behaviour changes.** Each `namespace` must be globally unique.
 - **Never commit cache data.** It lives in `$MEMO_CACHE_DIR` (default `~/.cache/securetoken/memo`, outside the repo). `.memo-cache/` is gitignored in case it is pointed inside the repo.
 - Every thread that shares a machine or mount sees the same entries. To share across machines, point `MEMO_CACHE_DIR` at a shared mount.
-- **Clearing is only done manually or by the daily CI job.** Code must never clear the cache, and the decorator deliberately exposes no `cache_clear`. To clear manually: `PYTHONPATH=tools/memo python3 -m memo clear --yes`.
+- **Clearing is only done manually or by the daily CI job.** Code must never clear the cache: the decorator exposes no `cache_clear`, and clearing lives only in `memo.admin` and the CLI. The daily job clears the GitHub Actions copies; local and shared-mount caches are cleared by hand. Gating test jobs never restore the cache, so stale entries cannot hide a regression. Only expensive, non-gating jobs, such as vector generation or fuzzing, may restore it. To clear manually: `PYTHONPATH=tools/memo python3 -m memo clear --yes`.
 
 ## 5. Commands
 - Run all tests: `PYTHONPATH=tools/memo python3 -m unittest discover -s tools/memo/tests`

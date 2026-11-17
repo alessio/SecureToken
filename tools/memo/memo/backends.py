@@ -1,7 +1,8 @@
-"""Storage backends: an in-process LRU and a shared on-disk LRU."""
+"""Storage backends: an in-process LRU and a shared on-disk LRU. Both store JSON text."""
 import json
 import os
 import tempfile
+import threading
 from collections import OrderedDict
 from pathlib import Path
 
@@ -18,30 +19,47 @@ def default_cache_dir() -> Path:
 
 
 class MemoryLRU:
+    """Thread-safe in-process LRU."""
+
     def __init__(self, maxsize: int):
         if maxsize <= 0:
             raise ValueError("maxsize must be positive")
         self.maxsize = maxsize
         self._data = OrderedDict()
+        self._lock = threading.Lock()
 
     def __len__(self):
-        return len(self._data)
+        with self._lock:
+            return len(self._data)
 
     def get(self, key):
-        if key not in self._data:
-            return MISSING
-        self._data.move_to_end(key)
-        return self._data[key]
+        with self._lock:
+            if key not in self._data:
+                return MISSING
+            self._data.move_to_end(key)
+            return self._data[key]
 
     def set(self, key, value):
-        self._data[key] = value
-        self._data.move_to_end(key)
-        while len(self._data) > self.maxsize:
-            self._data.popitem(last=False)
+        with self._lock:
+            self._data[key] = value
+            self._data.move_to_end(key)
+            while len(self._data) > self.maxsize:
+                self._data.popitem(last=False)
+
+
+def _stat(path: Path):
+    """stat() that tolerates entries removed concurrently by another thread or process."""
+    try:
+        return path.stat()
+    except FileNotFoundError:
+        return None
 
 
 class DiskBackend:
-    """JSON-only (no pickle) file-per-entry store; recency tracked by mtime."""
+    """File-per-entry store of JSON text, shared by every thread on the machine/mount.
+
+    Recency is tracked by mtime. Deliberately has no ``clear``: see ``memo.admin``.
+    """
 
     def __init__(self, root=None, max_entries: int = 10_000):
         self.root = Path(root) if root else default_cache_dir()
@@ -53,48 +71,48 @@ class DiskBackend:
     def _entries(self):
         return list(self.root.glob("*/*.json")) if self.root.exists() else []
 
-    def get(self, key):
+    def get_text(self, key):
         path = self._path(key)
         try:
             with open(path, encoding="utf-8") as fh:
-                value = json.load(fh)["v"]
-        except (OSError, ValueError, KeyError, TypeError):
+                text = fh.read()
+        except OSError:
             return MISSING
+        try:
+            json.loads(text)
+        except ValueError:
+            return MISSING  # corrupt entry: treat as a miss
         try:
             os.utime(path)
         except OSError:
             pass
-        return value
+        return text
 
-    def set(self, key, value):
-        try:
-            data = json.dumps({"v": value})
-        except (TypeError, ValueError) as exc:
-            raise TypeError(f"memoized results must be JSON-serialisable: {exc}") from exc
+    def set_text(self, key, text: str):
         path = self._path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(data)
-        os.replace(tmp, path)  # atomic: concurrent readers never see partial writes
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            os.replace(tmp, path)  # atomic: readers never see partial writes
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+            raise
         self._evict()
 
     def _evict(self):
-        entries = self._entries()
-        overflow = len(entries) - self.max_entries
+        stats = [(p, s) for p in self._entries() if (s := _stat(p)) is not None]
+        overflow = len(stats) - self.max_entries
         if overflow <= 0:
             return
-        entries.sort(key=lambda p: p.stat().st_mtime)
-        for p in entries[:overflow]:
+        stats.sort(key=lambda ps: ps[1].st_mtime)
+        for p, _ in stats[:overflow]:
             p.unlink(missing_ok=True)
-
-    def clear(self) -> int:
-        entries = self._entries()
-        for p in entries:
-            p.unlink(missing_ok=True)
-        return len(entries)
 
     def stats(self) -> dict:
-        entries = self._entries()
-        return {"dir": str(self.root), "entries": len(entries),
-                "bytes": sum(p.stat().st_size for p in entries)}
+        sizes = [s.st_size for p in self._entries() if (s := _stat(p)) is not None]
+        return {"dir": str(self.root), "entries": len(sizes), "bytes": sum(sizes)}
