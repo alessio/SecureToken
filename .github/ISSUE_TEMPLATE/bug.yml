@@ -1,0 +1,7 @@
+name: Bug
+description: Something is broken
+title: "[Bug] "
+labels: ["type:bug", "status:triage"]
+body:
+  - {type: textarea, id: repro, attributes: {label: Steps to reproduce / failing test}, validations: {required: true}}
+  - {type: textarea, id: expected, attributes: {label: Expected vs actual}, validations: {required: true}}

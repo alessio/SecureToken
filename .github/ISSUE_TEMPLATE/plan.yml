@@ -1,0 +1,8 @@
+name: Plan
+description: Approved goal to be broken into spec sub-issues
+title: "[Plan] "
+labels: ["type:plan", "role:researcher", "status:triage"]
+body:
+  - {type: textarea, id: goal, attributes: {label: Goal and success criteria}, validations: {required: true}}
+  - {type: textarea, id: approach, attributes: {label: Approach and module boundaries}, validations: {required: true}}
+  - {type: textarea, id: specs, attributes: {label: Spec breakdown (link sub-issues)}}

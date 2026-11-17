@@ -1,0 +1,8 @@
+name: Proposal
+description: Adviser proposal or suggestion needing a decision
+title: "[Proposal] "
+labels: ["type:proposal", "role:adviser", "status:triage"]
+body:
+  - {type: textarea, id: problem, attributes: {label: Problem / opportunity}, validations: {required: true}}
+  - {type: textarea, id: options, attributes: {label: Options considered (with trade-offs)}, validations: {required: true}}
+  - {type: textarea, id: recommendation, attributes: {label: Recommendation}, validations: {required: true}}
