@@ -29,7 +29,7 @@ Junk means `.DS_Store`, `__MACOSX` and AppleDouble `._*` entries anywhere in the
   "files": {
     "<repo path>": {"source": "<path in the ZIP>", "sha256": "<hex>"},
     "<repo path>": {"source": "...", "sha256": "<repo file hex>", "source_sha256": "<ZIP file hex>",
-                    "change": "Path fix: <what and why>"}
+                    "change": "S<id> (#<issue>): <what and why>"}
   },
   "dropped": [
     {"reason": "<why>", "files": {"<path in the ZIP>": "<imported ZIP path it duplicates>" | null}}
@@ -38,9 +38,40 @@ Junk means `.DS_Store`, `__MACOSX` and AppleDouble `._*` entries anywhere in the
 ```
 
 - An entry without `change` is a byte-for-byte copy. With `--source`, its ZIP source must hash to the same value.
-- An entry with `change` records both hashes and the reason. In S1.1 these are path fixes in configs, READMEs and one run script only. `tests/test_layout.py` enforces this.
+- An entry with `change` records both hashes and the reason. The reason must follow the rule below.
 - In `dropped`, a value names the kept copy, and `--source` checks that the two are identical. `null` means the dropped file is a superseded version.
-- When a later spec deliberately changes an imported file, update its entry: set the new `sha256`, keep `source_sha256`, and give the reason in `change`. CI fails until the entry matches.
+
+## Changing an imported file
+
+When a spec deliberately changes an imported file, it updates the file's entry in the same PR. CI fails until the entry matches.
+
+1. Set `sha256` to the new file's hash.
+2. Keep `source_sha256`. If the file was byte-identical until now, it has no `source_sha256` yet: set it to the old `sha256`.
+3. Add the reason to `change`, following the rule below.
+4. Run `python3 tools/import/verify_import.py` and the unit tests. With the extracted ZIP, also run `--source`.
+
+### Change reasons
+
+Each reason starts with one of two prefixes and goes on with a description of what changed and why:
+
+| Prefix | Used by | Allowed on |
+|---|---|---|
+| `Path fix:` | S1.1 (#3) only | `.toml`, `.md` and `.sh` files |
+| `S<id> (#<issue>): `, for example `S1.1b (#19): ` | every later spec | any file type |
+
+`<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`.
+
+A file changed by more than one spec keeps every reason, oldest first, joined by ` | `. A description must not contain ` | `. Example:
+
+```
+"change": "Path fix: the Rust port link points at ../../ports/rust (was ../rust). | S1.1b (#19): the chain-test row points at ../../contracts/src (was ../contracts)."
+```
+
+`importcheck.reasons.change_reason_problems(target, change)` implements the rule, and `tests/test_layout.py` applies it to every entry.
+
+## Cross-component paths
+
+Some imported sources read files in other components, such as the token, the signing core and the shared vectors. S1.1b (#19) re-pointed them at the repository layout. No JS, Rust, Swift or Kotlin toolchain is needed to check them. `tests/test_cross_paths.py` resolves each path statically from the base its code uses, with `importcheck.refs.resolve_reference`, and requires a file that the manifest records. It also checks that no tracked file under `packages/`, `apps/`, `ports/` or `contracts/` still uses a ZIP-layout path.
 
 ## Layout map (ZIP to repository)
 
