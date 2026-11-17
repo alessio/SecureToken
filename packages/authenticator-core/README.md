@@ -9,7 +9,7 @@ The shared signing logic for the device key (factor 2) of TwoFactorToken. It val
 | `src/core.mjs` | Validation (allowlisted domain, exact fields and types, deadline window), summary rendering, digest, signing |
 | `test/core.test.mjs` | 17 unit tests, one per rejection path, plus summary regressions |
 | `test/vectors.test.mjs` | Regression check against `vectors/vectors.json` |
-| `test/chain.test.mjs` | End-to-end: the core signs, the real contract (v5, from `../contracts`) accepts or rejects |
+| `test/chain.test.mjs` | End-to-end: the core signs, the real contract (the canonical v5 + ERC-1271 token, from `../../contracts/src`) accepts or rejects |
 | `vectors/vectors.json` | 7 positive and 7 negative cross-platform vectors (digest, summary, signature) |
 | `vectors/generate.mjs` | Regenerates the vectors. Run only when the core changes on purpose |
 
@@ -17,7 +17,7 @@ The shared signing logic for the device key (factor 2) of TwoFactorToken. It val
 
 ```bash
 npm install
-npm test          # 36 checks; needs ../contracts/TwoFactorToken.sol for the chain test
+npm test          # 36 checks; needs ../../contracts/src/TwoFactorToken.sol for the chain test
 npm run vectors   # regenerate vectors (review the diff before committing)
 ```
 

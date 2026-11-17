@@ -1,7 +1,7 @@
 //! Rust reference implementation of the TwoFactorToken authenticator signing core.
 //!
-//! It mirrors the JavaScript core (`authenticator/src/core.mjs`) function for function, and it must
-//! reproduce `authenticator/vectors/vectors.json` byte for byte: the same validation rules, the same
+//! It mirrors the JavaScript core (`packages/authenticator-core/src/core.mjs`) function for function, and it must
+//! reproduce `packages/authenticator-core/vectors/vectors.json` byte for byte: the same validation rules, the same
 //! summary lines, the same EIP-712 digest, and the same signature.
 //!
 //! Scope: validation, summary rendering, EIP-712 hashing, signing, and device address derivation.

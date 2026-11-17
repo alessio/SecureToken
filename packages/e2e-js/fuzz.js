@@ -391,7 +391,7 @@ const factory = new ethers.ContractFactory(art.abi, '0x' + art.evm.bytecode.obje
 module.exports = { campaign };
 
 if (require.main === module) {
-  const [, , mode = 'run', seedArg = '1', stepsArg = '300', file = '../contracts/TwoFactorToken.sol'] = process.argv;
+  const [, , mode = 'run', seedArg = '1', stepsArg = '300', file = '../../contracts/src/TwoFactorToken.sol'] = process.argv;
   (async () => {
     const src = fs.readFileSync(file, 'utf8');
     const r = await campaign({ src, seed: Number(seedArg), steps: Number(stepsArg) });

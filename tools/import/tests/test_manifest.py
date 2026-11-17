@@ -66,6 +66,11 @@ class RejectManifestTest(unittest.TestCase):
         self.assertRejected(json.dumps({"files": {}}))
         self.assertRejected(json.dumps({"version": 2, "files": {}}))
         self.assertRejected(json.dumps({"version": "1", "files": {}}))
+        self.assertRejected(json.dumps({"version": 1.0, "files": {}}))
+
+    def test_rejects_boolean_version(self):
+        # In Python, True == 1, so only the type check rejects this.
+        self.assertRejected(json.dumps({"version": True, "files": {}}))
 
     def test_rejects_missing_files(self):
         self.assertRejected(json.dumps({"version": 1}))

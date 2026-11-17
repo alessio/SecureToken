@@ -155,6 +155,13 @@ class SourceTest(_Trees):
         write_tree(self.source, {"a": b"a", ".DS_Store": b"", "__MACOSX/._a": b""})
         self.assertEqual(verify_sources(m, self.source), [])
 
+    def test_ordinary_file_inside_a_junk_directory_is_implicitly_dropped(self):
+        # The file's own name is not junk, so only pruning the __MACOSX directory skips it.
+        m = parse_manifest(manifest_text({"t/a": entry("a", b"a")}))
+        write_tree(self.source, {"a": b"a", "__MACOSX/Secure ERC20/README.md": b"resource fork"})
+        self.assertEqual(find_unaccounted(m, self.source), [])
+        self.assertEqual(verify_sources(m, self.source), [])
+
     def test_dropped_duplicate_passes(self):
         m = parse_manifest(manifest_text(
             {"t/a": entry("a", b"a")},

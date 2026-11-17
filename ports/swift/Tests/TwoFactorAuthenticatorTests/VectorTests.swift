@@ -1,16 +1,17 @@
 import XCTest
 @testable import TwoFactorAuthenticator
 
-/// Cross-implementation check against the shared vectors file. Requires the package layout:
-/// two-factor-token/swift next to two-factor-token/authenticator.
+/// Cross-implementation check against the shared vectors file. Requires the repository layout:
+/// ports/swift and packages/authenticator-core under the same repository root.
 final class VectorTests: XCTestCase {
     private func loadVectors() throws -> [String: Any] {
         let here = URL(fileURLWithPath: #filePath)
         let path = here.deletingLastPathComponent()      // .../Tests/TwoFactorAuthenticatorTests
             .deletingLastPathComponent()                 // .../Tests
             .deletingLastPathComponent()                 // .../swift
-            .deletingLastPathComponent()                 // .../two-factor-token
-            .appendingPathComponent("authenticator/vectors/vectors.json")
+            .deletingLastPathComponent()                 // .../ports
+            .deletingLastPathComponent()                 // repository root
+            .appendingPathComponent("packages/authenticator-core/vectors/vectors.json")
         let data = try Data(contentsOf: path)
         return try JSONSerialization.jsonObject(with: data) as! [String: Any]
     }

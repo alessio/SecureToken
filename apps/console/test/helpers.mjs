@@ -15,7 +15,7 @@ export const TOKEN_META = { symbol: 'T2F', decimals: 18 };
 export const CHAIN_ID = 1337;
 
 export function compileToken() {
-  const src = fs.readFileSync(path.join(here, '..', '..', 'contracts', 'TwoFactorToken.sol'), 'utf8');
+  const src = fs.readFileSync(path.join(here, '..', '..', '..', 'contracts', 'src', 'TwoFactorToken.sol'), 'utf8');
   const out = JSON.parse(solc.compile(JSON.stringify({
     language: 'Solidity',
     sources: { 'TwoFactorToken.sol': { content: src } },

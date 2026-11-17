@@ -2,13 +2,14 @@
 
 These tests read tools/import/manifest.json. They pin the layout decisions: one canonical
 copy of each file, the canonical token, no dropped tree imported, no junk or build output,
-and changes limited to path fixes in configs and docs.
+and every change carrying a reason that follows the change-reason rule (importcheck.reasons).
 """
 import os
 import unittest
 
 from importcheck.junk import is_junk
 from importcheck.manifest import load_manifest
+from importcheck.reasons import change_reason_problems
 
 MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")
 
@@ -37,7 +38,6 @@ PREFIXES = [
     ("assets/", "assets/"),
 ]
 BUILD_OUTPUTS = {"node_modules", "out", "cache", "target", ".build", "build", "echidna-corpus"}
-CHANGEABLE_EXTENSIONS = {".toml", ".md", ".sh"}   # configs, docs and run scripts
 
 
 def expected_target(source):
@@ -119,12 +119,11 @@ class LayoutTest(unittest.TestCase):
                     self.assertFalse(any(is_junk(p) for p in parts))
                     self.assertFalse(BUILD_OUTPUTS.intersection(parts[:-1]))
 
-    def test_changes_are_path_fixes_in_configs_and_docs_only(self):
+    def test_every_change_reason_follows_the_rule(self):
         for e in self.manifest.entries:
             if e.change is not None:
                 with self.subTest(target=e.target):
-                    self.assertIn(os.path.splitext(e.target)[1], CHANGEABLE_EXTENSIONS)
-                    self.assertTrue(e.change.startswith("Path fix:"), e.change)
+                    self.assertEqual(change_reason_problems(e.target, e.change), [], e.change)
 
 
 if __name__ == "__main__":

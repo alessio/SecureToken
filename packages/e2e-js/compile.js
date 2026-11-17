@@ -1,7 +1,7 @@
 const solc = require('solc');
 const fs = require('fs');
 const path = require('path');
-const src = fs.readFileSync('../contracts/TwoFactorToken.sol', 'utf8');
+const src = fs.readFileSync('../../contracts/src/TwoFactorToken.sol', 'utf8');
 const input = {
   language: 'Solidity',
   sources: { 'TwoFactorToken.sol': { content: src } },

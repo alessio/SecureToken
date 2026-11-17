@@ -10,7 +10,7 @@ import ganache from 'ganache';
 import { signRequest, deviceAddress } from '../src/core.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const CONTRACT_PATH = path.join(here, '..', '..', 'contracts', 'TwoFactorToken.sol');
+const CONTRACT_PATH = path.join(here, '..', '..', '..', 'contracts', 'src', 'TwoFactorToken.sol');
 const DEVICE_KEY = '0x' + '11'.repeat(32);
 const GAS = { gasLimit: 900000n };
 
