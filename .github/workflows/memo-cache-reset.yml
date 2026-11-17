@@ -1,0 +1,15 @@
+name: Daily memo cache reset
+on:
+  schedule: [{cron: "17 3 * * *"}]   # daily, 03:17 UTC
+  workflow_dispatch:                  # manual clear
+permissions: {actions: write}
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all memo-* Actions caches
+        env: {GH_TOKEN: "${{ github.token }}"}
+        shell: bash   # -eo pipefail: a failing `gh cache list` must not pass as "nothing to delete"
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" --key memo- --limit 1000 --json id -q '.[].id' |
+            xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"

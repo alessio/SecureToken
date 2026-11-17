@@ -1,0 +1,16 @@
+name: Sync labels
+on:
+  push: {branches: [main], paths: [.github/labels.json]}
+  workflow_dispatch:
+permissions: {contents: read, issues: write}   # contents: read lets checkout clone this private repo
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        shell: bash   # -eo pipefail: fail the job if jq or gh fails mid-pipeline
+        run: |
+          jq -c '.[]' .github/labels.json | while read -r l; do
+            gh label create "$(jq -r .name <<<"$l")" --color "$(jq -r .color <<<"$l")" --force -R "$GITHUB_REPOSITORY"
+          done

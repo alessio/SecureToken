@@ -1,0 +1,14 @@
+name: CI
+on:
+  pull_request:
+  push: {branches: [main]}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      # Gating tests never restore the shared memo cache (see CLAUDE.md §4).
+      - name: Unit tests
+        run: PYTHONPATH=tools/memo python -m unittest discover -s tools/memo/tests -v

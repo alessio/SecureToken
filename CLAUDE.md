@@ -1,0 +1,63 @@
+# SecureToken: working rules for Claude
+
+These rules apply to every Claude thread (session or subagent) working in this repo.
+
+## 1. GitHub Issues are the source of truth
+All plans, work, research, proposals and decisions live in GitHub issues on `alessio/SecureToken`. Chat is not a record.
+If it matters, put it on an issue.
+
+| Label | Meaning |
+|---|---|
+| `type:proposal` | Adviser suggestion that needs a decision |
+| `type:plan` | Approved goal, broken into specs as sub-issues |
+| `type:research` | Open question to investigate |
+| `type:spec` | One PR-sized, implementable unit with tests defined |
+| `type:bug` | Defect |
+| `status:triage` → `status:ready` → `status:in-progress` → `status:in-review` → `status:done` | Lifecycle (`status:blocked` when stuck) |
+| `role:adviser` / `role:researcher` / `role:implementer` / `role:reviewer` | Which role owns the next step |
+
+Flow: **proposal → plan → research/specs → implementation PR → review → merge**.
+Each PR closes exactly one `type:spec` issue (`Closes #N`).
+
+## 2. Roles (threads)
+Each role runs as its own Claude Code session ("thread"), and is also defined as a subagent in `.claude/agents/`.
+
+| Role | Agent | Model / effort | Does |
+|---|---|---|---|
+| **Adviser** | `adviser` | Fable, max | Solves hard problems for any thread, posts proposals, plans and suggestions to issues, delegates to other roles |
+| ↳ Helper | `helper` | Opus, max | Simpler tasks the Adviser delegates (triage, summaries, lookups) |
+| **Researcher** | `researcher` | Opus, max | Solves specific problems and turns plans into `type:spec` issues |
+| **Implementer** | `implementer` | Opus, xhigh | Writes code, tests and docs from specs, opens PRs |
+| **Reviewer** | `reviewer` | Opus, max | Reviews PRs critically and merges them (separate thread from the implementer) |
+
+Any thread that hits a hard problem consults the Adviser by commenting on the issue with `` `@adviser` `` written inside backticks (a bare `@adviser` is a real GitHub mention), adding the `role:adviser` label, and, where possible, messaging the Adviser session.
+
+## 3. Engineering rules (non-negotiable)
+- **Modular**: small single-purpose modules with explicit public interfaces and no hidden global state.
+- **Unit tested**: every public behaviour has unit tests, including edge and failure cases. CI must be green to merge.
+- **Test-driven**: red → green → refactor. Tests are written from the spec and committed before the implementation.
+- **Security**: never log secrets. Use constant-time comparison for tokens. Never deserialise untrusted data with pickle.
+
+## 4. Shared memoization cache (`tools/memo`)
+Use `@memoize` for pure, deterministic, expensive functions so threads reuse each other's results:
+
+```python
+from memo import memoize
+
+@memoize(namespace="vectors.enroll_digest", version="1", maxsize=1024)
+def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
+```
+
+- **Never memoize a function whose inputs or outputs contain secrets** (private keys, seeds or mnemonics, passwords, device keys, KDF outputs). Entries are stored in plaintext. Their filenames are unsalted hashes of the inputs, so a low-entropy secret input can be brute-forced from the filename. CI also uploads entries to the Actions cache. Reviewers block any PR that breaks this rule.
+- Inputs are hashed with SHA-256 over a canonical encoding tagged with each value's exact type (subclasses are rejected).
+- Results must be **plain JSON**: lists, str-keyed dicts, str, int, finite floats, bool and None. Anything that does not round-trip exactly (tuples, int keys, NaN, bytes, objects) raises `TypeError` on every call, with or without disk. Every call returns a fresh copy, so callers cannot corrupt the cache, and both tiers return identical values.
+- If a write to the shared cache fails, the call warns and still returns its result.
+- There are two layers: an in-process LRU (`maxsize`) in front of a shared on-disk LRU (default 10,000 entries).
+- **Bump `version` whenever the function's behaviour changes.** Each `namespace` must be globally unique.
+- **Never commit cache data.** It lives in `$MEMO_CACHE_DIR` (default `~/.cache/securetoken/memo`, outside the repo). `.memo-cache/` is gitignored in case it is pointed inside the repo.
+- Every thread that shares a machine or mount sees the same entries. To share across machines, point `MEMO_CACHE_DIR` at a shared mount.
+- **Clearing is only done manually or by the daily CI job.** Code must never clear the cache: the decorator exposes no `cache_clear`, and clearing lives only in `memo.admin` and the CLI. The daily job clears the GitHub Actions copies; local and shared-mount caches are cleared by hand. Gating test jobs never restore the cache, so stale entries cannot hide a regression. Only expensive, non-gating jobs, such as vector generation or fuzzing, may restore it. To clear manually: `PYTHONPATH=tools/memo python3 -m memo clear --yes`.
+
+## 5. Commands
+- Run all tests: `PYTHONPATH=tools/memo python3 -m unittest discover -s tools/memo/tests`
+- Show cache stats: `PYTHONPATH=tools/memo python3 -m memo stats`

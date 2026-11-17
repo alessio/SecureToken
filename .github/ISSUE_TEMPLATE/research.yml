@@ -1,0 +1,8 @@
+name: Research
+description: A specific question to investigate
+title: "[Research] "
+labels: ["type:research", "role:researcher", "status:triage"]
+body:
+  - {type: textarea, id: question, attributes: {label: Question}, validations: {required: true}}
+  - {type: textarea, id: context, attributes: {label: Context and constraints}}
+  - {type: textarea, id: done, attributes: {label: What a good answer looks like}}
