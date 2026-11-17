@@ -1,6 +1,6 @@
 # Kotlin implementation of the authenticator signing core
 
-A Kotlin port of the Rust crate (`../rust`) and the JavaScript core (`../authenticator`). It implements validation, summary rendering, the EIP-712 digest, and signing, and it is checked against the same `../authenticator/vectors/vectors.json` file.
+A Kotlin port of the Rust crate (`../rust`) and the JavaScript core (`../../packages/authenticator-core`). It implements validation, summary rendering, the EIP-712 digest, and signing, and it is checked against the same `../../packages/authenticator-core/vectors/vectors.json` file.
 
 ## Status
 

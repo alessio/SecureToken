@@ -8,12 +8,19 @@ An ERC20 token where every account starts **Locked**. A Locked account can recei
 
 | Path | What it is |
 |---|---|
-| `contracts/TwoFactorToken.sol` | The contract (v5, Solidity 0.8.24, OpenZeppelin 5.0.2) |
-| `foundry/` | Foundry tests: enrollment scenarios, 19 invariants (stateful fuzzing), deterministic checks, the Echidna harness, and a mutation runner |
+| `contracts/src/TwoFactorToken.sol` | The contract (v5, Solidity 0.8.24, OpenZeppelin 5.0.2) |
+| `contracts/` | Foundry tests: enrollment scenarios, 19 invariants (stateful fuzzing), deterministic checks, the Echidna harness, and a mutation runner |
 | `assets/` | Cover photo, with credit in the README |
-| `js/` | Node tests on an in-process EVM (`test_v5.js`), and a model-based fuzzer (`fuzz.js`) |
+| `packages/e2e-js/` | Node tests on an in-process EVM (`test_v5.js`), and a model-based fuzzer (`fuzz.js`) |
 | `diagrams/` | SVG and PNG diagrams (architecture, lifecycle, recovery, transfer, enrollment, end-to-end) |
-| `TwoFactorToken_flow_guide.pdf` | 8-page guide: summary first, then the detailed flows with diagrams |
+| `docs/guide/TwoFactorToken_flow_guide.pdf` | 8-page guide: summary first, then the detailed flows with diagrams |
+| `packages/authenticator-core/` | The authenticator signing core (JavaScript reference) and the cross-platform EIP-712 vectors |
+| `apps/console/` | The browser app for MetaMask and the phone flow (see below) |
+| `apps/mobile/` | Android and iOS `KeyVault` platform files (not compiled) |
+| `ports/rust/`, `ports/kotlin/`, `ports/swift/` | Ports of the signing core, checked against the shared vectors |
+| `enterprise/`, `migration/` | M-of-N verification policy, and legacy-token migration (see below) |
+| `research/pending-enroll/` | Enrollment-race prototype: cancel key and pending enrollment |
+| `docs/` | Design notes, security review scope, status |
 
 ## Rules
 
@@ -47,10 +54,10 @@ stateDiagram-v2
 
 ## Running the tests
 
-### Node (`js/`)
+### Node (`packages/e2e-js/`)
 
 ```bash
-cd js
+cd packages/e2e-js
 npm install
 npm test                 # end-to-end checks on an in-process EVM (33 checks)
 node fuzz.js run 1 300   # model-based fuzzer, one seed; `npm run fuzz:long` runs five
@@ -58,24 +65,24 @@ node fuzz.js run 1 300   # model-based fuzzer, one seed; `npm run fuzz:long` run
 
 Requires Node.js 18 or later. `ganache` runs in-process, so no separate chain is needed.
 
-### Foundry (`foundry/`)
+### Foundry (`contracts/`)
 
-Run `npm install` in `js/` first, because Foundry reads OpenZeppelin from `js/node_modules`. Install Foundry and a solc 0.8.24 binary, or pass `--use <path to solc>`.
+Run `npm install` in `packages/e2e-js/` first, because Foundry reads OpenZeppelin from `packages/e2e-js/node_modules`. Install Foundry and a solc 0.8.24 binary, or pass `--use <path to solc>`.
 
 ```bash
-cd foundry
+cd contracts
 forge build
 forge test --match-contract EnrollmentTest      # 17 enrollment and lock scenarios
 forge test                                      # all 42 tests, about 3 minutes
 python3 run_mutants.py E1 E2                    # mutation runner, about a minute per mutant
 ```
 
-### Echidna (`foundry/`)
+### Echidna (`contracts/`)
 
 Needs `crytic-compile` (`pip install crytic-compile`); Slither is recommended.
 
 ```bash
-cd foundry
+cd contracts
 echidna test/echidna/EchidnaTwoFactor.sol --contract EchidnaTwoFactor --config echidna.yaml --test-limit 50000
 ```
 
@@ -108,16 +115,16 @@ Mutation list: E1 enroll without device signature, E2 guardian equal to account 
 
 The cover photo (`assets/hacker-workstation.jpg`, also on the first page of the PDF guide) is by [Julio Lopez](https://unsplash.com/@juliolopez?utm_source=unsplash&utm_medium=referral&utm_content=creditCopyText) on [Unsplash](https://unsplash.com/photos/hacker-in-hoodie-working-on-multiple-computer-screens-hLAmfdxGlls?utm_source=unsplash&utm_medium=referral&utm_content=creditCopyText).
 
-## Working browser app (console/)
+## Working browser app (apps/console/)
 
 A runnable web app for MetaMask and the phone flow, with a local test chain:
 
 ```bash
-cd console && npm install && npm run web:build && npm run dev   # then open http://localhost:8080/?testwallet=1
-cd console && npm test && npm run e2e                           # 16 unit checks; browser end-to-end in headless Chromium
+cd apps/console && npm install && npm run web:build && npm run dev   # then open http://localhost:8080/?testwallet=1
+cd apps/console && npm test && npm run e2e                           # 16 unit checks; browser end-to-end in headless Chromium
 ```
 
-See `console/README.md` for the walkthrough, the MetaMask steps on the local chain, and the limits.
+See `apps/console/README.md` for the walkthrough, the MetaMask steps on the local chain, and the limits.
 
 ## Enterprise verification (enterprise/) and migration (migration/)
 

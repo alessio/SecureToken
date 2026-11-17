@@ -1,6 +1,6 @@
 # Authenticator signing core (reference implementation)
 
-The shared signing logic for the device key (factor 2) of TwoFactorToken. It validates a request, renders the summary the user must approve, computes the EIP-712 digest, and signs. The Android and Apple apps must reproduce its outputs. A Rust port lives in `../rust`.
+The shared signing logic for the device key (factor 2) of TwoFactorToken. It validates a request, renders the summary the user must approve, computes the EIP-712 digest, and signs. The Android and Apple apps must reproduce its outputs. A Rust port lives in `../../ports/rust`.
 
 ## Contents
 

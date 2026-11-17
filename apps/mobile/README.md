@@ -17,7 +17,7 @@ What is here instead: the two platform-layer files that carry the most security 
 
 Android (Android Studio, JDK 17, Android SDK API 28+):
 
-1. Create a Compose project, minSdk 28. Add the core as a library module, from `../kotlin/src/main/kotlin/com/twofa/authenticator/`.
+1. Create a Compose project, minSdk 28. Add the core as a library module, from `../../ports/kotlin/src/main/kotlin/com/twofa/authenticator/`.
 2. Dependencies: `androidx.biometric:biometric:1.1.0`, `org.bouncycastle:bcprov-jdk18on:1.78.1`.
 3. Copy `android/platform/KeyVault.kt` into the app module.
 4. Run `./gradlew assembleDebug`, then `./gradlew test`.
@@ -25,8 +25,8 @@ Android (Android Studio, JDK 17, Android SDK API 28+):
 
 iOS (Xcode 16 or later, iOS 16+):
 
-1. Create a SwiftUI app. Add the Swift package in `../swift` as a local package.
-2. Resolve the three package dependencies, pinning versions (see `../swift/README.md`).
+1. Create a SwiftUI app. Add the Swift package in `../../ports/swift` as a local package.
+2. Resolve the three package dependencies, pinning versions (see `../../ports/swift/README.md`).
 3. Copy `ios/Platform/KeyVault.swift` into the app target.
 4. Run `swift test` in the package, then build the app in Xcode.
 5. Give the app a Keychain access group only if the design later needs one; the current design does not.

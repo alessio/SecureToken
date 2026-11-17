@@ -9,7 +9,7 @@ JSONLIB="${JSON_JAR:-/usr/share/java/json-lib.jar}"
 LANG_JARS="${LANG_JARS:-/usr/share/java/commons-beanutils.jar:/usr/share/java/commons-logging.jar:/usr/share/java/commons-collections3.jar:/usr/share/java/ezmorph.jar:/usr/share/maven-repo/commons-lang/commons-lang/2.6/commons-lang-2.6.jar}"
 STDLIB="${KOTLIN_STDLIB:-/usr/share/kotlin/kotlinc/lib/kotlin-stdlib.jar}"
 OUT="$HERE/build"
-VECTORS="$HERE/../authenticator/vectors/vectors.json"
+VECTORS="$HERE/../../packages/authenticator-core/vectors/vectors.json"
 rm -rf "$OUT" && mkdir -p "$OUT"
 kotlinc "$HERE"/src/main/kotlin/com/twofa/authenticator/*.kt "$HERE"/src/test/kotlin/com/twofa/authenticator/*.kt \
   -cp "$BC:$JSONLIB:$LANG_JARS:$STDLIB" -d "$OUT"
