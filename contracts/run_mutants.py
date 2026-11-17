@@ -1,5 +1,5 @@
 import subprocess, os, sys, re
-ORIG = open('src/TwoFactorToken.sol').read()  # run from foundry/
+ORIG = open('src/TwoFactorToken.sol').read()  # run from contracts/
 MUTANTS = [
  ("E1 enroll without device signature check",
   "if (_hashTypedDataV4(structHash).recover(deviceSig) != authenticator_) revert BadSignature();", ""),

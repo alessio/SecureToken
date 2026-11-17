@@ -5,7 +5,7 @@ use twofa_authenticator::{device_address, sign_request, validate, Policy};
 fn load() -> Value {
     // Resolved at run time: cargo sets CARGO_MANIFEST_DIR for each test process.
     let root = std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo test");
-    let path = format!("{root}/../authenticator/vectors/vectors.json");
+    let path = format!("{root}/../../packages/authenticator-core/vectors/vectors.json");
     let text = std::fs::read_to_string(path).expect("vectors.json present (run from the package layout)");
     serde_json::from_str(&text).expect("valid JSON")
 }

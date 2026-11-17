@@ -35,7 +35,7 @@ fun policyFrom(raw: Map<*, *>): Policy {
 }
 
 fun main(args: Array<String>) {
-    val path = args.firstOrNull() ?: "../authenticator/vectors/vectors.json"
+    val path = args.firstOrNull() ?: "../../packages/authenticator-core/vectors/vectors.json"
     val root = plain(JSONObject.fromObject(File(path).readText())) as Map<*, *>
     val policy = policyFrom(root["policy"] as Map<*, *>)
     val key = root["deviceKey"] as String

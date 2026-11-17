@@ -5,7 +5,7 @@ const solc = require('solc'), fs = require('fs'), path = require('path');
 const { ethers } = require('ethers');
 const ganache = require('ganache');
 
-const SRC = path.join(__dirname, '..', 'contracts', 'TwoFactorToken.sol');
+const SRC = path.join(__dirname, '..', '..', 'contracts', 'src', 'TwoFactorToken.sol');
 const out = JSON.parse(solc.compile(JSON.stringify({
   language: 'Solidity',
   sources: { 'TwoFactorToken.sol': { content: fs.readFileSync(SRC, 'utf8') } },

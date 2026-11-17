@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 test('the console copy of the signing core matches the authenticator source', () => {
-  const source = fs.readFileSync(path.join(here, '..', '..', 'authenticator', 'src', 'core.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(here, '..', '..', '..', 'packages', 'authenticator-core', 'src', 'core.mjs'), 'utf8');
   const copy = fs.readFileSync(path.join(here, '..', 'src', 'core.mjs'), 'utf8');
-  assert.equal(copy, source, 'run `npm run abi` in console/ to refresh the copy');
+  assert.equal(copy, source, 'run `npm run abi` in apps/console/ to refresh the copy');
 });

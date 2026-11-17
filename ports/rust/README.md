@@ -1,6 +1,6 @@
 # Rust implementation of the authenticator signing core
 
-A Rust port of `../authenticator/src/core.mjs`. It implements the same validation, summary rendering, EIP-712 digest, and signing, and it is tested against the same `../authenticator/vectors/vectors.json` file. Both implementations must agree byte for byte.
+A Rust port of `../../packages/authenticator-core/src/core.mjs`. It implements the same validation, summary rendering, EIP-712 digest, and signing, and it is tested against the same `../../packages/authenticator-core/vectors/vectors.json` file. Both implementations must agree byte for byte.
 
 ## Layout
 
@@ -13,7 +13,7 @@ A Rust port of `../authenticator/src/core.mjs`. It implements the same validatio
 
 ## Build and test
 
-Requires Rust 1.85 or later (the dependencies use edition 2024). The package is laid out as `two-factor-token/rust` next to `two-factor-token/authenticator`, because the tests read the vectors from there.
+Requires Rust 1.85 or later (the dependencies use edition 2024). The crate lives at `ports/rust` in this repository, next to `packages/authenticator-core`, because the tests read the vectors from there.
 
 ```bash
 cargo test                       # 9 tests: 6 unit, 3 vector
