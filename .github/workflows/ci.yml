@@ -5,16 +5,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      MEMO_CACHE_DIR: ${{ runner.temp }}/memo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
+      # The runner context is not allowed in job-level env, so export the path from a step.
+      - name: Keep the memo cache outside the workspace
+        run: echo "MEMO_CACHE_DIR=$RUNNER_TEMP/memo" >> "$GITHUB_ENV"
       - name: Restore today's shared memo cache (never committed)
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/memo
+          path: ${{ env.MEMO_CACHE_DIR }}
           key: memo-${{ github.run_id }}
           restore-keys: memo-
       - name: Unit tests
