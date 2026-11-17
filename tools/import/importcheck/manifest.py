@@ -109,7 +109,7 @@ def _only_keys(obj, allowed, where):
         raise ManifestError(f"{where}: unknown key(s) {', '.join(map(repr, unknown))}")
 
 
-def check_path(path, what="path") -> str:
+def _check_path(path, what="path") -> str:
     """Return `path` if it is a safe, normalised, relative POSIX path; raise otherwise."""
     if not isinstance(path, str) or not path:
         raise ManifestError(f"{what} must be a non-empty string")
@@ -129,12 +129,12 @@ def _check_sha(value, what):
 
 
 def _parse_entry(target, raw) -> Entry:
-    check_path(target, "target")
+    _check_path(target, "target")
     where = f"files[{target!r}]"
     if not isinstance(raw, dict):
         raise ManifestError(f"{where} must be an object")
     _only_keys(raw, _ENTRY_KEYS, where)
-    source = check_path(raw.get("source"), f"{where}.source")
+    source = _check_path(raw.get("source"), f"{where}.source")
     sha256 = _check_sha(raw.get("sha256"), f"{where}.sha256")
     has_change, has_source_sha = "change" in raw, "source_sha256" in raw
     if has_change != has_source_sha:
@@ -166,7 +166,7 @@ def _parse_dropped(raw, imported_sources) -> tuple:
         if not isinstance(files, dict):
             raise ManifestError(f"{where}.files must be an object")
         for source in sorted(files):
-            check_path(source, f"{where} source")
+            _check_path(source, f"{where} source")
             if source in imported_sources:
                 raise ManifestError(f"{source!r} is both imported and dropped")
             if source in seen:
@@ -174,7 +174,7 @@ def _parse_dropped(raw, imported_sources) -> tuple:
             seen.add(source)
             same_as = files[source]
             if same_as is not None:
-                check_path(same_as, f"{where}[{source!r}]")
+                _check_path(same_as, f"{where}[{source!r}]")
                 if same_as not in imported_sources:
                     raise ManifestError(
                         f"{source!r} is dropped as a duplicate of {same_as!r}, which is not imported")
