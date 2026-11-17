@@ -1,0 +1,5 @@
+# Imported binaries must keep their exact bytes (tools/import/manifest.json pins their SHA-256).
+# Git sees the PDF as text, so without this an autocrlf checkout could rewrite it.
+*.pdf binary
+*.png binary
+*.jpg binary
