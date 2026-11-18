@@ -90,10 +90,11 @@ def foundry_toml(up):
 
 
 KOTLIN_APT = "ports/kotlin/apt-packages.txt"
+KOTLIN_MAVEN = "ports/kotlin/maven-jars.txt"
 SWIFT_MANIFEST = "ports/swift/Package.swift"
 SWIFT_RESOLVED = "ports/swift/Package.resolved"
 
-# The nine packages of the Kotlin port (spec #21), with made-up versions. The real pins come from CI.
+# The eight apt packages of the Kotlin port (spec #21), with made-up versions. The real pins come from CI.
 KOTLIN_PACKAGES = {
     "default-jre-headless": "2:1.0-1",
     "kotlin": "1.3.31+ds1-1",
@@ -103,14 +104,18 @@ KOTLIN_PACKAGES = {
     "libcommons-lang-java": "1.0-1",
     "libcommons-logging-java": "1.0-1",
     "libezmorph-java": "1.0-1",
-    "libjson-lib-java": "1.0-1",
 }
+
+# The Kotlin port's one Maven Central jar (spec #21), with a made-up SHA-256. The real one comes from CI.
+JSON_LIB_JAR = "net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar"
+JAR_SHA256 = "0123456789abcdef" * 4
+KOTLIN_JARS = {JSON_LIB_JAR: JAR_SHA256}
 
 # The Swift port's packages: (url, exact version, SwiftPM identity), and a made-up git revision.
 SWIFT_PACKAGES = [
     ("https://github.com/attaswift/BigInt.git", "5.4.0", "bigint"),
     ("https://github.com/krzyzanowskim/CryptoSwift.git", "1.8.0", "cryptoswift"),
-    ("https://github.com/GigaBitcoin/secp256k1.swift.git", "0.17.0", "secp256k1.swift"),
+    ("https://github.com/GigaBitcoin/secp256k1.swift.git", "0.25.1", "secp256k1.swift"),
 ]
 REVISION = "0123456789abcdef0123456789abcdef01234567"
 
@@ -119,6 +124,12 @@ def apt_packages_text(packages=None):
     """`ports/kotlin/apt-packages.txt` text: one name=version line per package, sorted by name."""
     packages = KOTLIN_PACKAGES if packages is None else packages
     return "".join(f"{name}={version}\n" for name, version in sorted(packages.items()))
+
+
+def maven_jars_text(jars=None):
+    """`ports/kotlin/maven-jars.txt` text: one `<sha256>  <path>` line per jar, sorted by path."""
+    jars = KOTLIN_JARS if jars is None else jars
+    return "".join(f"{sha256}  {path}\n" for path, sha256 in sorted(jars.items()))
 
 
 def package_swift(requirements=None):
@@ -172,6 +183,7 @@ def good_tree():
         "package-lock.json": json.dumps(good_lock()),
         "contracts/foundry.toml": foundry_toml(".."),
         KOTLIN_APT: apt_packages_text(),
+        KOTLIN_MAVEN: maven_jars_text(),
         SWIFT_MANIFEST: package_swift(),
         SWIFT_RESOLVED: json.dumps(package_resolved(), indent=2),
     }

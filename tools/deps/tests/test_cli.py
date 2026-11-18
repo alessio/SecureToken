@@ -15,9 +15,9 @@ from contextlib import redirect_stderr, redirect_stdout
 
 from depcheck.cli import main
 from fixture import (
-    KOTLIN_APT, KOTLIN_PACKAGES, SWIFT_MANIFEST, SWIFT_PACKAGES, SWIFT_RESOLVED, WORKSPACE_DIR,
-    apt_packages_text, git_tree, good_lock, good_tree, package_resolved, package_swift,
-    workspace_package, write_tree,
+    JAR_SHA256, JSON_LIB_JAR, KOTLIN_APT, KOTLIN_JARS, KOTLIN_MAVEN, KOTLIN_PACKAGES, SWIFT_MANIFEST,
+    SWIFT_PACKAGES, SWIFT_RESOLVED, WORKSPACE_DIR, apt_packages_text, git_tree, good_lock, good_tree,
+    maven_jars_text, package_resolved, package_swift, workspace_package, write_tree,
 )
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -213,10 +213,11 @@ class CliTest(unittest.TestCase):
         code, out, _ = self.run_cli()
         self.assertEqual(code, 0, out)
         self.assertIn(KOTLIN_APT, out)
+        self.assertIn(KOTLIN_MAVEN, out)
         self.assertIn(SWIFT_RESOLVED, out)
 
     def test_missing_port_pin_files_are_problems(self):
-        for rel in (KOTLIN_APT, SWIFT_MANIFEST, SWIFT_RESOLVED):
+        for rel in (KOTLIN_APT, KOTLIN_MAVEN, SWIFT_MANIFEST, SWIFT_RESOLVED):
             with self.subTest(file=rel):
                 self.tearDown()
                 self.setUp()
@@ -241,11 +242,14 @@ class CliTest(unittest.TestCase):
         self.assertIn("line 2", line)
         self.assertIn("kotlin", line)
 
-    def test_apt_packages_must_be_exactly_the_nine(self):
+    def test_apt_packages_must_be_exactly_the_eight(self):
         missing = dict(KOTLIN_PACKAGES)
         del missing["libezmorph-java"]
         extra = dict(KOTLIN_PACKAGES, **{"openjdk-17-jre-headless": "17.0.1-1"})
-        for packages, name in ((missing, "libezmorph-java"), (extra, "openjdk-17-jre-headless")):
+        # Ubuntu 24.04 does not package json-lib, so it comes from Maven Central instead.
+        json_lib = dict(KOTLIN_PACKAGES, **{"libjson-lib-java": "2.4-1"})
+        for packages, name in ((missing, "libezmorph-java"), (extra, "openjdk-17-jre-headless"),
+                               (json_lib, "libjson-lib-java")):
             with self.subTest(name=name):
                 self.tearDown()
                 self.setUp()
@@ -254,6 +258,29 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 [line] = [x for x in out.splitlines() if x.startswith(KOTLIN_APT + ": ")]
                 self.assertIn(name, line)
+
+    def test_a_malformed_maven_jar_line_names_the_file_and_line(self):
+        text = maven_jars_text().replace("  ", " ")
+        self.tree(**{KOTLIN_MAVEN: text})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if x.startswith(KOTLIN_MAVEN + ": ")]
+        self.assertIn("line 1", line)
+
+    def test_maven_jars_must_be_exactly_the_json_lib_jar(self):
+        other = "net/sf/ezmorph/ezmorph/1.0.6/ezmorph-1.0.6.jar"
+        cases = (({}, JSON_LIB_JAR),
+                 ({other: JAR_SHA256}, JSON_LIB_JAR),
+                 (dict(KOTLIN_JARS, **{other: JAR_SHA256}), other))
+        for jars, path in cases:
+            with self.subTest(jars=jars):
+                self.tearDown()
+                self.setUp()
+                self.tree(**{KOTLIN_MAVEN: maven_jars_text(jars)})
+                code, out, _ = self.run_cli()
+                self.assertEqual(code, 1)
+                lines = [x for x in out.splitlines() if x.startswith(KOTLIN_MAVEN + ": ")]
+                self.assertTrue(any(path in x for x in lines), out)
 
     def test_a_floating_swift_requirement_is_a_problem(self):
         url = SWIFT_PACKAGES[0][0]

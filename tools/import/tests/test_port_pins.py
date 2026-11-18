@@ -1,7 +1,8 @@
 """S1.2b (#21), test case 4: the only imported file that S1.2b changes is ports/swift/Package.swift.
 
-Its three `from:` requirements become `exact:`. The two new pin files, ports/kotlin/apt-packages.txt
-and ports/swift/Package.resolved, are not imported, so the manifest does not list them.
+Its three `from:` requirements become `exact:`, with secp256k1.swift at 0.25.1. The three new pin
+files, ports/kotlin/apt-packages.txt, ports/kotlin/maven-jars.txt and ports/swift/Package.resolved,
+are not imported, so the manifest does not list them.
 """
 import os
 import unittest
@@ -13,11 +14,13 @@ MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 
 S12B_TAG = "S1.2b (#21): "
 PACKAGE_SWIFT = "ports/swift/Package.swift"
+# The reason the spec gives, word for word.
 S12B_REASON = ("S1.2b (#21): the three dependencies are pinned with exact: (was from:), "
-               "as the Swift README requires.")
+               "as the Swift README requires; secp256k1.swift is pinned at 0.25.1 (was from: \"0.17.0\"), "
+               "because 0.17.0 has no P256K product and 0.25.x is the only line upstream supports.")
 # Package.swift was byte-identical to the ZIP until S1.2b, so its old sha256 is its source_sha256.
 SOURCE_SHA256 = "bd610ea2691fd8ddef6736aab992404566bc456d949066e5fee34fbba309c995"
-NEW_FILES = ("ports/kotlin/apt-packages.txt", "ports/swift/Package.resolved")
+NEW_FILES = ("ports/kotlin/apt-packages.txt", "ports/kotlin/maven-jars.txt", "ports/swift/Package.resolved")
 
 
 class S12bScopeTest(unittest.TestCase):

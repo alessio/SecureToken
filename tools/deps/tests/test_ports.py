@@ -2,6 +2,8 @@
 
 1. `apt_pin_problems`: `ports/kotlin/apt-packages.txt` holds one `name=version` line per Ubuntu
    package, sorted by name, and nothing else.
+1b. `maven_pin_problems`: `ports/kotlin/maven-jars.txt` holds one `<sha256>  <path>` line per jar
+   (`sha256sum` check format), with a Maven Central repository path, sorted by path, and nothing else.
 2. `swift_problems`: every `.package(url: …)` in Package.swift uses `exact:`, and Package.resolved
    pins exactly those package identities, at those versions, each with a 40-hex git revision.
 """
@@ -10,8 +12,11 @@ import unittest
 from depcheck import InputError
 from depcheck.ports import (
     KOTLIN_APT_PACKAGES,
+    KOTLIN_MAVEN_JARS,
     apt_names,
     apt_pin_problems,
+    maven_paths,
+    maven_pin_problems,
     package_identity,
     swift_dependencies,
     swift_pin_problems,
@@ -19,8 +24,8 @@ from depcheck.ports import (
     swift_requirement_problems,
 )
 from fixture import (
-    KOTLIN_PACKAGES, REVISION, SWIFT_PACKAGES, apt_packages_text, package_resolved, package_swift,
-    resolved_pin,
+    JAR_SHA256, JSON_LIB_JAR, KOTLIN_PACKAGES, REVISION, SWIFT_PACKAGES, apt_packages_text,
+    maven_jars_text, package_resolved, package_swift, resolved_pin,
 )
 
 BIGINT, CRYPTOSWIFT, SECP = (url for url, _, _ in SWIFT_PACKAGES)
@@ -32,7 +37,7 @@ class AptPinProblemsTest(unittest.TestCase):
     def test_an_exact_pin_passes(self):
         self.assertEqual(apt_pin_problems("kotlin=1.3.31+ds1-1\n"), [])
 
-    def test_the_nine_packages_pass(self):
+    def test_the_eight_packages_pass(self):
         self.assertEqual(apt_pin_problems(apt_packages_text()), [])
 
     def test_epochs_tildes_and_a_missing_final_newline_pass(self):
@@ -120,9 +125,178 @@ class AptNamesTest(unittest.TestCase):
 
 
 class KotlinPackagesTest(unittest.TestCase):
-    def test_the_nine_packages_of_the_spec(self):
+    def test_the_eight_packages_of_the_spec(self):
         self.assertEqual(KOTLIN_APT_PACKAGES, frozenset(KOTLIN_PACKAGES))
-        self.assertEqual(len(KOTLIN_APT_PACKAGES), 9)
+        self.assertEqual(len(KOTLIN_APT_PACKAGES), 8)
+
+    def test_json_lib_is_not_an_apt_package(self):
+        # Ubuntu 24.04 does not package it, so it comes from Maven Central (maven-jars.txt).
+        self.assertNotIn("libjson-lib-java", KOTLIN_APT_PACKAGES)
+
+    def test_the_one_maven_jar_of_the_spec(self):
+        self.assertEqual(KOTLIN_MAVEN_JARS, frozenset({JSON_LIB_JAR}))
+        self.assertEqual(JSON_LIB_JAR, "net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar")
+
+
+H = JAR_SHA256  # a well-formed SHA-256: 64 lower-case hex digits
+
+
+class MavenPinProblemsTest(unittest.TestCase):
+    """Test case 1b."""
+
+    def test_the_json_lib_line_passes(self):
+        self.assertEqual(maven_pin_problems(f"{H}  net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar\n"), [])
+
+    def test_the_fixture_passes(self):
+        self.assertEqual(maven_pin_problems(maven_jars_text()), [])
+
+    def test_other_well_formed_paths_pass(self):
+        # No classifier, a one-segment group, a deep group, and a missing final newline.
+        for path in ("org/example/foo/1.0.0/foo-1.0.0.jar", "junit/junit/4.13.2/junit-4.13.2.jar",
+                     "org/bouncycastle/bcprov-jdk18on/1.77/bcprov-jdk18on-1.77.jar",
+                     "net/sf/ezmorph/ezmorph/1.0.6/ezmorph-1.0.6-sources.jar"):
+            with self.subTest(path=path):
+                self.assertEqual(maven_pin_problems(f"{H}  {path}"), [])
+
+    def test_several_sorted_jars_pass(self):
+        text = (f"{H}  net/sf/ezmorph/ezmorph/1.0.6/ezmorph-1.0.6.jar\n"
+                f"{H}  net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar\n")
+        self.assertEqual(maven_pin_problems(text), [])
+
+    def test_a_hash_that_is_not_64_lower_case_hex_digits_is_reported(self):
+        for sha in (H[:63], H.upper(), H + "0", "g" * 64, "-" * 64, "sha256:" + H[:57]):
+            with self.subTest(sha=sha):
+                [problem] = maven_pin_problems(f"{sha}  {JSON_LIB_JAR}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("SHA-256", problem)
+
+    def test_one_space_or_another_separator_is_reported(self):
+        # sha256sum's check format is the hash, two spaces, then the path.
+        for sep in (" ", "\t", " *", "\t\t", ""):
+            with self.subTest(sep=sep):
+                [problem] = maven_pin_problems(f"{H}{sep}{JSON_LIB_JAR}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("two spaces", problem)
+
+    def test_an_absolute_path_is_reported(self):
+        [problem] = maven_pin_problems(f"{H}  /{JSON_LIB_JAR}\n")
+        self.assertIn("line 1", problem)
+        self.assertIn("absolute", problem)
+
+    def test_a_dot_dot_or_empty_segment_is_reported(self):
+        for path in ("net/sf/../json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar",
+                     "../net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar",
+                     "net/./sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar",
+                     "net/sf//json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar"):
+            with self.subTest(path=path):
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("segment", problem)
+
+    def test_a_file_name_that_does_not_match_its_directories_is_reported(self):
+        for path in ("net/sf/json-lib/json-lib/2.4/json-lib-2.5-jdk15.jar",   # the spec's example
+                     "net/sf/json-lib/json-lib/2.4/json-lob-2.4-jdk15.jar",   # another artifact
+                     "net/sf/json-lib/json-lib/2.4/json-lib-2.4.1.jar",       # a longer version
+                     "net/sf/json-lib/json-lib/2.4/json-lib-2.4-.jar",        # an empty classifier
+                     "net/sf/json-lib/json-lib/2.4/json-lib.jar"):
+            with self.subTest(path=path):
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("does not match", problem)
+
+    def test_a_path_without_group_artifact_and_version_directories_is_reported(self):
+        for path in ("json-lib/2.4/json-lib-2.4-jdk15.jar", "2.4/json-lib-2.4-jdk15.jar",
+                     "json-lib-2.4-jdk15.jar"):
+            with self.subTest(path=path):
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+
+    def test_a_snapshot_version_is_reported(self):
+        for version in ("2.4-SNAPSHOT", "2.4-snapshot"):
+            with self.subTest(version=version):
+                path = f"net/sf/json-lib/json-lib/{version}/json-lib-{version}-jdk15.jar"
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("SNAPSHOT", problem)
+
+    def test_a_range_or_floating_version_is_reported(self):
+        for version in ("[2.4,2.5)", "(,2.4]", "[2.4]", "2.4,2.5", "LATEST", "RELEASE"):
+            with self.subTest(version=version):
+                path = f"net/sf/json-lib/json-lib/{version}/json-lib-{version}.jar"
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("version", problem)
+
+    def test_a_path_that_does_not_end_in_jar_is_reported(self):
+        for path in ("net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.pom",
+                     "net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar.sha1",
+                     "net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.JAR"):
+            with self.subTest(path=path):
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn(".jar", problem)
+
+    def test_whitespace_or_other_characters_in_the_path_are_reported(self):
+        for path in (JSON_LIB_JAR + " ", " " + JSON_LIB_JAR, JSON_LIB_JAR + "\r",
+                     "net/sf/json-lib/json-lib/2.4/json lib-2.4.jar", "net\\sf/json-lib/json-lib/2.4/json-lib-2.4.jar",
+                     JSON_LIB_JAR + " # pinned"):
+            with self.subTest(path=path):
+                [problem] = maven_pin_problems(f"{H}  {path}\n")
+                self.assertIn("line 1", problem)
+
+    def test_a_duplicate_path_is_reported(self):
+        other = "f" * 64
+        [problem] = maven_pin_problems(f"{H}  {JSON_LIB_JAR}\n{other}  {JSON_LIB_JAR}\n")
+        self.assertIn("line 2", problem)
+        self.assertIn(JSON_LIB_JAR, problem)
+
+    def test_unsorted_lines_are_reported(self):
+        text = (f"{H}  net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar\n"
+                f"{H}  net/sf/ezmorph/ezmorph/1.0.6/ezmorph-1.0.6.jar\n")
+        [problem] = maven_pin_problems(text)
+        self.assertIn("line 2", problem)
+        self.assertIn("ezmorph", problem)
+
+    def test_a_blank_line_is_reported(self):
+        line = f"{H}  {JSON_LIB_JAR}\n"
+        for text, n in ((line + "\n", 2), ("\n" + line, 1), (line + "   \n", 2)):
+            with self.subTest(text=text):
+                [problem] = maven_pin_problems(text)
+                self.assertIn(f"line {n}", problem)
+
+    def test_a_comment_line_is_reported(self):
+        for comment in ("# json-lib 2.4 from Maven Central", "  # indented"):
+            with self.subTest(comment=comment):
+                [problem] = maven_pin_problems(f"{comment}\n{H}  {JSON_LIB_JAR}\n")
+                self.assertIn("line 1", problem)
+
+    def test_an_empty_file_is_reported(self):
+        for text in ("", "\n"):
+            with self.subTest(text=text):
+                self.assertEqual(len(maven_pin_problems(text)), 1)
+
+    def test_each_bad_line_is_reported(self):
+        text = (f"# x\n{H[:63]}  {JSON_LIB_JAR}\n\n{H} /abs/x/1/x-1.jar\n"
+                f"{H}  net/sf/ezmorph/ezmorph/1.0.6/ezmorph-1.0.6.jar\n")
+        # The comment, the short hash, the blank line, the one space, and the last line, out of order.
+        self.assertEqual(len(maven_pin_problems(text)), 5)
+
+    def test_text_is_required(self):
+        with self.assertRaises(InputError):
+            maven_pin_problems(f"{H}  {JSON_LIB_JAR}\n".encode())
+
+
+class MavenPathsTest(unittest.TestCase):
+    def test_paths_in_file_order(self):
+        text = f"{H}  b/b/1/b-1.jar\n{H}  a/a/1/a-1.jar\n"
+        self.assertEqual(maven_paths(text), ["b/b/1/b-1.jar", "a/a/1/a-1.jar"])
+
+    def test_paths_of_malformed_lines_are_included(self):
+        text = f"{H} {JSON_LIB_JAR}\n{H[:10]}  {JSON_LIB_JAR}\n{H}\t/abs/x.jar\n"
+        self.assertEqual(maven_paths(text), [JSON_LIB_JAR, JSON_LIB_JAR, "/abs/x.jar"])
+
+    def test_blank_comment_and_hash_only_lines_have_no_path(self):
+        self.assertEqual(maven_paths(f"# x\n\n{H}\n{H}  {JSON_LIB_JAR}\n"), [JSON_LIB_JAR])
 
 
 class PackageIdentityTest(unittest.TestCase):
@@ -140,7 +314,7 @@ class SwiftDependenciesTest(unittest.TestCase):
         deps = swift_dependencies(package_swift({CRYPTOSWIFT: 'from: "1.8.0"'}))
         self.assertEqual([(d.url, d.identity, d.version) for d in deps],
                          [(BIGINT, "bigint", "5.4.0"), (CRYPTOSWIFT, "cryptoswift", None),
-                          (SECP, "secp256k1.swift", "0.17.0")])
+                          (SECP, "secp256k1.swift", "0.25.1")])
         self.assertEqual(deps[1].requirement, 'from: "1.8.0"')
 
     def test_products_are_not_packages(self):
