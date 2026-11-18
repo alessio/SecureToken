@@ -153,16 +153,18 @@ class RejectTest(unittest.TestCase):
                 self.assertRejected(text, "duplicate key")
 
     def test_job_ids(self):
-        for job_id in ["", "Contracts", "e2e js", "a::b", "-x"]:
+        for job_id in ["", "Contracts", "e2e js", "a::b", "-x", "e2e-js\n", "e2e-js\n::error x"]:
             with self.subTest(job_id=job_id):
                 data = base()
                 data["jobs"][job_id] = data["jobs"].pop("fuzz-31")
                 self.assertRejected(data)
 
     def test_unknown_parser(self):
-        data = base()
-        data["jobs"]["e2e-js"]["parser"] = "mocha"
-        self.assertRejected(data, "parser")
+        for parser in ["mocha", ["forge"], None, 3]:
+            with self.subTest(parser=parser):
+                data = base()
+                data["jobs"]["e2e-js"]["parser"] = parser
+                self.assertRejected(data, "parser")
 
     def test_expect_without_exit_or_with_a_non_int_exit(self):
         for exit_value in [None, "0", 0.0, True]:
@@ -208,9 +210,11 @@ class RejectTest(unittest.TestCase):
                 self.assertRejected(data, key)
 
     def test_a_non_string_note(self):
-        data = base()
-        data["jobs"]["e2e-js"]["note"] = 3
-        self.assertRejected(data, "note")
+        for note in [3, None, ""]:
+            with self.subTest(note=note):
+                data = base()
+                data["jobs"]["e2e-js"]["note"] = note
+                self.assertRejected(data, "note")
 
     def test_a_gap_for_an_unknown_job(self):
         data = base()

@@ -160,9 +160,11 @@ class AuditGapsCliTest(unittest.TestCase):
         self.assertEqual(Stub.requests, [])
 
     def test_a_malformed_repository_exits_2(self):
-        proc = self.run_cli(self.registry({"e2e-js": 31}), repo="../../etc")
-        self.assertEqual(proc.returncode, 2)
-        self.assertEqual(Stub.requests, [])
+        for repo in ["../../etc", "alessio", f"{REPO}\n", f"{REPO}/issues", "a/.."]:
+            with self.subTest(repo=repo):
+                proc = self.run_cli(self.registry({"e2e-js": 31}), repo=repo)
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(Stub.requests, [])
 
 
 if __name__ == "__main__":
