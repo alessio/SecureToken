@@ -23,7 +23,7 @@ from cicheck import parsers
 # Jobs whose gaps must be precise or at least parsed (policy rule 2). S1.3b adds echidna, mutants.
 CONTRACT_PARSERS = frozenset({"forge"})
 
-_JOB_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_JOB_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
 _TOP_KEYS = {"version", "jobs", "known_gaps"}
 _JOB_KEYS = {"parser", "expect", "stated", "source"}
 _JOB_OPTIONAL = {"note"}
@@ -117,11 +117,11 @@ def _registry(data) -> Registry:
 
 def _job(job_id, entry) -> Job:
     where = f"jobs.{job_id}"
-    if not _JOB_ID.match(job_id):
+    if not _JOB_ID.fullmatch(job_id):
         raise RegistryError(f"{where}: a job id is lower-case letters, digits and hyphens")
     _object(entry, where, _JOB_KEYS, _JOB_OPTIONAL)
     parser = entry["parser"]
-    if parser not in parsers.NAMES:
+    if not isinstance(parser, str) or parser not in parsers.NAMES:
         raise RegistryError(f"{where}.parser: unknown parser {parser!r}; known: "
                             f"{', '.join(sorted(parsers.NAMES))}")
     expect = entry["expect"]
@@ -132,7 +132,7 @@ def _job(job_id, entry) -> Job:
     for key in ("stated", "source"):
         _text(entry[key], f"{where}.{key}")
     note = entry.get("note")
-    if note is not None:
+    if "note" in entry:
         _text(note, f"{where}.note")
     return Job(parser, expect, entry["stated"], entry["source"], note)
 

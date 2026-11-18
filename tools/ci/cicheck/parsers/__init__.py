@@ -15,8 +15,7 @@ from . import (cargo, console_e2e, e2e_result, exit_only, forge, fuzz_json, kotl
                solc_compile, xctest)
 from ._common import Field, Result, strip_ansi, unparsed
 
-__all__ = ["NAMES", "Field", "Result", "names_failing", "parse", "schema", "strip_ansi",
-           "unparsed"]
+__all__ = ["NAMES", "Field", "Result", "parse", "schema", "strip_ansi", "unparsed"]
 
 _MODULES = MappingProxyType({
     "forge": forge,
@@ -43,11 +42,6 @@ def _module(name):
 def schema(name: str):
     """The keys of parser `name`'s `compared`, each with the Field its value must match."""
     return MappingProxyType(dict(_module(name).SCHEMA))
-
-
-def names_failing(name: str) -> bool:
-    """Whether parser `name` names its failing tests (its `compared` has `failing`)."""
-    return "failing" in _module(name).SCHEMA
 
 
 def parse(parser_name: str, text: str, exit_code: int) -> Result:

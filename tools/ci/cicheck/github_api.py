@@ -13,7 +13,7 @@ import urllib.request
 
 from cicheck.audit import AuditError
 
-REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 TIMEOUT_SECONDS = 30
 
@@ -34,7 +34,8 @@ def check_api_url(api_url: str) -> str:
 
 
 def check_repository(repository: str) -> str:
-    if not REPOSITORY.match(repository or "") or ".." in repository:
+    if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository) \
+            or ".." in repository:
         raise ValueError(f"GITHUB_REPOSITORY must be <owner>/<repo>, not {repository!r}")
     return repository
 
