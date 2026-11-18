@@ -59,8 +59,10 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - **Clearing is only done manually or by the daily CI job.** Code must never clear the cache: the decorator exposes no `cache_clear`, and clearing lives only in `memo.admin` and the CLI. The daily job clears the GitHub Actions copies; local and shared-mount caches are cleared by hand. Gating test jobs never restore the cache, so stale entries cannot hide a regression. Only expensive, non-gating jobs, such as vector generation or fuzzing, may restore it. To clear manually: `PYTHONPATH=tools/memo python3 -m memo clear --yes`.
 
 ## 5. Commands
-- Run all tests: `PYTHONPATH=tools/memo python3 -m unittest discover -s tools/memo/tests`
+- Run the memo tests: `PYTHONPATH=tools/memo python3 -m unittest discover -s tools/memo/tests`
 - Show cache stats: `PYTHONPATH=tools/memo python3 -m memo stats`
 - Run the import tool tests: `PYTHONPATH=tools/import python3 -m unittest discover -s tools/import/tests`
 - Verify imported files against the manifest: `python3 tools/import/verify_import.py`
 - Run the CI tool tests, which include the workflow lint: `PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests`
+- Run the dependency pin tool tests: `PYTHONPATH=tools/deps python3 -m unittest discover -s tools/deps/tests`
+- Check the dependency pins: `python3 tools/deps/check_pins.py`

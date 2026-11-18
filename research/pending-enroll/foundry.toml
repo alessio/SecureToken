@@ -2,8 +2,9 @@
 src = "src"
 test = "test"
 libs = []
-remappings = ["@openzeppelin/=node_modules/@openzeppelin/"]
-allow_paths = ["node_modules"]
+remappings = ["@openzeppelin/=../../node_modules/@openzeppelin/"]
+allow_paths = ["../../node_modules"]
+solc_version = "0.8.24"
 
 [invariant]
 runs = 128

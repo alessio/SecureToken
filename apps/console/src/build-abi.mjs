@@ -12,7 +12,7 @@ const out = JSON.parse(solc.compile(JSON.stringify({
   language: 'Solidity',
   sources: { 'TwoFactorToken.sol': { content: src } },
   settings: { outputSelection: { '*': { '*': ['abi'] } } },
-}), { import: (p) => ({ contents: fs.readFileSync(path.join(here, '..', 'node_modules', p), 'utf8') }) }));
+}), { import: (p) => ({ contents: fs.readFileSync(path.join(here, '..', '..', '..', 'node_modules', p), 'utf8') }) }));
 const errs = (out.errors || []).filter((e) => e.severity === 'error');
 if (errs.length) throw new Error(errs.map((e) => e.formattedMessage).join('\n'));
 const abi = out.contracts['TwoFactorToken.sol'].TwoFactorToken.abi;

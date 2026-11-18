@@ -1,0 +1,83 @@
+name: Lockfiles
+# Generates package-lock.json in CI and commits it to same-repository PR branches (S1.2, #4;
+# tools/deps/README.md). Approved by the owner on plan #1 (2026-11-18). On main it only verifies.
+on:
+  pull_request:
+  push: {branches: [main]}
+permissions: {contents: read}
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version-file: .nvmrc}
+      # Resolves from registry metadata only: nothing is installed, and no package code runs.
+      - name: Resolve package-lock.json
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Compare with the committed package-lock.json
+        id: compare
+        run: |
+          if [ -n "$(git status --porcelain -- package-lock.json)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload the generated package-lock.json
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Fail on a missing or stale package-lock.json
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          echo "::error::package-lock.json is missing or out of date"
+          exit 1
+
+  # Commits the generated lockfile to the PR branch. Never for a fork, never on main: not on a
+  # push, and not for a PR whose head branch is the default branch (main has no branch protection).
+  # Runs no npm and no package code; the token is used only by the final push.
+  commit:
+    needs: generate
+    if: >-
+      !cancelled()
+      && needs.generate.outputs.changed == 'true'
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.head_ref != github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      # The PR head the lockfile was generated for. If the branch has moved since, the push
+      # below is not a fast-forward and fails, and the newer run commits instead.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package-lock
+          path: ${{ runner.temp }}/lockfile
+      - name: Check the generated package-lock.json with tools/deps
+        run: python3 tools/deps/check_pins.py --lockfile "$RUNNER_TEMP/lockfile/package-lock.json"
+      - name: Commit package-lock.json and push it to the PR branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/lockfile/package-lock.json" package-lock.json
+          git add package-lock.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "deps: generate package-lock.json (Lockfiles run $RUN_ID)"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push origin "HEAD:refs/heads/$HEAD_REF"

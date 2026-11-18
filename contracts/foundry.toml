@@ -1,10 +1,10 @@
 [profile.default]
 src = "src"
 test = "test"
-# Dependencies are read from ../packages/e2e-js/node_modules (run `npm install` in packages/e2e-js/ first).
-remappings = ["@openzeppelin/=../packages/e2e-js/node_modules/@openzeppelin/"]
-allow_paths = ["../packages/e2e-js/node_modules"]
-# Set solc to a solc 0.8.24 binary path if it is not on PATH, or pass `forge test --use <path>`.
+# OpenZeppelin 5.0.2 comes from the repository-root node_modules (run `npm ci` at the repository root first).
+remappings = ["@openzeppelin/=../node_modules/@openzeppelin/"]
+allow_paths = ["../node_modules"]
+solc_version = "0.8.24"
 
 [invariant]
 runs = 256

@@ -9,7 +9,7 @@ import unittest
 
 from importcheck.junk import is_junk
 from importcheck.manifest import load_manifest
-from importcheck.reasons import change_reason_problems
+from importcheck.reasons import PATH_FIX, change_reason_problems, split_reasons
 
 MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")
 
@@ -38,6 +38,18 @@ PREFIXES = [
     ("assets/", "assets/"),
 ]
 BUILD_OUTPUTS = {"node_modules", "out", "cache", "target", ".build", "build", "echidna-corpus"}
+# `Path fix:` is S1.1's prefix (#3): exactly these nine files have it, and no later spec adds one.
+PATH_FIX_FILES = {
+    "apps/mobile/README.md",
+    "contracts/foundry.toml",
+    "docs/secure-erc20-README.md",
+    "enterprise/README.md",
+    "enterprise/foundry.toml",
+    "migration/foundry.toml",
+    "packages/authenticator-core/README.md",
+    "ports/kotlin/README.md",
+    "ports/kotlin/run-tests.sh",
+}
 
 
 def expected_target(source):
@@ -124,6 +136,12 @@ class LayoutTest(unittest.TestCase):
             if e.change is not None:
                 with self.subTest(target=e.target):
                     self.assertEqual(change_reason_problems(e.target, e.change), [], e.change)
+
+    def test_path_fix_reasons_are_s1_1s_nine_files(self):
+        # S1.2 (#4), test case 11: pins the files that may carry a `Path fix:` reason.
+        tagged = {e.target for e in self.manifest.entries
+                  if e.change is not None and any(r.startswith(PATH_FIX) for r in split_reasons(e.change))}
+        self.assertEqual(tagged, PATH_FIX_FILES)
 
 
 if __name__ == "__main__":
