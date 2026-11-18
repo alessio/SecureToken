@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "jobs": {
+    "contracts": {
+      "parser": "forge",
+      "expect": {"exit": 0, "passed": 42, "failed": 0, "skipped": 0, "invariant_runs": [256], "failing": []},
+      "stated": "Foundry, full suite: 42 of 42 pass (17 enrollment, 19 invariants, 6 deterministic and coverage). Foundry invariants: 256 runs × depth 150 each; no violations",
+      "source": "docs/secure-erc20-README.md"
+    },
+    "enterprise": {
+      "parser": "forge",
+      "expect": {"exit": 0, "passed": 12, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
+      "stated": "forge test # 12 tests: thresholds, delay, refusals, verifier-set switch, EOA regression",
+      "source": "enterprise/README.md"
+    },
+    "migration": {
+      "parser": "forge",
+      "expect": {"exit": 0, "passed": 18, "failed": 0, "skipped": 0, "invariant_runs": [128], "failing": []},
+      "stated": "forge test # 14 unit tests and 4 invariant campaigns",
+      "source": "migration/README.md",
+      "note": "invariant_runs from migration/foundry.toml ([invariant] runs = 128)"
+    },
+    "pending-enroll": {
+      "parser": "forge",
+      "expect": {"exit": 0, "passed": 23, "failed": 0, "skipped": 0, "invariant_runs": [128], "failing": []},
+      "stated": "forge test # 13 scenarios, 9 invariants, 1 coverage run",
+      "source": "research/pending-enroll/README.md",
+      "note": "invariant_runs from research/pending-enroll/foundry.toml ([invariant] runs = 128)"
+    },
+    "e2e-js-compile": {
+      "parser": "solc-compile",
+      "expect": {"exit": 0, "errors": 0},
+      "stated": "compile.js compiles the token",
+      "source": "packages/e2e-js/compile.js",
+      "note": "logs the bytecode size, for the EIP-170 risk; canonical token"
+    },
+    "e2e-js": {
+      "parser": "e2e-result",
+      "expect": {"exit": 0, "passed": 33, "failed": 0, "failing": []},
+      "stated": "Node end-to-end (test_v5.js): 33 of 33 pass",
+      "source": "docs/secure-erc20-README.md",
+      "note": "stated on the ECDSA-only token, measured on the canonical token"
+    },
+    "fuzz-31": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 31},
+      "stated": "Model fuzzer (JS): Seeds 31–33 pass with lifecycle enabled",
+      "source": "docs/secure-erc20-README.md",
+      "note": "300 steps, the fuzzer's default (the README does not state it); stated on the ECDSA-only token, measured on the canonical token"
+    },
+    "fuzz-32": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 32},
+      "stated": "Model fuzzer (JS): Seeds 31–33 pass with lifecycle enabled",
+      "source": "docs/secure-erc20-README.md",
+      "note": "300 steps, the fuzzer's default (the README does not state it); stated on the ECDSA-only token, measured on the canonical token"
+    },
+    "fuzz-33": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 33},
+      "stated": "Model fuzzer (JS): Seeds 31–33 pass with lifecycle enabled",
+      "source": "docs/secure-erc20-README.md",
+      "note": "300 steps, the fuzzer's default (the README does not state it); stated on the ECDSA-only token, measured on the canonical token"
+    },
+    "authenticator-core": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 36, "pass": 36, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 36 checks",
+      "source": "packages/authenticator-core/README.md",
+      "note": "35 checks in docs/next_steps_status.md and docs/security_review_scope.md; the chain test compiles the canonical token"
+    },
+    "console": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 16, "pass": 16, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 16 unit and integration checks: transport, discovery, flows on a local chain",
+      "source": "apps/console/README.md",
+      "note": "canonical token"
+    },
+    "console-abi": {
+      "parser": "exit-only",
+      "expect": {"exit": 0},
+      "stated": "It now compiles the canonical v5 + ERC-1271 token instead of the ECDSA-only one (same external ABI). src/abi.mjs is not regenerated.",
+      "source": "tools/import/manifest.json",
+      "note": "S1.1b (#19): the canonical token has the same external ABI as the committed apps/console/src/abi.mjs"
+    },
+    "console-e2e": {
+      "parser": "console-e2e",
+      "expect": {"exit": 0, "pass_lines": 6, "fail_lines": 0, "verdict": "PASSED", "failing": []},
+      "stated": "npm run e2e # browser end-to-end: headless Chromium drives the console and the phone pages",
+      "source": "apps/console/README.md",
+      "note": "no count stated: 5 checks plus the final flow line; canonical token"
+    },
+    "ports-rust": {
+      "parser": "cargo",
+      "expect": {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 9 tests: 6 unit, 3 vector",
+      "source": "ports/rust/README.md",
+      "note": "Rust 1.97.0"
+    },
+    "ports-rust-msrv": {
+      "parser": "cargo",
+      "expect": {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 9 tests: 6 unit, 3 vector. Requires Rust 1.85 or later",
+      "source": "ports/rust/README.md",
+      "note": "Rust 1.85.0"
+    },
+    "ports-kotlin": {
+      "parser": "kotlin",
+      "expect": {"exit": 0, "passed": 41, "failed": 0, "failing": []},
+      "stated": "All 41 checks pass",
+      "source": "ports/kotlin/README.md"
+    },
+    "ports-swift": {
+      "parser": "xctest",
+      "expect": {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0, "failing": []},
+      "stated": "UNVERIFIED. This code has not been compiled or run. ... VectorTests and HelperTests must pass with no changes to the vectors.",
+      "source": "ports/swift/README.md",
+      "note": "7 XCTest methods; never compiled"
+    }
+  },
+  "known_gaps": {}
+}
