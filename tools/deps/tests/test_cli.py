@@ -1,7 +1,8 @@
-"""The check_pins.py command line (S1.2, #4), on temporary git trees.
+"""The check_pins.py command line (S1.2, #4; the ports, S1.2b, #21), on temporary git trees.
 
 Exit codes: 0 when clean, 1 when it prints problems (one per line), 2 for unusable input.
-By default it checks the committed tree; `--lockfile PATH` checks another lockfile instead.
+By default it checks the committed tree; `--lockfile PATH` checks another lockfile instead, and
+`--swift-resolved PATH` another Package.resolved.
 """
 import io
 import json
@@ -13,7 +14,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from depcheck.cli import main
-from fixture import WORKSPACE_DIR, git_tree, good_lock, good_tree, workspace_package, write_tree
+from fixture import (
+    KOTLIN_APT, KOTLIN_PACKAGES, SWIFT_MANIFEST, SWIFT_PACKAGES, SWIFT_RESOLVED, WORKSPACE_DIR,
+    apt_packages_text, git_tree, good_lock, good_tree, package_resolved, package_swift,
+    workspace_package, write_tree,
+)
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -47,6 +52,12 @@ class CliTest(unittest.TestCase):
         path = os.path.join(self.etc, "package-lock.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(lock, f)
+        return path
+
+    def other_resolved(self, resolved):
+        path = os.path.join(self.etc, "Package.resolved")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(resolved, f)
         return path
 
     def test_clean_tree_exits_zero(self):
@@ -194,6 +205,113 @@ class CliTest(unittest.TestCase):
         code, _, err = self.run_cli()
         self.assertEqual(code, 2)
         self.assertIn("git", err)
+
+    # The ports (S1.2b, #21)
+
+    def test_clean_tree_reports_the_port_files(self):
+        self.tree()
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0, out)
+        self.assertIn(KOTLIN_APT, out)
+        self.assertIn(SWIFT_RESOLVED, out)
+
+    def test_missing_port_pin_files_are_problems(self):
+        for rel in (KOTLIN_APT, SWIFT_MANIFEST, SWIFT_RESOLVED):
+            with self.subTest(file=rel):
+                self.tearDown()
+                self.setUp()
+                self.tree(**{rel: None})
+                code, out, _ = self.run_cli()
+                self.assertEqual(code, 1)
+                self.assertTrue(any(x.startswith(rel + ": ") for x in out.splitlines()), out)
+
+    def test_untracked_package_resolved_is_not_the_committed_tree(self):
+        self.tree(**{SWIFT_RESOLVED: None})
+        write_tree(self.root, {SWIFT_RESOLVED: json.dumps(package_resolved())})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn(SWIFT_RESOLVED, out)
+
+    def test_an_unpinned_apt_package_names_the_file_and_line(self):
+        text = apt_packages_text().replace("kotlin=1.3.31+ds1-1", "kotlin")
+        self.tree(**{KOTLIN_APT: text})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if x.startswith(KOTLIN_APT + ": ")]
+        self.assertIn("line 2", line)
+        self.assertIn("kotlin", line)
+
+    def test_apt_packages_must_be_exactly_the_nine(self):
+        missing = dict(KOTLIN_PACKAGES)
+        del missing["libezmorph-java"]
+        extra = dict(KOTLIN_PACKAGES, **{"openjdk-17-jre-headless": "17.0.1-1"})
+        for packages, name in ((missing, "libezmorph-java"), (extra, "openjdk-17-jre-headless")):
+            with self.subTest(name=name):
+                self.tearDown()
+                self.setUp()
+                self.tree(**{KOTLIN_APT: apt_packages_text(packages)})
+                code, out, _ = self.run_cli()
+                self.assertEqual(code, 1)
+                [line] = [x for x in out.splitlines() if x.startswith(KOTLIN_APT + ": ")]
+                self.assertIn(name, line)
+
+    def test_a_floating_swift_requirement_is_a_problem(self):
+        url = SWIFT_PACKAGES[0][0]
+        self.tree(**{SWIFT_MANIFEST: package_swift({url: 'from: "5.4.0"'})})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if x.startswith(SWIFT_MANIFEST + ": ")]
+        self.assertIn(url, line)
+
+    def test_package_resolved_problems_are_reported(self):
+        resolved = package_resolved()
+        resolved["pins"][2]["state"]["version"] = "0.17.1"
+        self.tree(**{SWIFT_RESOLVED: json.dumps(resolved)})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if x.startswith(SWIFT_RESOLVED + ": ")]
+        self.assertIn("0.17.1", line)
+
+    def test_swift_resolved_option_checks_that_file_instead(self):
+        self.tree(**{SWIFT_RESOLVED: None})
+        code, out, _ = self.run_cli("--swift-resolved", self.other_resolved(package_resolved()))
+        self.assertEqual(code, 0, out)
+
+    def test_swift_resolved_option_reports_problems_in_that_file(self):
+        self.tree()
+        resolved = package_resolved()
+        del resolved["pins"][0]
+        path = self.other_resolved(resolved)
+        code, out, _ = self.run_cli("--swift-resolved", path)
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if x.startswith(path + ": ")]
+        self.assertIn("bigint", line)
+
+    def test_both_options_together(self):
+        self.tree(**{"package-lock.json": None, SWIFT_RESOLVED: None})
+        code, out, _ = self.run_cli("--lockfile", self.other_lockfile(good_lock()),
+                                    "--swift-resolved", self.other_resolved(package_resolved()))
+        self.assertEqual(code, 0, out)
+
+    def test_unusable_port_files(self):
+        cases = {
+            SWIFT_RESOLVED: "{not json",
+            SWIFT_MANIFEST: '.package(url: "https://x/y.git", exact: "1.0.0"\n',
+        }
+        for rel, text in cases.items():
+            with self.subTest(file=rel):
+                self.tearDown()
+                self.setUp()
+                self.tree(**{rel: text})
+                code, _, err = self.run_cli()
+                self.assertEqual(code, 2)
+                self.assertIn(rel, err)
+
+    def test_missing_swift_resolved_option_file_is_unusable(self):
+        self.tree()
+        code, _, err = self.run_cli("--swift-resolved", os.path.join(self.etc, "nope.resolved"))
+        self.assertEqual(code, 2)
+        self.assertIn("nope.resolved", err)
 
     def test_script_runs_from_any_directory(self):
         self.tree()
