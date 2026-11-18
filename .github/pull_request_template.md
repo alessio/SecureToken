@@ -13,3 +13,4 @@ Closes #
 - [ ] No memoized function takes or returns secrets (keys, seeds, mnemonics, passwords)
 - [ ] No secrets in logs. Token comparisons are constant-time.
 - [ ] Docs updated
+- [ ] `tools/ci/baselines.json` is unchanged, or the Summary lists each change with its `type:bug` and the decision that `tools/ci/README.md` requires.

@@ -34,7 +34,7 @@ Any thread that hits a hard problem consults the Adviser by commenting on the is
 
 ## 3. Engineering rules (non-negotiable)
 - **Modular**: small single-purpose modules with explicit public interfaces and no hidden global state.
-- **Unit tested**: every public behaviour has unit tests, including edge and failure cases. CI must be green to merge.
+- **Unit tested**: every public behaviour has unit tests, including edge and failure cases. CI must be green to merge. A suite that misses its stated baseline counts as green only as a registered known gap (`tools/ci/README.md`): its exact result is recorded with an open `type:bug`, it warns on every run, and any change to it fails. Never add or widen a gap for a failure your own PR causes.
 - **Test-driven**: red → green → refactor. Tests are written from the spec and committed before the implementation.
 - **Security**: never log secrets. Use constant-time comparison for tokens. Never deserialise untrusted data with pickle.
 
@@ -64,5 +64,7 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - Run the import tool tests: `PYTHONPATH=tools/import python3 -m unittest discover -s tools/import/tests`
 - Verify imported files against the manifest: `python3 tools/import/verify_import.py`
 - Run the CI tool tests, which include the workflow lint: `PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests`
+- Run a suite and check it against its stated baseline: `python3 tools/ci/run_suite.py <job-id> [--cwd DIR] -- <command> [args...]`
+- Check that every known gap names an open `type:bug` (reads `GITHUB_REPOSITORY` and `GITHUB_TOKEN` when there are gaps): `python3 tools/ci/audit_gaps.py`
 - Run the dependency pin tool tests: `PYTHONPATH=tools/deps python3 -m unittest discover -s tools/deps/tests`
 - Check the dependency pins: `python3 tools/deps/check_pins.py`
