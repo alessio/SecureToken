@@ -121,11 +121,12 @@ def maven_pin_problems(text: str) -> list:
 
     Each line is the jar's SHA-256 in 64 lower-case hex digits, two spaces (`sha256sum`'s check
     format), and the jar's relative path in the Maven repository layout:
-    `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`. Reported: an
-    absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range or floating version, a file
-    name that does not match its artifact and version directories, a path that does not end in
-    `.jar`, blank and comment lines, a repeated path and a line out of order, each naming its line.
-    The final newline is optional. Raises `InputError` unless `text` is a str.
+    `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`. Reported: a
+    placeholder hash (one hex digit 64 times, such as 64 zeros), an absolute path, a `.`, `..` or
+    empty segment, a `-SNAPSHOT`, range or floating version, a file name that does not match its
+    artifact and version directories, a path that does not end in `.jar`, blank and comment lines,
+    a repeated path and a line out of order, each naming its line. The final newline is optional.
+    Raises `InputError` unless `text` is a str.
     """
     if not isinstance(text, str):
         raise InputError("Maven jar pins must be text")
@@ -147,6 +148,9 @@ def maven_pin_problems(text: str) -> list:
             continue
         if not _SHA256.fullmatch(sha256):
             problems.append(f"line {n}: {sha256!r} is not a SHA-256 (64 lower-case hex digits)")
+        elif len(set(sha256)) == 1:
+            problems.append(f"line {n}: {sha256!r} is a placeholder, not a SHA-256; pin the hash that "
+                            "the ports-deps job prints (tools/deps/README.md)")
         path_problem = _maven_path_problem(path)
         if path_problem:
             problems.append(f"line {n}: {path!r} {path_problem}")

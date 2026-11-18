@@ -99,7 +99,7 @@ Only files that git tracks count. A local `node_modules` or an uncommitted lockf
 | Lockfile | `lockfileVersion` is 3, and `packages[""].workspaces` equals the root's `workspaces`. Each direct dependency of the root and of each workspace has one entry, `node_modules/<name>`, whose `version` is its spec, and no nested copy anywhere. Every other entry has a `resolved` URL under `https://registry.npmjs.org/` and an `integrity` value, except the workspace directories and their links (`"link": true`). |
 | Foundry | Every tracked `foundry.toml` sets, in `[profile.default]`, `solc_version = "0.8.24"`, `remappings = ["@openzeppelin/=<up>/node_modules/@openzeppelin/"]` and `allow_paths = ["<up>/node_modules"]`, where `<up>` is `..` once per component of the project directory. |
 | Kotlin packages | `ports/kotlin/apt-packages.txt` is committed and lists exactly the eight packages above. Each line is `name=version`: a Debian package name and one exact Debian version, with no range, wildcard, release or whitespace. There are no blank or comment lines, no repeated names, and the lines are sorted by name. |
-| Kotlin jar | `ports/kotlin/maven-jars.txt` is committed and lists exactly the json-lib 2.4 `jdk15` jar. Each line is a SHA-256 in 64 lower-case hex digits, two spaces, and a relative path in the Maven repository layout, `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`, whose file name matches its artifact and version directories. An absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range (`[`, `(`, `,`) or floating (`LATEST`, `RELEASE`) version, blank and comment lines, a repeated path and unsorted lines are reported. The checker cannot know the hash; CI's `sha256sum --check --strict` checks it against the jar. |
+| Kotlin jar | `ports/kotlin/maven-jars.txt` is committed and lists exactly the json-lib 2.4 `jdk15` jar. Each line is a SHA-256 in 64 lower-case hex digits, two spaces, and a relative path in the Maven repository layout, `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`, whose file name matches its artifact and version directories. An absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range (`[`, `(`, `,`) or floating (`LATEST`, `RELEASE`) version, blank and comment lines, a repeated path and unsorted lines are reported. The checker cannot know the hash; CI's `sha256sum --check --strict` checks it against the jar. It does reject a placeholder, one hex digit 64 times (such as 64 zeros), which no real SHA-256 is. |
 | Swift manifest | In `ports/swift/Package.swift`, every `.package(url: …)` uses `exact: "MAJOR.MINOR.PATCH"`. `from:`, `.upToNextMajor`, `.upToNextMinor`, `branch:`, `revision:`, ranges, `.exact(…)`, other `.package(…)` forms such as `path:`, and a package declared twice are reported. Comments are ignored. |
 | Swift pins | `ports/swift/Package.resolved` is committed, in format 2 or 3. It pins exactly the packages of `Package.swift`, by SwiftPM identity (the URL's last path component without `.git`, in lower case). Each pin's `location` is the URL, its `state.version` is the `exact:` version, and its `state.revision` is 40 lower-case hex digits. |
 
@@ -157,9 +157,11 @@ invent one:
   installs them. Pin each package at its `Candidate:` version. If Ubuntu later replaces a pinned
   version, the install fails and the log shows the new candidate. Update the pin in its own PR.
 - **Maven jars:** the `ports-deps` job prints each jar's SHA-256 and SHA-1 before it checks them,
-  and checks the SHA-1 against Central's `.sha1` file. To pin a new jar, add its line with a
-  placeholder hash, read the SHA-256 from the failed run's log, and pin it in its own PR. Maven
-  Central does not let a published file be replaced, so a pinned jar never changes.
+  and checks the SHA-1 against Central's `.sha1` file. To pin a new jar, add its line with 64
+  zeros as a placeholder hash, read the SHA-256 from the failed run's log, and pin it in its own
+  PR. `check_pins.py` rejects the placeholder, so until the real hash is pinned the `test` job
+  fails too, and the Lockfiles `commit` job commits nothing. Maven Central does not let a
+  published file be replaced, so a pinned jar never changes.
 - **Xcode:** the `swift-resolve` job prints `xcode-select -p`. On a run without `DEVELOPER_DIR`,
   that is the image's default Xcode. Hardcode it as `DEVELOPER_DIR`, so that a later change of the
   image's default cannot change the toolchain silently.
