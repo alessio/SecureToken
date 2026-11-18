@@ -11,7 +11,7 @@ from importcheck.junk import is_junk
 from importcheck.manifest import load_manifest
 from importcheck.reasons import PATH_FIX, change_reason_problems, split_reasons
 
-MANIFEST =os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")
+MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "manifest.json")
 
 EXACT = {
     "foundry/src/TwoFactorToken.sol": "contracts/src/TwoFactorToken.sol",
