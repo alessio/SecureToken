@@ -94,6 +94,9 @@ def check_tree(root, lockfile=None) -> TreeReport:
 
     foundry_files = _named(tracked, FOUNDRY_CONFIG)
     for rel in foundry_files:
+        if posixpath.dirname(rel) == "":
+            problems.append(f"{rel}: a Foundry project must be in a directory below the repository root")
+            continue
         config = load_toml(_path(root, rel), rel)
         problems += [f"{rel}: {p}" for p in config_problems(config, posixpath.dirname(rel))]
     return TreeReport(problems, package_files, label, foundry_files)
