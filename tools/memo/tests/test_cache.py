@@ -164,3 +164,17 @@ class KeyFormatAndStrictReadTest(unittest.TestCase):
                 self.assertEqual(calls, [i])
                 self.assertEqual(f.cache_info()["misses"], 1)
                 self.assertEqual(self.disk.get_text(key), f"[{i}]")  # the entry was rewritten
+
+    def test_a_number_that_overflows_to_infinity_on_disk_is_recomputed(self):
+        calls = []
+
+        @memoize(namespace="t.overflow", version="1", disk=self.disk)
+        def f(x):
+            calls.append(x)
+            return [x]
+
+        key = stable_key("t.overflow", "1", (1,), {})
+        self.disk.set_text(key, "[1e999]")  # json.loads reads this as [inf]
+        self.assertEqual(f(1), [1])
+        self.assertEqual(calls, [1])
+        self.assertEqual(self.disk.get_text(key), "[1]")  # the entry was rewritten
