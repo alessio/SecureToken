@@ -78,7 +78,7 @@ def apt_pin_problems(text: str) -> list:
     lines = _lines(text)
     if not lines:
         return ["no packages: the file holds one name=version line per package"]
-    problems, first_line, previous = [], {}, None
+    problems, order = [], _SortedUnique("name")
     for n, line in enumerate(lines, 1):
         if not line.strip():
             problems.append(f"line {n}: a blank line; the file holds only name=version lines")
@@ -95,14 +95,7 @@ def apt_pin_problems(text: str) -> list:
         elif not _APT_VERSION.fullmatch(version):
             problems.append(f"line {n}: {line!r} does not pin one exact version "
                             "(no range, wildcard or whitespace)")
-        if name in first_line:
-            problems.append(f"line {n}: {name} is listed again (first on line {first_line[name]})")
-        else:
-            first_line[name] = n
-        if previous is not None and name < previous:
-            problems.append(f"line {n}: {name} is out of order; the lines are sorted by name, "
-                            f"so it comes before {previous}")
-        previous = name
+        problems += order.problems(n, name)
     return problems
 
 
@@ -139,7 +132,7 @@ def maven_pin_problems(text: str) -> list:
     lines = _lines(text)
     if not lines:
         return ["no jars: the file holds one '<sha256>  <path>' line per jar"]
-    problems, first_line, previous = [], {}, None
+    problems, order = [], _SortedUnique("path")
     for n, line in enumerate(lines, 1):
         if not line.strip():
             problems.append(f"line {n}: a blank line; the file holds only '<sha256>  <path>' lines")
@@ -157,14 +150,7 @@ def maven_pin_problems(text: str) -> list:
         path_problem = _maven_path_problem(path)
         if path_problem:
             problems.append(f"line {n}: {path!r} {path_problem}")
-        if path in first_line:
-            problems.append(f"line {n}: {path} is listed again (first on line {first_line[path]})")
-        else:
-            first_line[path] = n
-        if previous is not None and path < previous:
-            problems.append(f"line {n}: {path} is out of order; the lines are sorted by path, "
-                            f"so it comes before {previous}")
-        previous = path
+        problems += order.problems(n, path)
     return problems
 
 
@@ -314,6 +300,26 @@ def _pin_state_problems(pin, dep):
     if not (isinstance(revision, str) and _REVISION.fullmatch(revision)):
         problems.append(f"revision {revision!r} is not a full git commit (40 lower-case hex digits)")
     return problems
+
+
+class _SortedUnique:
+    """Tracks the keys of a file's lines, which must be unique and sorted by `kind` (name or path)."""
+
+    def __init__(self, kind):
+        self._kind, self._first_line, self._previous = kind, {}, None
+
+    def problems(self, n, key):
+        """Why line `n`'s `key` repeats an earlier line's or is out of order, as a list."""
+        problems = []
+        if key in self._first_line:
+            problems.append(f"line {n}: {key} is listed again (first on line {self._first_line[key]})")
+        else:
+            self._first_line[key] = n
+        if self._previous is not None and key < self._previous:
+            problems.append(f"line {n}: {key} is out of order; the lines are sorted by {self._kind}, "
+                            f"so it comes before {self._previous}")
+        self._previous = key
+        return problems
 
 
 def _lines(text):
