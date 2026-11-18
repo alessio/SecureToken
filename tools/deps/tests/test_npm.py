@@ -40,6 +40,13 @@ class FloatingSpecsTest(unittest.TestCase):
             with self.subTest(spec=spec):
                 self.assertEqual(floating_specs({"dependencies": {"x": spec}}), ["x"])
 
+    def test_non_ascii_digits_are_reported(self):
+        # semver digits are ASCII 0-9. npm reads "1\u0660.0.0" as a dist-tag name, which floats.
+        for spec in ("1\u0660.0.0", "1.2\u0663.0", "1.2.3\u0663", "1.2.3-1\u0660", "1.2.3-rc.1\u0660",
+                     "\uff11.2.3"):
+            with self.subTest(spec=spec):
+                self.assertEqual(floating_specs({"dependencies": {"x": spec}}), ["x"])
+
     def test_dev_and_optional_dependencies_are_checked(self):
         package = {"dependencies": {"a": "1.0.0"}, "devDependencies": {"b": "^1.0.0"},
                    "optionalDependencies": {"c": "~1.0.0"}}
