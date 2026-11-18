@@ -10,9 +10,9 @@ let package = Package(
         .library(name: "TwoFactorAuthenticator", targets: ["TwoFactorAuthenticator"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/attaswift/BigInt.git", from: "5.4.0"),
-        .package(url: "https://github.com/krzyzanowskim/CryptoSwift.git", from: "1.8.0"),
-        .package(url: "https://github.com/GigaBitcoin/secp256k1.swift.git", from: "0.17.0"),
+        .package(url: "https://github.com/attaswift/BigInt.git", exact: "5.4.0"),
+        .package(url: "https://github.com/krzyzanowskim/CryptoSwift.git", exact: "1.8.0"),
+        .package(url: "https://github.com/GigaBitcoin/secp256k1.swift.git", exact: "0.17.0"),
     ],
     targets: [
         .target(

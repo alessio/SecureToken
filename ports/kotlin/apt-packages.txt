@@ -1,0 +1,9 @@
+default-jre-headless
+kotlin
+libbcprov-java
+libcommons-beanutils-java
+libcommons-collections3-java
+libcommons-lang-java
+libcommons-logging-java
+libezmorph-java
+libjson-lib-java

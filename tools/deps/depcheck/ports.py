@@ -1,0 +1,322 @@
+"""Port pin checks (S1.2b, #21): the Kotlin port's Ubuntu packages and the Swift port's packages.
+
+- `ports/kotlin/apt-packages.txt` holds one `name=version` line per Ubuntu package, sorted by
+  name, and nothing else: `apt_pin_problems(text)`. `apt_names(text)` lists the names, so the
+  caller can compare them with `KOTLIN_APT_PACKAGES`.
+- `ports/swift/Package.swift` requires each package with `exact:`, and `Package.resolved` pins
+  exactly those packages, at those versions, each at a full git revision: `swift_problems`, which
+  is `swift_requirement_problems` (the manifest) plus `swift_pin_problems` (the resolved file).
+
+The Rust port needs no check here: the import manifest pins `ports/rust/Cargo.lock` byte for byte.
+Every check returns a list of problems; an empty list means it passed.
+"""
+import re
+from dataclasses import dataclass
+from typing import Optional
+
+from depcheck.errors import InputError
+from depcheck.npm import is_exact_version
+
+# The packages that provide run-tests.sh's default paths, plus the distribution's JRE (spec #21).
+KOTLIN_APT_PACKAGES = frozenset({
+    "kotlin", "libbcprov-java", "libjson-lib-java", "libezmorph-java", "libcommons-beanutils-java",
+    "libcommons-logging-java", "libcommons-collections3-java", "libcommons-lang-java",
+    "default-jre-headless",
+})
+
+# The Package.resolved formats that keep their pins in a top-level "pins" list.
+RESOLVED_FORMATS = (2, 3)
+
+# Debian policy: a package name is lower-case letters, digits, "+", "-" and ".", at least two
+# characters, starting with a letter or digit. A version is [epoch:]upstream[-revision], whose
+# upstream part starts with a digit. "*", "?", "<", ">", "/" and whitespace never match, so
+# wildcards, ranges and release pins (name/release) are reported.
+_APT_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]+", re.ASCII)
+_APT_VERSION = re.compile(r"(?:[0-9]+:)?[0-9][A-Za-z0-9.+~-]*", re.ASCII)
+_REVISION = re.compile(r"[0-9a-f]{40}", re.ASCII)
+_PACKAGE_CALL = re.compile(r"\.package\s*\(")
+_URL_ARGUMENTS = re.compile(r'\s*url\s*:\s*"([^"\\]*)"\s*,\s*(.*?)\s*', re.DOTALL)
+_EXACT = re.compile(r'exact\s*:\s*"([^"\\]*)"')
+
+
+@dataclass(frozen=True)
+class SwiftDependency:
+    """One `.package(url: …, <requirement>)` declaration of a Package.swift."""
+    url: str
+    identity: str           # SwiftPM's identity for the URL (`package_identity`)
+    requirement: str        # as written, such as 'exact: "5.4.0"' or 'from: "5.4.0"'
+    version: Optional[str]  # the version of an `exact:` requirement, otherwise None
+
+
+# Kotlin: apt pins
+
+def apt_pin_problems(text: str) -> list:
+    """Why `text` is not a list of exact apt pins, one `name=version` line per package, sorted by name.
+
+    Each line is a Debian package name, "=", and one exact Debian version: no range, wildcard,
+    release or whitespace. Blank lines, comment lines, a repeated name and a line out of order are
+    reported, each naming its line. The final newline is optional. Raises `InputError` unless
+    `text` is a str.
+    """
+    if not isinstance(text, str):
+        raise InputError("apt pins must be text")
+    lines = _lines(text)
+    if not lines:
+        return ["no packages: the file holds one name=version line per package"]
+    problems, first_line, previous = [], {}, None
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            problems.append(f"line {n}: a blank line; the file holds only name=version lines")
+            continue
+        if line.lstrip().startswith("#"):
+            problems.append(f"line {n}: a comment line; the file holds only name=version lines")
+            continue
+        name, equals, version = line.partition("=")
+        if not _APT_NAME.fullmatch(name):
+            problems.append(f"line {n}: {line!r} is not name=version for one Debian package")
+            continue
+        if not equals:
+            problems.append(f"line {n}: {name} has no version; pin it as {name}=<version>")
+        elif not _APT_VERSION.fullmatch(version):
+            problems.append(f"line {n}: {line!r} does not pin one exact version "
+                            "(no range, wildcard or whitespace)")
+        if name in first_line:
+            problems.append(f"line {n}: {name} is listed again (first on line {first_line[name]})")
+        else:
+            first_line[name] = n
+        if previous is not None and name < previous:
+            problems.append(f"line {n}: {name} is out of order; the lines are sorted by name, "
+                            f"so it comes before {previous}")
+        previous = name
+    return problems
+
+
+def apt_names(text: str) -> list:
+    """The package name that starts each line that is neither blank nor a comment, in file order.
+
+    A malformed line still names its package, so `kotlin>=1.3` gives `kotlin`.
+    """
+    names = []
+    for line in _lines(text):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = _APT_NAME.match(line)
+        if m:
+            names.append(m.group(0))
+    return names
+
+
+# Swift: Package.swift and Package.resolved
+
+def package_identity(url: str) -> str:
+    """SwiftPM's identity for a package URL: its last path component, without `.git`, in lower case."""
+    last = url.rstrip("/").rsplit("/", 1)[-1].lower()
+    return last[:-len(".git")] if last.endswith(".git") else last
+
+
+def swift_dependencies(package_swift: str) -> list:
+    """The `.package(url: …, <requirement>)` declarations of `package_swift`, in file order.
+
+    Comments are skipped. Other `.package(…)` forms, such as `path:`, are not listed here;
+    `swift_requirement_problems` reports them. Raises `InputError` for an unterminated comment
+    or string, or a `.package(` without its closing parenthesis.
+    """
+    deps = []
+    for arguments in _package_calls(package_swift):
+        dep = _url_dependency(arguments)
+        if dep is not None:
+            deps.append(dep)
+    return deps
+
+
+def swift_requirement_problems(package_swift: str) -> list:
+    """Why `package_swift` does not require every package with `exact: "<version>"`.
+
+    Reported: any other requirement (`from:`, `.upToNextMajor`, `.upToNextMinor`, `branch:`,
+    `revision:`, a range, `.exact(…)`), an `exact:` that is not one full version, a `.package(…)`
+    that is not a `url:` package, and a package declared twice.
+    """
+    problems, seen = [], set()
+    for arguments in _package_calls(package_swift):
+        dep = _url_dependency(arguments)
+        if dep is None:
+            problems.append(f".package({_flat(arguments)}) is not a url: package with an exact: version")
+            continue
+        if dep.version is None:
+            problems.append(f"{dep.url} requires {_flat(dep.requirement)}, not exact: \"<version>\"")
+        elif not is_exact_version(dep.version):
+            problems.append(f"{dep.url} requires exact: {dep.version!r}, which is not one full version "
+                            "(MAJOR.MINOR.PATCH)")
+        if dep.identity in seen:
+            problems.append(f"{dep.identity} is declared twice")
+        seen.add(dep.identity)
+    return problems
+
+
+def swift_pin_problems(package_swift: str, resolved: dict) -> list:
+    """Why `resolved` (a Package.resolved, parsed) does not pin exactly the packages of `package_swift`.
+
+    The format is one of `RESOLVED_FORMATS`. Each package has one pin, whose `location` is its URL,
+    whose `state.version` is its `exact:` version, and whose `state.revision` is a full git commit
+    (40 lower-case hex digits). No other package is pinned. Raises `InputError` if `resolved` is
+    not a JSON object, or as `swift_dependencies` does.
+    """
+    if not isinstance(resolved, dict):
+        raise InputError("a Package.resolved must be a JSON object")
+    found = resolved.get("version")
+    if type(found) is not int or found not in RESOLVED_FORMATS:
+        formats = " or ".join(str(f) for f in RESOLVED_FORMATS)
+        return [f"version is {found!r}; expected {formats}, the formats with a top-level pins list"]
+    pins = resolved.get("pins")
+    if not isinstance(pins, list):
+        return ['there is no "pins" list']
+
+    problems, by_identity = [], {}
+    for i, pin in enumerate(pins):
+        if not isinstance(pin, dict) or not isinstance(pin.get("identity"), str):
+            problems.append(f"pins[{i}] is not an object with an identity")
+        elif pin["identity"] in by_identity:
+            problems.append(f"{pin['identity']} is pinned twice")
+        else:
+            by_identity[pin["identity"]] = pin
+
+    deps = swift_dependencies(package_swift)
+    for dep in deps:
+        pin = by_identity.get(dep.identity)
+        if pin is None:
+            problems.append(f"{dep.identity} has no pin; Package.swift requires {dep.url}")
+            continue
+        problems += [f"{dep.identity}: {p}" for p in _pin_state_problems(pin, dep)]
+    for identity in sorted(set(by_identity) - {dep.identity for dep in deps}):
+        problems.append(f"{identity} is pinned, but Package.swift does not require it")
+    return problems
+
+
+def swift_problems(package_swift: str, resolved: dict) -> list:
+    """`swift_requirement_problems`, then `swift_pin_problems`, prefixed with the file they are in."""
+    return ([f"Package.swift: {p}" for p in swift_requirement_problems(package_swift)]
+            + [f"Package.resolved: {p}" for p in swift_pin_problems(package_swift, resolved)])
+
+
+def _pin_state_problems(pin, dep):
+    problems = []
+    if pin.get("location") != dep.url:
+        problems.append(f"location {pin.get('location')!r} is not {dep.url!r}, the URL in Package.swift")
+    state = pin.get("state") if isinstance(pin.get("state"), dict) else {}
+    if dep.version is not None and state.get("version") != dep.version:
+        problems.append(f"version {state.get('version')!r} is not {dep.version!r}, "
+                        "the exact version in Package.swift")
+    revision = state.get("revision")
+    if not (isinstance(revision, str) and _REVISION.fullmatch(revision)):
+        problems.append(f"revision {revision!r} is not a full git commit (40 lower-case hex digits)")
+    return problems
+
+
+def _lines(text):
+    """The lines of `text`, split on "\\n" only (so a "\\r" stays visible), without the final newline."""
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _flat(text):
+    return " ".join(text.split())
+
+
+def _url_dependency(arguments):
+    m = _URL_ARGUMENTS.fullmatch(arguments)
+    if m is None:
+        return None
+    url, requirement = m.group(1), m.group(2)
+    exact = _EXACT.fullmatch(requirement)
+    return SwiftDependency(url, package_identity(url), requirement, exact.group(1) if exact else None)
+
+
+def _package_calls(source):
+    """The argument text of each `.package(…)` call outside comments, in file order."""
+    code, skeleton = _mask(source)
+    calls = []
+    for m in _PACKAGE_CALL.finditer(skeleton):
+        open_at = m.end() - 1
+        close_at = _closing_parenthesis(skeleton, open_at)
+        calls.append(code[open_at + 1:close_at])
+    return calls
+
+
+def _closing_parenthesis(skeleton, open_at):
+    depth = 0
+    for i in range(open_at, len(skeleton)):
+        if skeleton[i] == "(":
+            depth += 1
+        elif skeleton[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    line = skeleton.count("\n", 0, open_at) + 1
+    raise InputError(f"line {line}: .package( has no closing parenthesis")
+
+
+def _mask(source):
+    """Two copies of Swift `source`, each the same length, with every newline kept.
+
+    `code` has its comments blanked. `skeleton` also has the contents of its string literals
+    blanked, so that searching it finds only code. Handles `//` comments, nested `/* */`
+    comments, and `"…"` and `\"\"\"…\"\"\"` strings with backslash escapes (not interpolations
+    that contain quotes, which a Package.swift does not need).
+    """
+    code, skeleton = [], []
+    i, n = 0, len(source)
+    while i < n:
+        if source.startswith("//", i):
+            end = source.find("\n", i)
+            end = n if end < 0 else end
+            code.append(_blank(source[i:end]))
+            skeleton.append(code[-1])
+        elif source.startswith("/*", i):
+            end = _block_comment_end(source, i)
+            code.append(_blank(source[i:end]))
+            skeleton.append(code[-1])
+        elif source[i] == '"':
+            quote = '"""' if source.startswith('"""', i) else '"'
+            end = _string_end(source, i, quote)
+            code.append(source[i:end])
+            skeleton.append(quote + _blank(source[i + len(quote):end - len(quote)]) + quote)
+        else:
+            end = i + 1
+            code.append(source[i])
+            skeleton.append(source[i])
+        i = end
+    return "".join(code), "".join(skeleton)
+
+
+def _blank(text):
+    return re.sub(r"[^\n]", " ", text)
+
+
+def _block_comment_end(source, start):
+    depth, i = 0, start
+    while i < len(source):
+        if source.startswith("/*", i):
+            depth, i = depth + 1, i + 2
+        elif source.startswith("*/", i):
+            depth, i = depth - 1, i + 2
+            if depth == 0:
+                return i
+        else:
+            i += 1
+    raise InputError(f"line {source.count(chr(10), 0, start) + 1}: a /* comment is not closed")
+
+
+def _string_end(source, start, quote):
+    i = start + len(quote)
+    while i < len(source):
+        if source[i] == "\\":
+            i += 2
+        elif source.startswith(quote, i):
+            return i + len(quote)
+        elif source[i] == "\n" and quote == '"':
+            break
+        else:
+            i += 1
+    raise InputError(f"line {source.count(chr(10), 0, start) + 1}: a string literal is not closed")

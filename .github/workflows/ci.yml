@@ -26,7 +26,8 @@ jobs:
       - name: Dependency pin tool unit tests
         run: PYTHONPATH=tools/deps python -m unittest discover -s tools/deps/tests -v
       # Exact versions in every tracked package.json, one root package-lock.json that pins them
-      # all, and solc 0.8.24 plus the root node_modules in every foundry.toml (tools/deps/README.md).
+      # all, solc 0.8.24 plus the root node_modules in every foundry.toml, the Kotlin port's apt
+      # pins, and the Swift port's exact: requirements with Package.resolved (tools/deps/README.md).
       - name: Check the dependency pins
         run: python tools/deps/check_pins.py
 
@@ -91,3 +92,60 @@ jobs:
       - name: forge build (research/pending-enroll)
         working-directory: research/pending-enroll
         run: forge build
+
+  # The ports' dependencies (S1.2b, #21): the Kotlin port's pinned Ubuntu packages, and the Rust
+  # port's locked crates on the pinned toolchain. Builds nothing: S1.3 (#5) runs the ports' tests.
+  ports-deps:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      # apt-cache policy prints the candidates, so a failed install shows the version that
+      # replaced a pin. Update the pin in its own PR (tools/deps/README.md).
+      - name: Install the Kotlin port's packages (ports/kotlin/apt-packages.txt)
+        run: |
+          sudo apt-get update
+          apt-cache policy $(cut -d= -f1 ports/kotlin/apt-packages.txt)
+          xargs -a ports/kotlin/apt-packages.txt sudo apt-get install -y
+      # The tested setup is the distribution's JRE, not the runner's preinstalled Temurin.
+      - name: Use the distribution's JRE
+        run: |
+          echo "JAVA_HOME=/usr/lib/jvm/default-java" >> "$GITHUB_ENV"
+          echo "/usr/lib/jvm/default-java/bin" >> "$GITHUB_PATH"
+      - name: Java and Kotlin versions
+        run: |
+          echo "java is $(command -v java), JAVA_HOME is $JAVA_HOME"
+          test "$(command -v java)" = "$JAVA_HOME/bin/java"
+          java -version
+          kotlinc -version
+      # BC_JAR, JSON_JAR and KOTLIN_STDLIB, and the five jars of LANG_JARS.
+      - name: Every default path in ports/kotlin/run-tests.sh exists
+        run: |
+          paths=$(grep -oE '\$\{[A-Z_]+:-[^}]+\}' ports/kotlin/run-tests.sh \
+                    | sed -E 's/^\$\{[A-Z_]+:-//; s/\}$//' | tr ':' '\n')
+          count=$(printf '%s\n' "$paths" | grep -c .)
+          echo "run-tests.sh has $count default paths"
+          if [ "$count" -ne 8 ]; then
+            echo "::error::expected the 8 default paths of run-tests.sh, found $count"
+            exit 1
+          fi
+          missing=0
+          for p in $paths; do
+            if [ -f "$p" ]; then
+              echo "found $p -> $(readlink -f "$p")"
+            else
+              echo "::error::run-tests.sh default path $p does not exist"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: dtolnay/rust-toolchain@v1
+        with: {toolchain: 1.97.0}
+      - name: Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+      # Fails if Cargo.lock would change. The import manifest pins Cargo.lock byte for byte.
+      - name: cargo fetch --locked (ports/rust)
+        working-directory: ports/rust
+        run: cargo fetch --locked
