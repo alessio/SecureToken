@@ -170,6 +170,15 @@ class MavenPinProblemsTest(unittest.TestCase):
                 self.assertIn("line 1", problem)
                 self.assertIn("SHA-256", problem)
 
+    def test_a_placeholder_hash_is_reported(self):
+        # No real SHA-256 is one hex digit 64 times. 64 zeros is the placeholder that
+        # tools/deps/README.md uses to read a new jar's hash from CI, so it must never pass.
+        for sha in ("0" * 64, "f" * 64, "a" * 64):
+            with self.subTest(sha=sha):
+                [problem] = maven_pin_problems(f"{sha}  {JSON_LIB_JAR}\n")
+                self.assertIn("line 1", problem)
+                self.assertIn("placeholder", problem)
+
     def test_one_space_or_another_separator_is_reported(self):
         # sha256sum's check format is the hash, two spaces, then the path.
         for sep in (" ", "\t", " *", "\t\t", ""):
@@ -246,7 +255,7 @@ class MavenPinProblemsTest(unittest.TestCase):
                 self.assertIn("line 1", problem)
 
     def test_a_duplicate_path_is_reported(self):
-        other = "f" * 64
+        other = H[::-1]  # another well-formed SHA-256 (64 times "f" is a placeholder)
         [problem] = maven_pin_problems(f"{H}  {JSON_LIB_JAR}\n{other}  {JSON_LIB_JAR}\n")
         self.assertIn("line 2", problem)
         self.assertIn(JSON_LIB_JAR, problem)

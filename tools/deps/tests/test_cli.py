@@ -267,6 +267,16 @@ class CliTest(unittest.TestCase):
         [line] = [x for x in out.splitlines() if x.startswith(KOTLIN_MAVEN + ": ")]
         self.assertIn("line 1", line)
 
+    def test_a_placeholder_jar_hash_is_a_problem(self):
+        # check_pins.py gates CI's test job and the Lockfiles commit job, so a placeholder hash
+        # must fail here too, not only in ports-deps' sha256sum --check --strict.
+        self.tree(**{KOTLIN_MAVEN: maven_jars_text({JSON_LIB_JAR: "0" * 64})})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1, out)
+        [line] = [x for x in out.splitlines() if x.startswith(KOTLIN_MAVEN + ": ")]
+        self.assertIn("line 1", line)
+        self.assertIn("placeholder", line)
+
     def test_maven_jars_must_be_exactly_the_json_lib_jar(self):
         other = "net/sf/ezmorph/ezmorph/1.0.6/ezmorph-1.0.6.jar"
         cases = (({}, JSON_LIB_JAR),
