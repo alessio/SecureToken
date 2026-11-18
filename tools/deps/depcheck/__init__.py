@@ -7,6 +7,7 @@ Public interface:
   `dependency_specs` and `declarations`
 - `depcheck.foundry`: `config_problems(config, project_dir)`, `root_from(project_dir)`, `SOLC_VERSION`
 - `depcheck.ports`: `apt_pin_problems(text)`, `apt_names(text)`, `KOTLIN_APT_PACKAGES`,
+  `maven_pin_problems(text)`, `maven_paths(text)`, `KOTLIN_MAVEN_JARS`,
   `swift_problems(package_swift, resolved)` (= `swift_requirement_problems` + `swift_pin_problems`),
   `swift_dependencies(package_swift)` and `package_identity(url)`
 - `depcheck.tree`: `check_tree(root, lockfile=None, swift_resolved=None)` -> `TreeReport`, the

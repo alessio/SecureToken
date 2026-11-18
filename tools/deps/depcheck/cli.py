@@ -7,7 +7,7 @@ import os
 import sys
 
 from depcheck.errors import InputError
-from depcheck.tree import KOTLIN_APT, LOCKFILE, SWIFT_RESOLVED, check_tree
+from depcheck.tree import KOTLIN_APT, KOTLIN_MAVEN, LOCKFILE, SWIFT_RESOLVED, check_tree
 
 _TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_ROOT = os.path.dirname(os.path.dirname(_TOOL_DIR))
@@ -19,8 +19,9 @@ def _parser():
         description="Check that every tracked package.json uses exact versions, that the root "
                     f"{LOCKFILE} is the only lockfile and pins them all with integrity hashes, "
                     "that every foundry.toml pins solc and reads the repository-root node_modules, "
-                    f"that {KOTLIN_APT} pins the Kotlin port's Ubuntu packages, and that the Swift "
-                    f"port requires exact versions, which {SWIFT_RESOLVED} pins.")
+                    f"that {KOTLIN_APT} pins the Kotlin port's Ubuntu packages and {KOTLIN_MAVEN} "
+                    "its Maven Central jar, and that the Swift port requires exact versions, "
+                    f"which {SWIFT_RESOLVED} pins.")
     p.add_argument("--root", default=DEFAULT_ROOT,
                    help="the git work tree to check (default: this repository)")
     p.add_argument("--lockfile", metavar="PATH",
@@ -49,6 +50,6 @@ def main(argv=None) -> int:
         print(f"FAILED: {len(report.problems)} problems")
         return 1
     print(f"OK: {len(report.package_files)} package.json files, {report.lockfile}, "
-          f"{len(report.foundry_files)} foundry.toml files, {KOTLIN_APT} and "
+          f"{len(report.foundry_files)} foundry.toml files, {KOTLIN_APT}, {KOTLIN_MAVEN} and "
           f"{report.swift_resolved} pin every dependency.")
     return 0

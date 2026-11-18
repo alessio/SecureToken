@@ -1,5 +1,6 @@
 """Check the committed tree: every tracked package.json, the root lockfile, every foundry.toml,
-and the port pin files (ports/kotlin/apt-packages.txt, ports/swift/Package.swift and Package.resolved).
+and the port pin files (ports/kotlin/apt-packages.txt and maven-jars.txt, ports/swift/Package.swift
+and Package.resolved).
 
 Only files that git tracks count, so a local node_modules or an uncommitted lockfile is ignored.
 """
@@ -14,7 +15,8 @@ from depcheck.errors import InputError
 from depcheck.foundry import config_problems
 from depcheck.npm import declarations, dependency_specs, is_exact_version, lockfile_problems, version_conflicts
 from depcheck.ports import (
-    KOTLIN_APT_PACKAGES, apt_names, apt_pin_problems, swift_pin_problems, swift_requirement_problems,
+    KOTLIN_APT_PACKAGES, KOTLIN_MAVEN_JARS, apt_names, apt_pin_problems, maven_paths, maven_pin_problems,
+    swift_pin_problems, swift_requirement_problems,
 )
 
 PACKAGE_JSON = "package.json"
@@ -22,6 +24,7 @@ LOCKFILE = "package-lock.json"
 LOCKFILE_NAMES = frozenset({LOCKFILE, "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"})
 FOUNDRY_CONFIG = "foundry.toml"
 KOTLIN_APT = "ports/kotlin/apt-packages.txt"
+KOTLIN_MAVEN = "ports/kotlin/maven-jars.txt"
 SWIFT_MANIFEST = "ports/swift/Package.swift"
 SWIFT_RESOLVED = "ports/swift/Package.resolved"
 
@@ -127,16 +130,25 @@ def check_tree(root, lockfile=None, swift_resolved=None) -> TreeReport:
 
 
 def _kotlin_problems(root, tracked):
-    """ports/kotlin/apt-packages.txt pins exactly `KOTLIN_APT_PACKAGES`, one exact version each."""
-    if KOTLIN_APT not in tracked:
-        return [f"{KOTLIN_APT}: not in the committed tree"]
-    text = load_text(_path(root, KOTLIN_APT), KOTLIN_APT)
-    problems = [f"{KOTLIN_APT}: {p}" for p in apt_pin_problems(text)]
-    names = set(apt_names(text))
-    problems += [f"{KOTLIN_APT}: {name} is missing; the Kotlin port needs it (tools/deps/README.md)"
-                 for name in sorted(KOTLIN_APT_PACKAGES - names)]
-    problems += [f"{KOTLIN_APT}: {name} is not one of the Kotlin port's packages (tools/deps/README.md)"
-                 for name in sorted(names - KOTLIN_APT_PACKAGES)]
+    """ports/kotlin/apt-packages.txt pins exactly `KOTLIN_APT_PACKAGES`, one exact version each, and
+    ports/kotlin/maven-jars.txt pins exactly `KOTLIN_MAVEN_JARS`, each by SHA-256."""
+    return (_pin_file_problems(root, tracked, KOTLIN_APT, apt_pin_problems, apt_names,
+                               KOTLIN_APT_PACKAGES, "packages")
+            + _pin_file_problems(root, tracked, KOTLIN_MAVEN, maven_pin_problems, maven_paths,
+                                 KOTLIN_MAVEN_JARS, "jars"))
+
+
+def _pin_file_problems(root, tracked, rel, line_problems, entries, expected, kind):
+    """`rel` is committed, `line_problems` accepts it, and `entries` lists exactly `expected`."""
+    if rel not in tracked:
+        return [f"{rel}: not in the committed tree"]
+    text = load_text(_path(root, rel), rel)
+    problems = [f"{rel}: {p}" for p in line_problems(text)]
+    found = set(entries(text))
+    problems += [f"{rel}: {entry} is missing; the Kotlin port needs it (tools/deps/README.md)"
+                 for entry in sorted(expected - found)]
+    problems += [f"{rel}: {entry} is not one of the Kotlin port's {kind} (tools/deps/README.md)"
+                 for entry in sorted(found - expected)]
     return problems
 
 

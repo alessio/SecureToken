@@ -198,6 +198,7 @@ class MavenPinProblemsTest(unittest.TestCase):
                      "net/sf/json-lib/json-lib/2.4/json-lob-2.4-jdk15.jar",   # another artifact
                      "net/sf/json-lib/json-lib/2.4/json-lib-2.4.1.jar",       # a longer version
                      "net/sf/json-lib/json-lib/2.4/json-lib-2.4-.jar",        # an empty classifier
+                     "net/sf/json-lib/json-lib/2.4.jar/json-lib-2.4.jar",     # the version ends in .jar
                      "net/sf/json-lib/json-lib/2.4/json-lib.jar"):
             with self.subTest(path=path):
                 [problem] = maven_pin_problems(f"{H}  {path}\n")

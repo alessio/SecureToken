@@ -1,8 +1,13 @@
-"""Port pin checks (S1.2b, #21): the Kotlin port's Ubuntu packages and the Swift port's packages.
+"""Port pin checks (S1.2b, #21): the Kotlin port's Ubuntu packages and Maven Central jar, and the
+Swift port's packages.
 
 - `ports/kotlin/apt-packages.txt` holds one `name=version` line per Ubuntu package, sorted by
   name, and nothing else: `apt_pin_problems(text)`. `apt_names(text)` lists the names, so the
   caller can compare them with `KOTLIN_APT_PACKAGES`.
+- `ports/kotlin/maven-jars.txt` holds one `<sha256>  <path>` line per jar, in `sha256sum` check
+  format, with the jar's path in the Maven repository layout, sorted by path, and nothing else:
+  `maven_pin_problems(text)`. `maven_paths(text)` lists the paths, so the caller can compare them
+  with `KOTLIN_MAVEN_JARS`. CI checks the hashes with `sha256sum --check --strict`.
 - `ports/swift/Package.swift` requires each package with `exact:`, and `Package.resolved` pins
   exactly those packages, at those versions, each at a full git revision: `swift_problems`, which
   is `swift_requirement_problems` (the manifest) plus `swift_pin_problems` (the resolved file).
@@ -17,12 +22,17 @@ from typing import Optional
 from depcheck.errors import InputError
 from depcheck.npm import is_exact_version
 
-# The packages that provide run-tests.sh's default paths, plus the distribution's JRE (spec #21).
+# The packages that provide run-tests.sh's default paths, except json-lib's, plus the
+# distribution's JRE (spec #21).
 KOTLIN_APT_PACKAGES = frozenset({
-    "kotlin", "libbcprov-java", "libjson-lib-java", "libezmorph-java", "libcommons-beanutils-java",
+    "kotlin", "libbcprov-java", "libezmorph-java", "libcommons-beanutils-java",
     "libcommons-logging-java", "libcommons-collections3-java", "libcommons-lang-java",
     "default-jre-headless",
 })
+
+# Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central: the Java 5+
+# build (classifier jdk15). run-tests.sh reads it through JSON_JAR (spec #21).
+KOTLIN_MAVEN_JARS = frozenset({"net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar"})
 
 # The Package.resolved formats that keep their pins in a top-level "pins" list.
 RESOLVED_FORMATS = (2, 3)
@@ -34,6 +44,11 @@ RESOLVED_FORMATS = (2, 3)
 _APT_NAME = re.compile(r"[a-z0-9][a-z0-9+.-]+", re.ASCII)
 _APT_VERSION = re.compile(r"(?:[0-9]+:)?[0-9][A-Za-z0-9.+~-]*", re.ASCII)
 _REVISION = re.compile(r"[0-9a-f]{40}", re.ASCII)
+_SHA256 = re.compile(r"[0-9a-f]{64}", re.ASCII)
+# A segment of a Maven repository path: a group, artifact or version directory, or a file name.
+_MAVEN_SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*", re.ASCII)
+_MAVEN_CLASSIFIER = re.compile(r"-[A-Za-z0-9][A-Za-z0-9._-]*", re.ASCII)
+_FLOATING_MAVEN_VERSIONS = frozenset({"LATEST", "RELEASE"})
 _PACKAGE_CALL = re.compile(r"\.package\s*\(")
 _URL_ARGUMENTS = re.compile(r'\s*url\s*:\s*"([^"\\]*)"\s*,\s*(.*?)\s*', re.DOTALL)
 _EXACT = re.compile(r'exact\s*:\s*"([^"\\]*)"')
@@ -104,6 +119,95 @@ def apt_names(text: str) -> list:
         if m:
             names.append(m.group(0))
     return names
+
+
+# Kotlin: Maven Central jars
+
+def maven_pin_problems(text: str) -> list:
+    """Why `text` is not a list of jars pinned by SHA-256, one `<sha256>  <path>` line per jar, sorted by path.
+
+    Each line is the jar's SHA-256 in 64 lower-case hex digits, two spaces (`sha256sum`'s check
+    format), and the jar's relative path in the Maven repository layout:
+    `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`. Reported: an
+    absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range or floating version, a file
+    name that does not match its artifact and version directories, a path that does not end in
+    `.jar`, blank and comment lines, a repeated path and a line out of order, each naming its line.
+    The final newline is optional. Raises `InputError` unless `text` is a str.
+    """
+    if not isinstance(text, str):
+        raise InputError("Maven jar pins must be text")
+    lines = _lines(text)
+    if not lines:
+        return ["no jars: the file holds one '<sha256>  <path>' line per jar"]
+    problems, first_line, previous = [], {}, None
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            problems.append(f"line {n}: a blank line; the file holds only '<sha256>  <path>' lines")
+            continue
+        if line.lstrip().startswith("#"):
+            problems.append(f"line {n}: a comment line; the file holds only '<sha256>  <path>' lines")
+            continue
+        sha256, separator, path = line.partition("  ")
+        if not separator:
+            problems.append(f"line {n}: {line!r} is not a SHA-256, two spaces, then a path "
+                            "(sha256sum's check format)")
+            continue
+        if not _SHA256.fullmatch(sha256):
+            problems.append(f"line {n}: {sha256!r} is not a SHA-256 (64 lower-case hex digits)")
+        path_problem = _maven_path_problem(path)
+        if path_problem:
+            problems.append(f"line {n}: {path!r} {path_problem}")
+        if path in first_line:
+            problems.append(f"line {n}: {path} is listed again (first on line {first_line[path]})")
+        else:
+            first_line[path] = n
+        if previous is not None and path < previous:
+            problems.append(f"line {n}: {path} is out of order; the lines are sorted by path, "
+                            f"so it comes before {previous}")
+        previous = path
+    return problems
+
+
+def maven_paths(text: str) -> list:
+    """The jar path of each line that is neither blank nor a comment, in file order.
+
+    The path is the line's second whitespace-separated field, so a malformed line still names its jar.
+    """
+    paths = []
+    for line in _lines(text):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        fields = line.split(None, 1)
+        if len(fields) == 2:
+            paths.append(fields[1].strip())
+    return paths
+
+
+def _maven_path_problem(path):
+    """Why `path` is not a jar's relative path in the Maven repository layout, or None."""
+    if path.startswith("/"):
+        return "is an absolute path; use the path below https://repo1.maven.org/maven2/"
+    segments = path.split("/")
+    if any(s in ("", ".", "..") for s in segments):
+        return "has an empty, '.' or '..' segment"
+    if len(segments) < 4:
+        return "is not <group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar"
+    artifact, version, file_name = segments[-3:]
+    if not path.endswith(".jar"):
+        return "does not end in .jar"
+    if version.upper().endswith("-SNAPSHOT"):
+        return f"has the SNAPSHOT version {version!r}, which can change; pin a release"
+    if version in _FLOATING_MAVEN_VERSIONS or any(c in version for c in "[](),"):
+        return f"has the version {version!r}, which is a range or floating version; pin one release"
+    if not all(_MAVEN_SEGMENT.fullmatch(s) for s in segments):
+        return "has a segment that is not letters, digits, '.', '_' and '-'"
+    stem = f"{artifact}-{version}"
+    matches = file_name.startswith(stem) and len(file_name) >= len(stem) + len(".jar")
+    classifier = file_name[len(stem):-len(".jar")] if matches else None
+    if classifier is None or (classifier and not _MAVEN_CLASSIFIER.fullmatch(classifier)):
+        return (f"has the file name {file_name!r}, which does not match its directories: "
+                f"expected {stem}.jar or {stem}-<classifier>.jar")
+    return None
 
 
 # Swift: Package.swift and Package.resolved

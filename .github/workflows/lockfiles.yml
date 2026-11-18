@@ -85,6 +85,11 @@ jobs:
     needs: swift-changes
     if: needs.swift-changes.outputs.run == 'true'
     runs-on: macos-15
+    # The image's default Xcode when this was pinned (xcode-select -p, Lockfiles run 44341440721):
+    # Xcode 16.4, Swift 6.1.2. Hardcoded, so a change of the default cannot change the toolchain
+    # silently. S1.3 (#5) uses the same Xcode.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
     steps:

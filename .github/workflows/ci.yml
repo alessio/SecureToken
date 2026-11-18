@@ -93,8 +93,9 @@ jobs:
         working-directory: research/pending-enroll
         run: forge build
 
-  # The ports' dependencies (S1.2b, #21): the Kotlin port's pinned Ubuntu packages, and the Rust
-  # port's locked crates on the pinned toolchain. Builds nothing: S1.3 (#5) runs the ports' tests.
+  # The ports' dependencies (S1.2b, #21): the Kotlin port's pinned Ubuntu packages and Maven
+  # Central jar, and the Rust port's locked crates on the pinned toolchain. Builds nothing: S1.3
+  # (#5) runs the ports' tests, with this setup.
   ports-deps:
     runs-on: ubuntu-24.04
     steps:
@@ -107,6 +108,44 @@ jobs:
           sudo apt-get update
           apt-cache policy $(cut -d= -f1 ports/kotlin/apt-packages.txt)
           xargs -a ports/kotlin/apt-packages.txt sudo apt-get install -y
+      # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
+      # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
+      # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
+      - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
+        run: |
+          repo="$RUNNER_TEMP/maven2"
+          for path in $(awk '{print $2}' ports/kotlin/maven-jars.txt); do
+            case "$path" in
+              /*|*..*) echo "::error::$path is not a relative repository path"; exit 1 ;;
+            esac
+            mkdir -p "$repo/$(dirname "$path")"
+            for file in "$path" "$path.sha1"; do
+              curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
+                --output "$repo/$file" "https://repo1.maven.org/maven2/$file"
+            done
+            (cd "$repo" && sha256sum "$path" && sha1sum "$path")
+            central=$(awk 'NR == 1 {print tolower($1)}' "$repo/$path.sha1")
+            actual=$(sha1sum "$repo/$path" | cut -d' ' -f1)
+            echo "Maven Central's $path.sha1: $central"
+            if [ -z "$central" ] || [ "$central" != "$actual" ]; then
+              echo "::error::$path has SHA-1 $actual, but Maven Central's .sha1 file says '$central'"
+              exit 1
+            fi
+          done
+      # Every line and every jar, before any later step reads one: a missing jar fails the check.
+      - name: Check the jars against their SHA-256 pins (sha256sum --check --strict)
+        run: |
+          cd "$RUNNER_TEMP/maven2"
+          sha256sum --check --strict "$GITHUB_WORKSPACE/ports/kotlin/maven-jars.txt"
+      # run-tests.sh reads json-lib through its documented JSON_JAR override.
+      - name: Point JSON_JAR at the checked json-lib jar
+        run: |
+          jar=$(awk '{print $2}' ports/kotlin/maven-jars.txt | grep -E '/json-lib-[^/]*\.jar$' || true)
+          if [ "$(printf '%s\n' "$jar" | grep -c .)" -ne 1 ]; then
+            echo "::error::expected one json-lib jar in ports/kotlin/maven-jars.txt, found '$jar'"
+            exit 1
+          fi
+          echo "JSON_JAR=$RUNNER_TEMP/maven2/$jar" >> "$GITHUB_ENV"
       # The tested setup is the distribution's JRE, not the runner's preinstalled Temurin.
       - name: Use the distribution's JRE
         run: |
@@ -118,28 +157,29 @@ jobs:
           test "$(command -v java)" = "$JAVA_HOME/bin/java"
           java -version
           kotlinc -version
-      # BC_JAR, JSON_JAR and KOTLIN_STDLIB, and the five jars of LANG_JARS.
-      - name: Every default path in ports/kotlin/run-tests.sh exists
+      # BC_JAR, KOTLIN_STDLIB and the five jars of LANG_JARS at their defaults, and $JSON_JAR in
+      # place of json-lib's default, which no Ubuntu 24.04 package provides.
+      - name: Every jar that ports/kotlin/run-tests.sh reads exists
         run: |
-          paths=$(grep -oE '\$\{[A-Z_]+:-[^}]+\}' ports/kotlin/run-tests.sh \
+          paths=$(grep -oE '\$\{[A-Z_]+:-[^}]+\}' ports/kotlin/run-tests.sh | grep -v '^\${JSON_JAR:-' \
                     | sed -E 's/^\$\{[A-Z_]+:-//; s/\}$//' | tr ':' '\n')
           count=$(printf '%s\n' "$paths" | grep -c .)
-          echo "run-tests.sh has $count default paths"
-          if [ "$count" -ne 8 ]; then
-            echo "::error::expected the 8 default paths of run-tests.sh, found $count"
+          echo "run-tests.sh has $count default paths besides json-lib's"
+          if [ "$count" -ne 7 ]; then
+            echo "::error::expected 7 default paths in run-tests.sh besides json-lib's, found $count"
             exit 1
           fi
           missing=0
-          for p in $paths; do
+          for p in $paths "$JSON_JAR"; do
             if [ -f "$p" ]; then
               echo "found $p -> $(readlink -f "$p")"
             else
-              echo "::error::run-tests.sh default path $p does not exist"
+              echo "::error::$p does not exist"
               missing=1
             fi
           done
           exit "$missing"
-      - uses: dtolnay/rust-toolchain@v1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with: {toolchain: 1.97.0}
       - name: Rust toolchain
         run: |

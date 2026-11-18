@@ -12,25 +12,27 @@ dependencies (S1.2b, #21) are pinned. Python 3.11 or later (for `tomllib`), stan
 | `.npmrc` | `save-exact=true` (new dependencies are saved as exact versions) and `install-strategy=hoisted` (one copy of each package, at the root). |
 | `.nvmrc` | The Node.js version CI uses (`actions/setup-node`'s `node-version-file`). |
 | `*/foundry.toml` | `solc_version = "0.8.24"`, which Foundry downloads, and OpenZeppelin only from the root `node_modules`. |
-| `ports/kotlin/apt-packages.txt` | The Kotlin port's Ubuntu packages on `ubuntu-24.04`, one `name=version` line each, sorted by name: the nine packages below. |
+| `ports/kotlin/apt-packages.txt` | The Kotlin port's Ubuntu packages on `ubuntu-24.04`, one `name=version` line each, sorted by name: the eight packages below. |
+| `ports/kotlin/maven-jars.txt` | The Kotlin port's one jar from Maven Central, json-lib 2.4, pinned by SHA-256 in `sha256sum` check format. |
 | `ports/swift/Package.swift` | The Swift port's three packages, each with `exact:`. |
 | `ports/swift/Package.resolved` | Those three packages at their git revisions. The Lockfiles workflow generates it on `macos-15`. |
 | `ports/rust/Cargo.lock` | The Rust port's crates. It is imported, so `tools/import/manifest.json` pins it byte for byte, and CI runs `cargo fetch --locked`. |
 
-The toolchains are pinned in the workflows: Rust `1.97.0` (`dtolnay/rust-toolchain` in `ci.yml`),
-and Xcode through `DEVELOPER_DIR` in the Lockfiles `swift-resolve` job. S1.3 (#5) uses the same Xcode.
+The toolchains are pinned in the workflows: Rust `1.97.0` (`dtolnay/rust-toolchain` in `ci.yml`,
+pinned by SHA), and Xcode 16.4 through `DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer`
+in the Lockfiles `swift-resolve` job. S1.3 (#5) uses the same Xcode.
 
-### The Kotlin port's packages
+### The Kotlin port's packages and jar
 
 `ports/kotlin/run-tests.sh` reads its jars from Debian paths by default, and its header records
-the tested setup: kotlinc 1.3, Bouncy Castle 1.77 and json-lib 2.4, which are Ubuntu 24.04's
-packages. The file pins the packages that provide those paths, plus the JRE:
+the tested setup: kotlinc 1.3, Bouncy Castle 1.77 and json-lib 2.4. Ubuntu 24.04 packages the
+first two at exactly those versions, but it does not package json-lib (`libjson-lib-java`).
+`apt-packages.txt` pins the packages that provide the other paths, plus the JRE:
 
 | Package | Provides |
 |---|---|
 | `kotlin` | `kotlinc`, and `/usr/share/kotlin/kotlinc/lib/kotlin-stdlib.jar` |
 | `libbcprov-java` | `/usr/share/java/bcprov.jar` |
-| `libjson-lib-java` | `/usr/share/java/json-lib.jar` |
 | `libezmorph-java` | `/usr/share/java/ezmorph.jar` |
 | `libcommons-beanutils-java` | `/usr/share/java/commons-beanutils.jar` |
 | `libcommons-logging-java` | `/usr/share/java/commons-logging.jar` |
@@ -38,10 +40,29 @@ packages. The file pins the packages that provide those paths, plus the JRE:
 | `libcommons-lang-java` | `/usr/share/maven-repo/commons-lang/commons-lang/2.6/commons-lang-2.6.jar` |
 | `default-jre-headless` | the distribution's default JRE, at `/usr/lib/jvm/default-java` |
 
-The CI `ports-deps` job installs them, sets `JAVA_HOME=/usr/lib/jvm/default-java` with its `bin`
-first on `PATH` (so the runner's Temurin is not used), prints `java -version` and
-`kotlinc -version`, and checks that every default path in `run-tests.sh` exists. The packages'
-own dependencies are not pinned, and the JRE's patch level follows Ubuntu's security updates.
+json-lib 2.4 comes from Maven Central instead (Adviser decision on #21): its Java 5+ build,
+`net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar` (Central publishes 2.4 only with the `jdk13`
+and `jdk15` classifiers). `maven-jars.txt` pins it by SHA-256, and `run-tests.sh` reads it through
+its documented `JSON_JAR` override, so the script does not change. Its dependencies (ezmorph and
+the commons jars) stay the Ubuntu packages above, as in the tested setup. Only the test harness
+(`VectorCheck.kt`) uses json-lib, to read the repository's own `vectors.json`.
+
+The CI `ports-deps` job, on `ubuntu-24.04`:
+
+1. installs exactly the lines of `apt-packages.txt`, after printing `apt-cache policy` for them;
+2. downloads each jar of `maven-jars.txt` from `https://repo1.maven.org/maven2/<path>` into
+   `$RUNNER_TEMP/maven2/<path>`, over HTTPS only (`curl --fail --proto '=https' --proto-redir '=https'`).
+   It prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
+   Central serves for the same path;
+3. in the next step, runs `sha256sum --check --strict` on `maven-jars.txt` from that directory, so
+   a wrong hash, a malformed line or a missing jar fails the job before anything reads a jar;
+4. exports `JSON_JAR`, the json-lib jar's path, through `$GITHUB_ENV`;
+5. sets `JAVA_HOME=/usr/lib/jvm/default-java` with its `bin` first on `PATH` (so the runner's
+   Temurin is not used), and prints `java -version` and `kotlinc -version`;
+6. checks that every default path in `run-tests.sh` other than json-lib's, and `$JSON_JAR`, exist.
+
+S1.3's `ports-kotlin` job (#5) uses the same setup. The packages' own dependencies are not
+pinned, and the JRE's patch level follows Ubuntu's security updates.
 
 Run `npm ci` at the repository root before you use any JS package or Foundry project. Running
 `npm install` inside a workspace also installs at the root, because npm finds the workspace root.
@@ -77,7 +98,8 @@ Only files that git tracks count. A local `node_modules` or an uncommitted lockf
 | One lockfile | The root `package-lock.json` is committed, and there is no other `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. |
 | Lockfile | `lockfileVersion` is 3, and `packages[""].workspaces` equals the root's `workspaces`. Each direct dependency of the root and of each workspace has one entry, `node_modules/<name>`, whose `version` is its spec, and no nested copy anywhere. Every other entry has a `resolved` URL under `https://registry.npmjs.org/` and an `integrity` value, except the workspace directories and their links (`"link": true`). |
 | Foundry | Every tracked `foundry.toml` sets, in `[profile.default]`, `solc_version = "0.8.24"`, `remappings = ["@openzeppelin/=<up>/node_modules/@openzeppelin/"]` and `allow_paths = ["<up>/node_modules"]`, where `<up>` is `..` once per component of the project directory. |
-| Kotlin | `ports/kotlin/apt-packages.txt` is committed and lists exactly the nine packages above. Each line is `name=version`: a Debian package name and one exact Debian version, with no range, wildcard, release or whitespace. There are no blank or comment lines, no repeated names, and the lines are sorted by name. |
+| Kotlin packages | `ports/kotlin/apt-packages.txt` is committed and lists exactly the eight packages above. Each line is `name=version`: a Debian package name and one exact Debian version, with no range, wildcard, release or whitespace. There are no blank or comment lines, no repeated names, and the lines are sorted by name. |
+| Kotlin jar | `ports/kotlin/maven-jars.txt` is committed and lists exactly the json-lib 2.4 `jdk15` jar. Each line is a SHA-256 in 64 lower-case hex digits, two spaces, and a relative path in the Maven repository layout, `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`, whose file name matches its artifact and version directories. An absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range (`[`, `(`, `,`) or floating (`LATEST`, `RELEASE`) version, blank and comment lines, a repeated path and unsorted lines are reported. The checker cannot know the hash; CI's `sha256sum --check --strict` checks it against the jar. |
 | Swift manifest | In `ports/swift/Package.swift`, every `.package(url: …)` uses `exact: "MAJOR.MINOR.PATCH"`. `from:`, `.upToNextMajor`, `.upToNextMinor`, `branch:`, `revision:`, ranges, `.exact(…)`, other `.package(…)` forms such as `path:`, and a package declared twice are reported. Comments are ignored. |
 | Swift pins | `ports/swift/Package.resolved` is committed, in format 2 or 3. It pins exactly the packages of `Package.swift`, by SwiftPM identity (the URL's last path component without `.git`, in lower case). Each pin's `location` is the URL, its `state.version` is the `exact:` version, and its `state.revision` is 40 lower-case hex digits. |
 
@@ -134,6 +156,10 @@ invent one:
 - **apt versions:** the `ports-deps` job prints `apt-cache policy` for every package before it
   installs them. Pin each package at its `Candidate:` version. If Ubuntu later replaces a pinned
   version, the install fails and the log shows the new candidate. Update the pin in its own PR.
+- **Maven jars:** the `ports-deps` job prints each jar's SHA-256 and SHA-1 before it checks them,
+  and checks the SHA-1 against Central's `.sha1` file. To pin a new jar, add its line with a
+  placeholder hash, read the SHA-256 from the failed run's log, and pin it in its own PR. Maven
+  Central does not let a published file be replaced, so a pinned jar never changes.
 - **Xcode:** the `swift-resolve` job prints `xcode-select -p`. On a run without `DEVELOPER_DIR`,
   that is the image's default Xcode. Hardcode it as `DEVELOPER_DIR`, so that a later change of the
   image's default cannot change the toolchain silently.
@@ -154,6 +180,7 @@ the `forge --version` step of that run, then pin `version: vX.Y.Z`.
 - `depcheck.foundry`: `config_problems(config, project_dir)` (with `config` from `tomllib`),
   `root_from(project_dir)` and `SOLC_VERSION`.
 - `depcheck.ports`: `apt_pin_problems(text)`, `apt_names(text)` and `KOTLIN_APT_PACKAGES`;
+  `maven_pin_problems(text)`, `maven_paths(text)` and `KOTLIN_MAVEN_JARS`;
   `swift_problems(package_swift, resolved)`, which is `swift_requirement_problems(package_swift)`
   plus `swift_pin_problems(package_swift, resolved)`; and `swift_dependencies(package_swift)` and
   `package_identity(url)`.
