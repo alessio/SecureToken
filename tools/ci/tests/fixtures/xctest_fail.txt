@@ -1,0 +1,37 @@
+Building for debugging...
+[1/12] Write sources
+[6/12] Compiling TwoFactorAuthenticator Address.swift
+[11/12] Compiling TwoFactorAuthenticatorTests HelperTests.swift
+Build complete! (41.27s)
+Test Suite 'All tests' started at 2026-11-20 09:14:02.117.
+Test Suite 'TwoFactorAuthenticatorPackageTests.xctest' started at 2026-11-20 09:14:02.118.
+Test Suite 'HelperTests' started at 2026-11-20 09:14:02.118.
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testEIP55ReferenceAddresses]' started.
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testEIP55ReferenceAddresses]' passed (0.002 seconds).
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testFormatUnits]' started.
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testFormatUnits]' passed (0.002 seconds).
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testIsoTimestamp]' started.
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testIsoTimestamp]' passed (0.002 seconds).
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testMixedCaseWithWrongChecksumIsRejected]' started.
+Test Case '-[TwoFactorAuthenticatorTests.HelperTests testMixedCaseWithWrongChecksumIsRejected]' passed (0.002 seconds).
+Test Suite 'HelperTests' passed at 2026-11-20 09:14:02.161.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.041 (0.042) seconds
+Test Suite 'VectorTests' started at 2026-11-20 09:14:02.118.
+Test Case '-[TwoFactorAuthenticatorTests.VectorTests testDeviceAddress]' started.
+Test Case '-[TwoFactorAuthenticatorTests.VectorTests testDeviceAddress]' passed (0.002 seconds).
+Test Case '-[TwoFactorAuthenticatorTests.VectorTests testNegativeVectors]' started.
+Test Case '-[TwoFactorAuthenticatorTests.VectorTests testNegativeVectors]' passed (0.002 seconds).
+Test Case '-[TwoFactorAuthenticatorTests.VectorTests testPositiveVectors]' started.
+/Users/runner/work/SecureToken/SecureToken/ports/swift/Tests/TwoFactorAuthenticatorTests/VectorTests.swift:45: error: -[TwoFactorAuthenticatorTests.VectorTests testPositiveVectors] : XCTAssertEqual failed: ("0x5d1c") is not equal to ("0x8f2b") - disable-2fa digest
+/Users/runner/work/SecureToken/SecureToken/ports/swift/Tests/TwoFactorAuthenticatorTests/VectorTests.swift:47: error: -[TwoFactorAuthenticatorTests.VectorTests testPositiveVectors] : XCTAssertEqual failed: ("[\"Disable two-factor protection\"]") is not equal to ("[\"Disable 2FA\"]") - disable-2fa summary
+Test Case '-[TwoFactorAuthenticatorTests.VectorTests testPositiveVectors]' failed (0.031 seconds).
+Test Suite 'VectorTests' failed at 2026-11-20 09:14:02.161.
+	 Executed 3 tests, with 2 failures (0 unexpected) in 0.041 (0.042) seconds
+Test Suite 'TwoFactorAuthenticatorPackageTests.xctest' failed at 2026-11-20 09:14:02.162.
+	 Executed 7 tests, with 2 failures (0 unexpected) in 0.044 (0.046) seconds
+Test Suite 'All tests' failed at 2026-11-20 09:14:02.162.
+	 Executed 7 tests, with 2 failures (0 unexpected) in 0.044 (0.046) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.1.2 (d6b70f9ef9eb207)
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests passed after 0.001 seconds.

@@ -1,0 +1,9 @@
+   Compiling twofa-authenticator v0.1.0 (/home/runner/work/SecureToken/SecureToken/ports/rust)
+error[E0425]: cannot find value `undefined_value` in this scope
+ --> tests/vectors.rs:5:31
+  |
+5 | #[test] fn broken() { let _ = undefined_value; }
+  |                               ^^^^^^^^^^^^^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `twofa-authenticator` (test "vectors") due to 1 previous error

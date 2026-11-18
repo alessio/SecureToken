@@ -1,0 +1,61 @@
+Compiling 22 files with Solc 0.8.24
+Solc 0.8.24 finished in 3.41s
+Compiler run successful!
+note[block-timestamp]: usage of `block.timestamp` can be manipulated by validators
+   --> src/TwoFactorToken.sol:187:13
+    |
+187 |         if (block.timestamp > deadline) revert Expired();
+    |             ---------------
+    |
+    = help: https://book.getfoundry.sh/reference/forge/forge-lint#block-timestamp
+
+
+Ran 17 tests for test/EnrollmentTest.t.sol:EnrollmentTest
+[PASS] test_disableReturnsToLocked() (gas: 91445)
+[PASS] test_enrollHappyPath() (gas: 319426)
+[PASS] test_enrollRejectsAccountAsDevice() (gas: 54086)
+[PASS] test_enrollRejectsBackupIsAccount() (gas: 154729)
+[PASS] test_enrollRejectsChangedRoles() (gas: 82823)
+[PASS] test_enrollRejectsExpired() (gas: 280750)
+[PASS] test_enrollRejectsGuardianIsAccount() (gas: 256662)
+[PASS] test_enrollRejectsOtherSubmitter() (gas: 268592)
+[PASS] test_enrollRejectsRoleCollision() (gas: 362622)
+[PASS] test_enrollRejectsSecondEnrollment() (gas: 220027)
+[PASS] test_enrollRejectsWrongDeviceKey() (gas: 131076)
+[PASS] test_guardianChangeNeedsDeviceSignature() (gas: 70209)
+[PASS] test_lockedAccountCanReceive() (gas: 276777)
+[PASS] test_lockedAccountCannotSetRoles() (gas: 35862)
+[PASS] test_newAccountIsLocked() (gas: 225372)
+[PASS] test_oldEnrollmentCannotBeReplayed() (gas: 247894)
+[PASS] test_reenrollAfterDisable() (gas: 339472)
+Suite result: ok. 17 passed; 0 failed; 0 skipped; finished in 4.99ms (24.44ms CPU time)
+
+Ran 25 tests for test/TwoFactorInvariants.t.sol:TwoFactorInvariantsTest
+[PASS] invariant_delayBounded() (runs: 256, calls: 38400, reverts: 8748)
+[PASS] invariant_noEarlyExecution() (runs: 256, calls: 38400, reverts: 14685)
+[PASS] invariant_noExpiredSignature() (runs: 256, calls: 38400, reverts: 6674)
+[PASS] invariant_noNonceRegression() (runs: 256, calls: 38400, reverts: 10200)
+[PASS] invariant_noPlainTransfer() (runs: 256, calls: 38400, reverts: 5501)
+[PASS] invariant_noReplay() (runs: 256, calls: 38400, reverts: 5365)
+[PASS] invariant_noRevokedKey() (runs: 256, calls: 38400, reverts: 5416)
+[PASS] invariant_noSpendWhileLocked() (runs: 256, calls: 38400, reverts: 13870)
+[PASS] invariant_noStaleOrSkippedNonce() (runs: 256, calls: 38400, reverts: 5150)
+[PASS] invariant_noTamperedPayload() (runs: 256, calls: 38400, reverts: 11245)
+[PASS] invariant_noUnauthorizedEnrollment() (runs: 256, calls: 38400, reverts: 8548)
+[PASS] invariant_noUnauthorizedRoleChange() (runs: 256, calls: 38400, reverts: 11915)
+[PASS] invariant_onlyGuardianProposes() (runs: 256, calls: 38400, reverts: 5475)
+[PASS] invariant_onlyOwnerOrBackupCancels() (runs: 256, calls: 38400, reverts: 13644)
+[PASS] invariant_pendingWellFormed() (runs: 256, calls: 38400, reverts: 8632)
+[PASS] invariant_rolesDistinct() (runs: 256, calls: 38400, reverts: 12174)
+[PASS] invariant_supplyIsConstant() (runs: 256, calls: 38400, reverts: 13123)
+[PASS] invariant_tokensConserved() (runs: 256, calls: 38400, reverts: 14058)
+[PASS] invariant_vetoCapHolds() (runs: 256, calls: 38400, reverts: 8818)
+[PASS] test_backupCollisionAfterRecovery() (gas: 202246)
+[PASS] test_coverageReport() (gas: 142040)
+[PASS] test_lifecycleReachable() (gas: 375863)
+[PASS] test_recoveryPathIsReachable() (gas: 135704)
+[PASS] test_setBackupDiscardsPendingRecovery() (gas: 261964)
+[PASS] test_vetoCapAndBackupReachable() (gas: 172929)
+Suite result: ok. 25 passed; 0 failed; 0 skipped; finished in 151.63s (1042.92s CPU time)
+
+Ran 2 test suites in 156.33s (1061.47s CPU time): 42 tests passed, 0 failed, 0 skipped (42 total tests)

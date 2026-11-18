@@ -1,0 +1,7 @@
+PASS send: the recipient receives exactly 2.5 tokens
+PASS refused send: recipient balance unchanged
+PASS rejected send: recipient balance unchanged
+PASS disable: the account is Locked on chain
+PASS after disable: the transfer is refused by the contract
+PASS connected to the owner account and enrolled through the phone
+E2E PASSED

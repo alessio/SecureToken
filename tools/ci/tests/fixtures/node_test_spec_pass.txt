@@ -1,0 +1,44 @@
+✔ the core signs Enroll and the contract enrolls the owner (5.502546ms)
+✔ the core signs a transfer and the contract moves the tokens (5.10183ms)
+✔ a relayer that changes the amount after signing is rejected by the contract (4.629945ms)
+✔ a replayed transfer is rejected by the contract (5.692342ms)
+✔ the core refuses to sign a transfer for another chain, so nothing reaches the contract (5.732085ms)
+✔ a well-formed transfer validates and renders the summary from its fields (2.341051ms)
+✔ rejects an unknown primaryType (0.252413ms)
+✔ rejects a domain on another chain (0.095813ms)
+✔ rejects a verifyingContract not on the allowlist (0.081039ms)
+✔ rejects a wrong domain name (0.081527ms)
+✔ rejects extra domain fields (0.071232ms)
+✔ rejects extra or missing message fields (0.0664ms)
+✔ rejects a bad address (0.065908ms)
+✔ rejects negative and fractional amounts (0.275047ms)
+✔ rejects an amount at or above 2^256 (0.349707ms)
+✔ rejects an expired deadline (0.139831ms)
+✔ rejects a transfer deadline further than the 15-minute window (0.056402ms)
+✔ signRequest refuses an invalid request and signs nothing (0.043918ms)
+✔ the signature recovers to the device address (0.039655ms)
+✔ the digest changes when any signed field changes (0.050785ms)
+✔ the summary shows the value the signature covers, not text from the request (0.045131ms)
+✔ a disable request renders the Locked warning, and an empty role renders "none" (0.041947ms)
+✔ vector transfer-basic reproduces digest, summary and signature (0.955518ms)
+✔ vector transfer-max-window reproduces digest, summary and signature (1.10038ms)
+✔ vector enroll-with-roles reproduces digest, summary and signature (0.143105ms)
+✔ vector enroll-no-roles reproduces digest, summary and signature (0.090711ms)
+✔ vector disable-2fa reproduces digest, summary and signature (0.1571ms)
+✔ vector set-guardian reproduces digest, summary and signature (0.094855ms)
+✔ vector set-backup reproduces digest, summary and signature (0.073159ms)
+✔ vector reject-unknown-type is rejected with "unknown primaryType" (0.087309ms)
+✔ vector reject-other-chain is rejected with "chainId 1 is not on the allowlist" (0.239135ms)
+✔ vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist" (0.398965ms)
+✔ vector reject-extra-field is rejected with "message fields must be exactly" (0.13213ms)
+✔ vector reject-negative-amount is rejected with "amount must be a non-negative integer" (0.056124ms)
+✔ vector reject-expired is rejected with "deadline has passed" (0.045154ms)
+✔ vector reject-window-too-long is rejected with "more than 900 seconds away" (0.042022ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89.364513

@@ -1,0 +1,77 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/deps/twofa_authenticator-35659275bd56f741)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/twofa.rs (target/debug/deps/twofa-7783398b2e128584)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/unit.rs (target/debug/deps/unit-cd4d2c15d1bd78f7)
+
+running 6 tests
+test all_lowercase_and_all_uppercase_are_accepted_without_checksum ... ok
+test format_units_matches_ethers ... FAILED
+test eip55_reference_addresses_round_trip ... ok
+test iso_timestamps_match_js_to_iso_string ... ok
+test mixed_case_with_a_wrong_checksum_is_rejected ... ok
+test signatures_are_low_s_and_use_v_27_or_28 ... FAILED
+
+failures:
+
+---- format_units_matches_ethers stdout ----
+
+thread 'format_units_matches_ethers' (6785) panicked at tests/unit.rs:5:44:
+assertion `left == right` failed: format_units(10^18, 18)
+  left: "1.5"
+ right: "1.0"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- signatures_are_low_s_and_use_v_27_or_28 stdout ----
+
+thread 'signatures_are_low_s_and_use_v_27_or_28' (6788) panicked at tests/unit.rs:7:56:
+s is high
+
+
+failures:
+    format_units_matches_ethers
+    signatures_are_low_s_and_use_v_27_or_28
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test unit`
+     Running tests/vectors.rs (target/debug/deps/vectors-3dbbf1ebc198e35a)
+
+running 3 tests
+test device_address_matches_the_vector_file ... ok
+test negative_vectors_are_rejected_with_the_expected_error ... ok
+test positive_vectors_match_digest_summary_and_signature ... FAILED
+
+failures:
+
+---- positive_vectors_match_digest_summary_and_signature stdout ----
+
+thread 'positive_vectors_match_digest_summary_and_signature' (6792) panicked at tests/vectors.rs:2:68:
+vector 3: digest mismatch
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    positive_vectors_match_digest_summary_and_signature
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test vectors`
+   Doc-tests twofa_authenticator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `--test unit`
+    `--test vectors`

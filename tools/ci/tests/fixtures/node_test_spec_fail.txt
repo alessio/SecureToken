@@ -1,0 +1,97 @@
+✔ the core signs Enroll and the contract enrolls the owner (5.611698ms)
+✔ the core signs a transfer and the contract moves the tokens (5.013028ms)
+✔ a relayer that changes the amount after signing is rejected by the contract (4.719335ms)
+✖ a replayed transfer is rejected by the contract (5.016466ms)
+✔ the core refuses to sign a transfer for another chain, so nothing reaches the contract (4.995364ms)
+✔ a well-formed transfer validates and renders the summary from its fields (2.020808ms)
+✔ rejects an unknown primaryType (0.185126ms)
+✔ rejects a domain on another chain (0.171827ms)
+✔ rejects a verifyingContract not on the allowlist (0.079072ms)
+✔ rejects a wrong domain name (0.082533ms)
+✔ rejects extra domain fields (0.073774ms)
+✔ rejects extra or missing message fields (0.06676ms)
+✔ rejects a bad address (0.065179ms)
+✔ rejects negative and fractional amounts (0.285753ms)
+✔ rejects an amount at or above 2^256 (0.352488ms)
+✖ rejects an expired deadline (1.075059ms)
+✔ rejects a transfer deadline further than the 15-minute window (0.156507ms)
+✔ signRequest refuses an invalid request and signs nothing (0.053727ms)
+✔ the signature recovers to the device address (0.043257ms)
+✔ the digest changes when any signed field changes (0.042704ms)
+✔ the summary shows the value the signature covers, not text from the request (0.03798ms)
+✔ a disable request renders the Locked warning, and an empty role renders "none" (0.039857ms)
+✔ vector transfer-basic reproduces digest, summary and signature (0.928716ms)
+✔ vector transfer-max-window reproduces digest, summary and signature (1.366461ms)
+✔ vector enroll-with-roles reproduces digest, summary and signature (0.109017ms)
+✔ vector enroll-no-roles reproduces digest, summary and signature (0.092855ms)
+✖ vector disable-2fa reproduces digest, summary and signature (0.979714ms)
+✔ vector set-guardian reproduces digest, summary and signature (0.14429ms)
+✔ vector set-backup reproduces digest, summary and signature (0.076468ms)
+✔ vector reject-unknown-type is rejected with "unknown primaryType" (0.078975ms)
+✔ vector reject-other-chain is rejected with "chainId 1 is not on the allowlist" (0.293336ms)
+✔ vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist" (0.314217ms)
+✔ vector reject-extra-field is rejected with "message fields must be exactly" (0.117765ms)
+✔ vector reject-negative-amount is rejected with "amount must be a non-negative integer" (0.060007ms)
+✔ vector reject-expired is rejected with "deadline has passed" (0.043292ms)
+✔ vector reject-window-too-long is rejected with "more than 900 seconds away" (0.073225ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 33
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 97.824776
+
+✖ failing tests:
+
+test at test/chain.test.mjs:5:3
+✖ a replayed transfer is rejected by the contract (5.016466ms)
+  Error: transaction execution reverted (status 0)
+      at TestContext.<anonymous> (file:///home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/chain.test.mjs:7:51)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+
+test at test/core.test.mjs:24:3
+✖ rejects an expired deadline (1.075059ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'accepted'
+  - 'rejected'
+  
+      at TestContext.<anonymous> (file:///home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/core.test.mjs:25:61)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'accepted',
+    expected: 'rejected',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/vectors.test.mjs:6:23
+✖ vector disable-2fa reproduces digest, summary and signature (0.979714ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  '0x8f2a' !== '0x8f2b'
+  
+      at TestContext.<anonymous> (file:///home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/vectors.test.mjs:7:44)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '0x8f2a',
+    expected: '0x8f2b',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,8 @@
+errors: 1 warnings: 0
+DeclarationError: Undeclared identifier.
+   --> TwoFactorToken.sol:214:13:
+    |
+214 |         if (!_isEnrolled(account)) revert Locked();
+    |             ^^^^^^^^^^^
+
+
