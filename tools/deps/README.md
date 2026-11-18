@@ -63,6 +63,12 @@ The Claude sessions cannot reach the npm registry, so CI resolves the lockfile
 A push made with the workflow's token starts no new workflow run. After the bot's commit, pull it
 and push your next commit, so that CI runs on a head that has the lockfile.
 
+A lockfile resolved from nothing can copy the whole `npm-shrinkwrap.json` of a dependency that
+ships one, including its `extraneous` entries. ganache does: its dev tools came in, among them the
+macOS-only `fsevents`, not marked optional, so `npm ci` failed on Linux. The next Lockfiles run
+resolves from that lockfile, prunes those entries, and commits again. This happened once, when
+PR #25 bootstrapped the lockfile.
+
 To change a dependency, edit the `package.json` with an exact version, push, and pull the bot's
 lockfile commit. Review the lockfile diff like any other change.
 
