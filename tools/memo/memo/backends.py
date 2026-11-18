@@ -82,7 +82,7 @@ class DiskBackend:
         try:
             codec.decode(text)
         except ValueError:
-            return MISSING  # corrupt, or non-standard such as NaN: treat as a miss
+            return MISSING  # corrupt, non-standard such as NaN, or 1e999: treat as a miss
         try:
             os.utime(path)
         except OSError:
