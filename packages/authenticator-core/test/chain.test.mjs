@@ -20,7 +20,7 @@ function compile() {
     language: 'Solidity',
     sources: { 'TwoFactorToken.sol': { content: src } },
     settings: { outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } } },
-  }), { import: (p) => ({ contents: fs.readFileSync(path.join(here, '..', 'node_modules', p), 'utf8') }) }));
+  }), { import: (p) => ({ contents: fs.readFileSync(path.join(here, '..', '..', '..', 'node_modules', p), 'utf8') }) }));
   const errs = (out.errors || []).filter((e) => e.severity === 'error');
   assert.equal(errs.length, 0, errs.map((e) => e.formattedMessage).join('\n'));
   return out.contracts['TwoFactorToken.sol'].TwoFactorToken;

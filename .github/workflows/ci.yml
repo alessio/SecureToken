@@ -5,7 +5,7 @@ on:
 permissions: {contents: read}
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -23,3 +23,71 @@ jobs:
       # tools/import/manifest.json, and that no .DS_Store / __MACOSX / ._* junk is committed.
       - name: Verify imported files against the manifest
         run: python tools/import/verify_import.py
+      - name: Dependency pin tool unit tests
+        run: PYTHONPATH=tools/deps python -m unittest discover -s tools/deps/tests -v
+      # Exact versions in every tracked package.json, one root package-lock.json that pins them
+      # all, and solc 0.8.24 plus the root node_modules in every foundry.toml (tools/deps/README.md).
+      - name: Check the dependency pins
+        run: python tools/deps/check_pins.py
+
+  # Installs from the root package-lock.json and proves the layout the lookups rely on (S1.2, #4).
+  deps:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v5
+        with: {node-version-file: .nvmrc, cache: npm}
+      - name: Install from package-lock.json
+        run: npm ci --no-audit --no-fund
+      - name: Every workspace finds the repository root
+        run: |
+          for ws in $(jq -r '.workspaces[]' package.json); do
+            prefix=$(cd "$ws" && npm prefix)
+            echo "$ws: npm prefix is $prefix"
+            if [ "$prefix" != "$GITHUB_WORKSPACE" ]; then
+              echo "::error::npm prefix in $ws is $prefix, not the repository root"
+              exit 1
+            fi
+          done
+      - name: OpenZeppelin, ethers and qr-creator sit at the repository root
+        run: |
+          check() {
+            got=$(jq -r .version "node_modules/$1/package.json")
+            echo "node_modules/$1: $got"
+            if [ "$got" != "$2" ]; then
+              echo "::error::node_modules/$1 is $got, expected $2"
+              exit 1
+            fi
+          }
+          check @openzeppelin/contracts 5.0.2
+          check ethers 6.17.0
+          check qr-creator 1.0.0
+      - name: The solc-js import callback reads the root node_modules (packages/e2e-js/compile.js)
+        working-directory: packages/e2e-js
+        shell: bash
+        run: |
+          node compile.js | tee "$RUNNER_TEMP/compile.txt"
+          grep -q '^errors: 0 ' "$RUNNER_TEMP/compile.txt"
+      - name: The console vendor build reads the root node_modules (apps/console/web/build.mjs)
+        working-directory: apps/console
+        run: |
+          node web/build.mjs
+          test -s web/vendor/ethers/index.js
+          test -s web/vendor/qr/qr-creator.js
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: {version: stable, cache: false}
+      - name: Foundry version
+        run: forge --version
+      - name: forge build (contracts)
+        working-directory: contracts
+        run: forge build
+      - name: forge build (enterprise)
+        working-directory: enterprise
+        run: forge build
+      - name: forge build (migration)
+        working-directory: migration
+        run: forge build
+      - name: forge build (research/pending-enroll)
+        working-directory: research/pending-enroll
+        run: forge build

@@ -78,7 +78,7 @@ class RootFilesTest(unittest.TestCase):
         files = set(tracked())
         for rel in ("package.json", ".npmrc", ".nvmrc"):
             with self.subTest(file=rel):
-                self.assertIn(rel, files)
+                self.assertTrue(rel in files, f"{rel} is not tracked by git")
 
 
 class PackageJsonPinsTest(unittest.TestCase):
@@ -119,6 +119,8 @@ class LockfileTest(unittest.TestCase):
         self.assertEqual(lockfiles, ["package-lock.json"])
 
     def test_root_package_lock_passes_the_lockfile_check(self):
+        self.assertTrue((REPO_ROOT / "package-lock.json").is_file(),
+                        "no package-lock.json: the Lockfiles workflow generates and commits it")
         root = read_json("package.json")
         workspaces = {w: read_json(w + "/package.json") for w in root["workspaces"]}
         self.assertEqual(lockfile_problems(read_json("package-lock.json"), root, workspaces), [])

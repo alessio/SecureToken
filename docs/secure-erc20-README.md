@@ -67,7 +67,7 @@ Requires Node.js 18 or later. `ganache` runs in-process, so no separate chain is
 
 ### Foundry (`contracts/`)
 
-Run `npm install` in `packages/e2e-js/` first, because Foundry reads OpenZeppelin from `packages/e2e-js/node_modules`. Install Foundry and a solc 0.8.24 binary, or pass `--use <path to solc>`.
+Run `npm ci` at the repository root first: every Foundry project reads OpenZeppelin 5.0.2 from the root `node_modules` (npm workspaces). Install Foundry. Each `foundry.toml` pins solc 0.8.24, which Foundry downloads.
 
 ```bash
 cd contracts

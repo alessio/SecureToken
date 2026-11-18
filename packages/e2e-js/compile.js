@@ -8,7 +8,7 @@ const input = {
   settings: { outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } } }
 };
 function findImports(p) {
-  const f = path.join('node_modules', p);
+  const f = path.join('..', '..', 'node_modules', p);
   if (fs.existsSync(f)) return { contents: fs.readFileSync(f, 'utf8') };
   return { error: 'not found: ' + p };
 }

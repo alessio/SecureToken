@@ -10,7 +10,7 @@ const out = JSON.parse(solc.compile(JSON.stringify({
   language: 'Solidity',
   sources: { 'TwoFactorToken.sol': { content: fs.readFileSync(SRC, 'utf8') } },
   settings: { outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } } }
-}), { import: p => ({ contents: fs.readFileSync(path.join(__dirname, 'node_modules', p), 'utf8') }) }));
+}), { import: p => ({ contents: fs.readFileSync(path.join(__dirname, '..', '..', 'node_modules', p), 'utf8') }) }));
 const art = out.contracts['TwoFactorToken.sol'].TwoFactorToken;
 
 const CHAIN_ID = 1337, DAY = 86400, GAS = { gasLimit: 900000n };

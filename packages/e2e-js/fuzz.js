@@ -25,7 +25,7 @@ function compile(src) {
     language: 'Solidity',
     sources: { 'TwoFactorToken.sol': { content: src } },
     settings: { outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object'] } } }
-  }), { import: p => ({ contents: fs.readFileSync(path.join('node_modules', p), 'utf8') }) }));
+  }), { import: p => ({ contents: fs.readFileSync(path.join('..', '..', 'node_modules', p), 'utf8') }) }));
   const errs = (out.errors || []).filter(e => e.severity === 'error');
   if (errs.length) throw new Error('compile failed: ' + errs[0].formattedMessage);
   return out.contracts['TwoFactorToken.sol'].TwoFactorToken;

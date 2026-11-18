@@ -1,9 +1,10 @@
 [profile.default]
 src = "src"
 test = "test"
-# OpenZeppelin comes from the console's node_modules (run `npm install` in ../apps/console first).
-remappings = ["@openzeppelin/=../apps/console/node_modules/@openzeppelin/"]
-allow_paths = ["../apps/console/node_modules"]
+# OpenZeppelin 5.0.2 comes from the repository-root node_modules (run `npm ci` at the repository root first).
+remappings = ["@openzeppelin/=../node_modules/@openzeppelin/"]
+allow_paths = ["../node_modules"]
+solc_version = "0.8.24"
 
 [invariant]
 runs = 128

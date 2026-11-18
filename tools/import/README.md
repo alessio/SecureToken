@@ -56,12 +56,17 @@ Each reason starts with one of two prefixes and goes on with a description of wh
 
 | Prefix | Used by | Allowed on |
 |---|---|---|
-| `Path fix:` | S1.1 (#3) only | `.toml`, `.md` and `.sh` files |
+| `Path fix:` | S1.1 (#3) only | `.toml`, `.md` and `.sh` files, as the first reason only |
 | `S<id> (#<issue>): `, for example `S1.1b (#19): ` | every later spec | any file type |
 
 `<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`.
 
-A file changed by more than one spec keeps every reason, oldest first, joined by ` | `. A description must not contain ` | `. Example:
+A file changed by more than one spec keeps every reason, oldest first, joined by ` | `. A description must not contain ` | `. Two more rules keep that order (S1.2, #4):
+
+- `Path fix:` may only be the first reason, since S1.1 changed files before any later spec. `tests/test_layout.py` pins the files that have one to S1.1's nine.
+- A spec has one reason per file, so a spec id appears in one reason only. A spec that changes the file again updates its own reason.
+
+Example:
 
 ```
 "change": "Path fix: the Rust port link points at ../../ports/rust (was ../rust). | S1.1b (#19): the chain-test row points at ../../contracts/src (was ../contracts)."
@@ -72,6 +77,8 @@ A file changed by more than one spec keeps every reason, oldest first, joined by
 ## Cross-component paths
 
 Some imported sources read files in other components, such as the token, the signing core and the shared vectors. S1.1b (#19) re-pointed them at the repository layout. No JS, Rust, Swift or Kotlin toolchain is needed to check them. `tests/test_cross_paths.py` resolves each path statically from the base its code uses, with `importcheck.refs.resolve_reference`, and requires a file that the manifest records. It also checks that no tracked file under `packages/`, `apps/`, `ports/` or `contracts/` still uses a ZIP-layout path.
+
+S1.2 (#4) moved every JS dependency to the repository-root `node_modules` (npm workspaces; see `tools/deps/README.md`). `tests/test_dependency_paths.py` resolves each re-pointed lookup from its unchanged base with `importcheck.refs.join_reference`, and requires the root `node_modules` (which is not imported, so it is not in the manifest). It also checks that no tracked file under the component directories, nor `docs/secure-erc20-README.md`, still reads a package-local `node_modules`.
 
 ## Layout map (ZIP to repository)
 

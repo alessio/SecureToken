@@ -25,7 +25,7 @@ Deploy a new `MultiVerifier` with the new set and tiers, then switch the account
 ## Tests
 
 ```bash
-npm install --prefix ../apps/console     # OpenZeppelin comes from there
+(cd .. && npm ci)                      # OpenZeppelin 5.0.2, installed at the repository root
 forge test                          # 12 tests: thresholds, delay, refusals, verifier-set switch, EOA regression
 ```
 
