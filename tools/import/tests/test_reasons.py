@@ -2,7 +2,8 @@
 
 A reason starts with `Path fix:` (S1.1 only; `.toml`, `.md` and `.sh` files only) or with a spec
 tag `S<id> (#<issue>): ` (any file type). A file changed by several specs keeps every reason,
-oldest first, joined by ` | `.
+oldest first, joined by ` | `. S1.2 (#4) adds two checks: `Path fix:` only as reason 1, and
+each spec id in one reason only.
 """
 import unittest
 
@@ -97,6 +98,47 @@ class MultipleReasonsTest(unittest.TestCase):
         self.assertEqual(len(problems), 2)
         self.assertIn("1", problems[0])
         self.assertIn("3", problems[1])
+
+
+class ReasonOrderTest(unittest.TestCase):
+    """S1.2 (#4), test case 10: `Path fix:` only as reason 1, and each spec id in one reason only."""
+
+    def test_path_fix_then_a_later_spec_passes_on_md(self):
+        self.assertEqual(change_reason_problems("docs/x.md", "Path fix: a | S1.2 (#4): b"), [])
+
+    def test_two_specs_oldest_first_pass(self):
+        self.assertEqual(change_reason_problems("packages/e2e-js/test_v5.js",
+                                                "S1.1b (#19): a | S1.2 (#4): b"), [])
+
+    def test_path_fix_after_a_spec_tag_fails(self):
+        [problem] = change_reason_problems("docs/x.md", "S1.1b (#19): a | Path fix: b")
+        self.assertIn("reason 2", problem)
+        self.assertIn("Path fix:", problem)
+
+    def test_the_same_spec_in_two_reasons_fails(self):
+        [problem] = change_reason_problems("packages/e2e-js/test_v5.js", "S1.2 (#4): a | S1.2 (#4): b")
+        self.assertIn("reason 2", problem)
+        self.assertIn("S1.2", problem)
+
+    def test_path_fix_twice_fails(self):
+        [problem] = change_reason_problems("docs/x.md", "Path fix: a | Path fix: b")
+        self.assertIn("reason 2", problem)
+
+    def test_a_repeated_spec_is_reported_wherever_it_repeats(self):
+        problems = change_reason_problems("packages/e2e-js/test_v5.js",
+                                          "S1.2 (#4): a | S1.1b (#19): b | S1.2 (#4): c")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("reason 3", problems[0])
+
+    def test_the_same_spec_id_with_another_issue_number_fails(self):
+        self.assertNotEqual(change_reason_problems("packages/e2e-js/test_v5.js",
+                                                   "S1.2 (#4): a | S1.2 (#5): b"), [])
+
+    def test_ids_that_share_a_prefix_are_different_specs(self):
+        for reason in ("S1.2 (#4): a | S1.2b (#21): b", "S1.1 (#3): a | S1.1b (#19): b",
+                       "S1.2 (#4): a | S11.2 (#40): b"):
+            with self.subTest(reason=reason):
+                self.assertEqual(change_reason_problems("packages/e2e-js/test_v5.js", reason), [])
 
 
 class SplitReasonsTest(unittest.TestCase):
