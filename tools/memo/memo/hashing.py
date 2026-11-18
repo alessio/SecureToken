@@ -13,7 +13,8 @@ FORMAT = "2"
 def _dumps(value) -> str:
     """Compact JSON, with the separators of ``JSON.stringify``.
 
-    Unlike ``JSON.stringify``, non-ASCII is escaped as \\uXXXX (``ensure_ascii``).
+    Unlike ``JSON.stringify``, DEL (0x7F) and every non-ASCII character are escaped as
+    lower-case \\uXXXX (``ensure_ascii``), with characters above U+FFFF as surrogate pairs.
     """
     return json.dumps(value, separators=(",", ":"))
 
