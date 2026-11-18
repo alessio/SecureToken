@@ -1,9 +1,11 @@
 name: Lockfiles
-# Generates package-lock.json in CI and commits it to same-repository PR branches (S1.2, #4;
-# tools/deps/README.md). Approved by the owner on plan #1 (2026-11-18). On main it only verifies.
+# Generates package-lock.json (S1.2, #4) and ports/swift/Package.resolved (S1.2b, #21) in CI, and
+# commits them to same-repository PR branches (tools/deps/README.md). Approved by the owner on
+# plan #1 (2026-11-18). On main, and when run by hand, it only verifies.
 on:
   pull_request:
   push: {branches: [main]}
+  workflow_dispatch:
 permissions: {contents: read}
 jobs:
   generate:
@@ -40,43 +42,153 @@ jobs:
           echo "::error::package-lock.json is missing or out of date"
           exit 1
 
-  # Commits the generated lockfile to the PR branch. Never for a fork, never on main: not on a
+  # Decides whether swift-resolve runs, since macOS minutes cost ten times Linux minutes. It runs
+  # only when the Swift port or the shared vectors changed, when Package.resolved is missing, or
+  # when the workflow is run by hand (owner decision 2 on plan #1, 2026-11-18). If the change
+  # cannot be listed, it runs.
+  swift-changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Did the Swift port or the shared vectors change?
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          inputs='^(ports/swift/|packages/authenticator-core/vectors/)'
+          run=false
+          why="neither ports/swift/ nor packages/authenticator-core/vectors/ changed"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            run=true why="the workflow was run by hand"
+          elif [ ! -f ports/swift/Package.resolved ]; then
+            run=true why="ports/swift/Package.resolved is missing"
+          else
+            # A pull_request run checks out the merge commit: its first parent is the base.
+            if [ "$EVENT" = pull_request ]; then base=HEAD^1; else base="$BEFORE"; fi
+            if ! changed=$(git diff --name-only "$base" HEAD); then
+              run=true why="cannot list the change against $base"
+            elif grep -qE "$inputs" <<<"$changed"; then
+              run=true why="the Swift port or the shared vectors changed"
+            fi
+          fi
+          echo "run=$run: $why"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  # Resolves ports/swift/Package.resolved with the pinned Xcode (S1.2b, #21). Read-only, like
+  # generate: if the file is missing or differs, it uploads the new one and fails. SwiftPM
+  # evaluates each dependency's Package.swift in its macOS sandbox; no other package code runs.
+  swift-resolve:
+    needs: swift-changes
+    if: needs.swift-changes.outputs.run == 'true'
+    runs-on: macos-15
+    # The image's default Xcode when this was pinned (xcode-select -p, Lockfiles run 44341440721):
+    # Xcode 16.4, Swift 6.1.2. Hardcoded, so a change of the default cannot change the toolchain
+    # silently. S1.3 (#5) uses the same Xcode.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - name: Xcode and Swift versions
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+      - name: Resolve Package.resolved
+        working-directory: ports/swift
+        run: swift package resolve
+      - name: Compare with the committed Package.resolved
+        id: compare
+        run: |
+          if [ -n "$(git status --porcelain -- ports/swift/Package.resolved)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            cat ports/swift/Package.resolved
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload the resolved Package.resolved
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: swift-package-resolved
+          path: ports/swift/Package.resolved
+          if-no-files-found: error
+          retention-days: 7
+      - name: Fail on a missing or stale Package.resolved
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          echo "::error::ports/swift/Package.resolved is missing or out of date"
+          exit 1
+
+  # Commits the generated files to the PR branch. Never for a fork, never on main: not on a
   # push, and not for a PR whose head branch is the default branch (main has no branch protection).
-  # Runs no npm and no package code; the token is used only by the final push.
+  # Runs no npm, no SwiftPM and no package code; the token is used only by the final push.
   commit:
-    needs: generate
+    needs: [generate, swift-resolve]
     if: >-
       !cancelled()
-      && needs.generate.outputs.changed == 'true'
+      && contains(needs.*.outputs.changed, 'true')
       && github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.head_ref != github.event.repository.default_branch
     runs-on: ubuntu-24.04
     permissions: {contents: write}
+    env:
+      NPM_CHANGED: ${{ needs.generate.outputs.changed }}
+      SWIFT_CHANGED: ${{ needs.swift-resolve.outputs.changed }}
     steps:
-      # The PR head the lockfile was generated for. If the branch has moved since, the push
+      # The PR head the files were generated for. If the branch has moved since, the push
       # below is not a fast-forward and fails, and the newer run commits instead.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - if: env.NPM_CHANGED == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: package-lock
           path: ${{ runner.temp }}/lockfile
-      - name: Check the generated package-lock.json with tools/deps
-        run: python3 tools/deps/check_pins.py --lockfile "$RUNNER_TEMP/lockfile/package-lock.json"
-      - name: Commit package-lock.json and push it to the PR branch
+      - if: env.SWIFT_CHANGED == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: swift-package-resolved
+          path: ${{ runner.temp }}/swift
+      # The whole tree as it will be committed, with the generated files in place of the old ones.
+      - name: Check the generated files with tools/deps
+        run: |
+          args=()
+          if [ "$NPM_CHANGED" = true ]; then
+            args+=(--lockfile "$RUNNER_TEMP/lockfile/package-lock.json")
+          fi
+          if [ "$SWIFT_CHANGED" = true ]; then
+            args+=(--swift-resolved "$RUNNER_TEMP/swift/Package.resolved")
+          fi
+          python3 tools/deps/check_pins.py "${args[@]}"
+      - name: Commit the generated files and push them to the PR branch
         env:
           HEAD_REF: ${{ github.head_ref }}
           RUN_ID: ${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$RUNNER_TEMP/lockfile/package-lock.json" package-lock.json
-          git add package-lock.json
+          files=()
+          if [ "$NPM_CHANGED" = true ]; then
+            cp "$RUNNER_TEMP/lockfile/package-lock.json" package-lock.json
+            files+=(package-lock.json)
+          fi
+          if [ "$SWIFT_CHANGED" = true ]; then
+            cp "$RUNNER_TEMP/swift/Package.resolved" ports/swift/Package.resolved
+            files+=(ports/swift/Package.resolved)
+          fi
+          git add -- "${files[@]}"
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "deps: generate package-lock.json (Lockfiles run $RUN_ID)"
+              commit -m "deps: generate ${files[*]} (Lockfiles run $RUN_ID)"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \

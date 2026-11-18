@@ -1,4 +1,5 @@
-"""Fixtures for the tools/deps tests: a minimal good npm workspace, its lockfile, and Foundry configs.
+"""Fixtures for the tools/deps tests: a minimal good npm workspace, its lockfile, Foundry configs,
+and the port pin files (S1.2b, #21).
 
 Every function returns a fresh copy, so a test can change it freely.
 """
@@ -88,6 +89,92 @@ def foundry_toml(up):
     )
 
 
+KOTLIN_APT = "ports/kotlin/apt-packages.txt"
+KOTLIN_MAVEN = "ports/kotlin/maven-jars.txt"
+SWIFT_MANIFEST = "ports/swift/Package.swift"
+SWIFT_RESOLVED = "ports/swift/Package.resolved"
+
+# The eight apt packages of the Kotlin port (spec #21), with made-up versions. The real pins come from CI.
+KOTLIN_PACKAGES = {
+    "default-jre-headless": "2:1.0-1",
+    "kotlin": "1.3.31+ds1-1",
+    "libbcprov-java": "1.0-1",
+    "libcommons-beanutils-java": "1.0-1",
+    "libcommons-collections3-java": "1.0-1",
+    "libcommons-lang-java": "1.0-1",
+    "libcommons-logging-java": "1.0-1",
+    "libezmorph-java": "1.0-1",
+}
+
+# The Kotlin port's one Maven Central jar (spec #21), with a made-up SHA-256. The real one comes from CI.
+JSON_LIB_JAR = "net/sf/json-lib/json-lib/2.4/json-lib-2.4-jdk15.jar"
+JAR_SHA256 = "0123456789abcdef" * 4
+KOTLIN_JARS = {JSON_LIB_JAR: JAR_SHA256}
+
+# The Swift port's packages: (url, exact version, SwiftPM identity), and a made-up git revision.
+SWIFT_PACKAGES = [
+    ("https://github.com/attaswift/BigInt.git", "5.4.0", "bigint"),
+    ("https://github.com/krzyzanowskim/CryptoSwift.git", "1.8.0", "cryptoswift"),
+    ("https://github.com/GigaBitcoin/secp256k1.swift.git", "0.25.1", "secp256k1.swift"),
+]
+REVISION = "0123456789abcdef0123456789abcdef01234567"
+
+
+def apt_packages_text(packages=None):
+    """`ports/kotlin/apt-packages.txt` text: one name=version line per package, sorted by name."""
+    packages = KOTLIN_PACKAGES if packages is None else packages
+    return "".join(f"{name}={version}\n" for name, version in sorted(packages.items()))
+
+
+def maven_jars_text(jars=None):
+    """`ports/kotlin/maven-jars.txt` text: one `<sha256>  <path>` line per jar, sorted by path."""
+    jars = KOTLIN_JARS if jars is None else jars
+    return "".join(f"{sha256}  {path}\n" for path, sha256 in sorted(jars.items()))
+
+
+def package_swift(requirements=None):
+    """A Package.swift like the port's. `requirements` maps a URL to the requirement text to use
+    instead of its `exact:` one, such as 'from: "5.4.0"'."""
+    reqs = {url: f'exact: "{version}"' for url, version, _ in SWIFT_PACKAGES}
+    reqs.update(requirements or {})
+    deps = "".join(f'        .package(url: "{url}", {reqs[url]}),\n' for url, _, _ in SWIFT_PACKAGES)
+    return (
+        "// swift-tools-version:5.9\n"
+        "// NOT COMPILED in this environment: a header comment, as in the port.\n"
+        "import PackageDescription\n"
+        "\n"
+        "let package = Package(\n"
+        '    name: "TwoFactorAuthenticator",\n'
+        "    platforms: [.iOS(.v16), .macOS(.v13)],\n"
+        "    dependencies: [\n"
+        f"{deps}"
+        "    ],\n"
+        "    targets: [\n"
+        "        .target(\n"
+        '            name: "TwoFactorAuthenticator",\n'
+        "            dependencies: [\n"
+        '                .product(name: "BigInt", package: "BigInt"),\n'
+        '                .product(name: "P256K", package: "secp256k1.swift"),\n'
+        "            ]\n"
+        "        ),\n"
+        "    ]\n"
+        ")\n"
+    )
+
+
+def resolved_pin(url, version, identity, revision=REVISION):
+    """One entry of Package.resolved's `pins`, as SwiftPM writes it for a URL package."""
+    return {"identity": identity, "kind": "remoteSourceControl", "location": url,
+            "state": {"revision": revision, "version": version}}
+
+
+def package_resolved():
+    """A Package.resolved (format 3) that pins exactly `SWIFT_PACKAGES`."""
+    return {"originHash": "ab" * 32,
+            "pins": [resolved_pin(url, version, identity) for url, version, identity in SWIFT_PACKAGES],
+            "version": 3}
+
+
 def good_tree():
     """A clean repository tree: relative POSIX path -> text."""
     return {
@@ -95,6 +182,10 @@ def good_tree():
         WORKSPACE_DIR + "/package.json": json.dumps(workspace_package()),
         "package-lock.json": json.dumps(good_lock()),
         "contracts/foundry.toml": foundry_toml(".."),
+        KOTLIN_APT: apt_packages_text(),
+        KOTLIN_MAVEN: maven_jars_text(),
+        SWIFT_MANIFEST: package_swift(),
+        SWIFT_RESOLVED: json.dumps(package_resolved(), indent=2),
     }
 
 

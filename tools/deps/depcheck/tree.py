@@ -1,4 +1,6 @@
-"""Check the committed tree: every tracked package.json, the root lockfile, and every foundry.toml.
+"""Check the committed tree: every tracked package.json, the root lockfile, every foundry.toml,
+and the port pin files (ports/kotlin/apt-packages.txt and maven-jars.txt, ports/swift/Package.swift
+and Package.resolved).
 
 Only files that git tracks count, so a local node_modules or an uncommitted lockfile is ignored.
 """
@@ -12,11 +14,19 @@ from dataclasses import dataclass
 from depcheck.errors import InputError
 from depcheck.foundry import config_problems
 from depcheck.npm import declarations, dependency_specs, is_exact_version, lockfile_problems, version_conflicts
+from depcheck.ports import (
+    KOTLIN_APT_PACKAGES, KOTLIN_MAVEN_JARS, apt_names, apt_pin_problems, maven_paths, maven_pin_problems,
+    swift_pin_problems, swift_requirement_problems,
+)
 
 PACKAGE_JSON = "package.json"
 LOCKFILE = "package-lock.json"
 LOCKFILE_NAMES = frozenset({LOCKFILE, "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"})
 FOUNDRY_CONFIG = "foundry.toml"
+KOTLIN_APT = "ports/kotlin/apt-packages.txt"
+KOTLIN_MAVEN = "ports/kotlin/maven-jars.txt"
+SWIFT_MANIFEST = "ports/swift/Package.swift"
+SWIFT_RESOLVED = "ports/swift/Package.resolved"
 
 
 @dataclass(frozen=True)
@@ -25,6 +35,7 @@ class TreeReport:
     package_files: list  # the tracked package.json files checked
     lockfile: str        # the lockfile checked: LOCKFILE, or the path given instead
     foundry_files: list  # the tracked foundry.toml files checked
+    swift_resolved: str  # the Package.resolved checked: SWIFT_RESOLVED, or the path given instead
 
 
 def tracked_files(root) -> list:
@@ -53,6 +64,17 @@ def load_json(path, label) -> dict:
     return data
 
 
+def load_text(path, label) -> str:
+    """The UTF-8 text in `path`, with its line endings as they are. Raises `InputError`, naming `label`."""
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
+    except FileNotFoundError:
+        raise InputError(f"{label}: file not found") from None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise InputError(f"{label}: {exc}") from exc
+
+
 def load_toml(path, label) -> dict:
     """The TOML document in `path`. Raises `InputError`, naming `label`, if it cannot be read."""
     try:
@@ -64,8 +86,9 @@ def load_toml(path, label) -> dict:
         raise InputError(f"{label}: {exc}") from exc
 
 
-def check_tree(root, lockfile=None) -> TreeReport:
-    """Check the committed tree under `root`. With `lockfile`, check that file instead of LOCKFILE.
+def check_tree(root, lockfile=None, swift_resolved=None) -> TreeReport:
+    """Check the committed tree under `root`. With `lockfile`, check that file instead of LOCKFILE,
+    and with `swift_resolved`, that file instead of SWIFT_RESOLVED.
 
     Raises `InputError` for input that cannot be checked.
     """
@@ -99,7 +122,53 @@ def check_tree(root, lockfile=None) -> TreeReport:
             continue
         config = load_toml(_path(root, rel), rel)
         problems += [f"{rel}: {p}" for p in config_problems(config, posixpath.dirname(rel))]
-    return TreeReport(problems, package_files, label, foundry_files)
+
+    problems += _kotlin_problems(root, tracked)
+    swift_label = SWIFT_RESOLVED if swift_resolved is None else swift_resolved
+    problems += _swift_problems(root, tracked, swift_resolved)
+    return TreeReport(problems, package_files, label, foundry_files, swift_label)
+
+
+def _kotlin_problems(root, tracked):
+    """ports/kotlin/apt-packages.txt pins exactly `KOTLIN_APT_PACKAGES`, one exact version each, and
+    ports/kotlin/maven-jars.txt pins exactly `KOTLIN_MAVEN_JARS`, each by SHA-256."""
+    return (_pin_file_problems(root, tracked, KOTLIN_APT, apt_pin_problems, apt_names,
+                               KOTLIN_APT_PACKAGES, "packages")
+            + _pin_file_problems(root, tracked, KOTLIN_MAVEN, maven_pin_problems, maven_paths,
+                                 KOTLIN_MAVEN_JARS, "jars"))
+
+
+def _pin_file_problems(root, tracked, rel, line_problems, entries, expected, kind):
+    """`rel` is committed, `line_problems` accepts it, and `entries` lists exactly `expected`."""
+    if rel not in tracked:
+        return [f"{rel}: not in the committed tree"]
+    text = load_text(_path(root, rel), rel)
+    problems = [f"{rel}: {p}" for p in line_problems(text)]
+    found = set(entries(text))
+    problems += [f"{rel}: {entry} is missing; the Kotlin port needs it (tools/deps/README.md)"
+                 for entry in sorted(expected - found)]
+    problems += [f"{rel}: {entry} is not one of the Kotlin port's {kind} (tools/deps/README.md)"
+                 for entry in sorted(found - expected)]
+    return problems
+
+
+def _swift_problems(root, tracked, swift_resolved):
+    """Package.swift requires each package with exact:, and Package.resolved (or `swift_resolved`)
+    pins exactly those packages."""
+    if SWIFT_MANIFEST not in tracked:
+        return [f"{SWIFT_MANIFEST}: not in the committed tree"]
+    manifest = load_text(_path(root, SWIFT_MANIFEST), SWIFT_MANIFEST)
+    try:
+        problems = [f"{SWIFT_MANIFEST}: {p}" for p in swift_requirement_problems(manifest)]
+    except InputError as exc:
+        raise InputError(f"{SWIFT_MANIFEST}: {exc}") from exc
+    if swift_resolved is not None:
+        label, resolved = swift_resolved, load_json(swift_resolved, swift_resolved)
+    elif SWIFT_RESOLVED in tracked:
+        label, resolved = SWIFT_RESOLVED, load_json(_path(root, SWIFT_RESOLVED), SWIFT_RESOLVED)
+    else:
+        return problems + [f"{SWIFT_RESOLVED}: not in the committed tree; the Lockfiles workflow generates it"]
+    return problems + [f"{label}: {p}" for p in swift_pin_problems(manifest, resolved)]
 
 
 def _package_problems(packages, expected):
