@@ -128,6 +128,12 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("enterprise/foundry.toml: ", out)
 
+    def test_foundry_project_at_the_repository_root_is_a_problem(self):
+        self.tree(**{"foundry.toml": "[profile.default]\n"})
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertTrue(any(x.startswith("foundry.toml: ") for x in out.splitlines()), out)
+
     def test_lockfile_option_checks_that_file_instead(self):
         self.tree(**{"package-lock.json": None})
         code, out, _ = self.run_cli("--lockfile", self.other_lockfile(good_lock()))
