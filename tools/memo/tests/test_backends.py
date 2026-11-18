@@ -112,3 +112,39 @@ class DiskBackendTest(unittest.TestCase):
         d._entries = racing_entries
         d.set_text("aa02", "2")  # triggers eviction over a vanished entry
         self.assertIsInstance(d.stats()["entries"], int)
+
+    def test_non_standard_constants_are_a_miss(self):
+        d = DiskBackend(self.root, 10)
+        for text in ["NaN", "[1,NaN]", '{"a":Infinity}', "-Infinity"]:
+            with self.subTest(entry=text):
+                d.set_text("abcd", text)
+                self.assertIs(d.get_text("abcd"), MISSING)
+
+    def test_standard_entries_that_look_like_constants_are_returned_unchanged(self):
+        d = DiskBackend(self.root, 10)
+        for text in ['"NaN"', "[1.5]"]:
+            with self.subTest(entry=text):
+                d.set_text("abcd", text)
+                self.assertEqual(d.get_text("abcd"), text)
+
+    def test_stats_tolerates_an_entry_removed_between_glob_and_stat(self):
+        d = DiskBackend(self.root, max_entries=10)  # nothing is evicted
+        texts = {"aa01": "1", "aa02": "[2,2]", "aa03": '{"c":333}'}  # distinct sizes
+        for key, text in texts.items():
+            d.set_text(key, text)
+        real_entries = d._entries
+        removed = []
+
+        def racing_entries():
+            paths = real_entries()
+            paths[0].unlink()  # another thread evicts one entry after the glob
+            removed.append(paths[0])
+            return paths
+
+        d._entries = racing_entries
+        stats = d.stats()
+        self.assertEqual(len(removed), 1)
+        survivors = [k for k in texts if d._path(k) != removed[0]]
+        self.assertEqual(len(survivors), 2)
+        self.assertEqual(stats["entries"], 2)
+        self.assertEqual(stats["bytes"], sum(len(texts[k].encode()) for k in survivors))

@@ -1,5 +1,6 @@
 """Strict JSON codec: a value is cacheable only if it round-trips to an equal value."""
 import json
+import math
 
 
 def encode(value) -> str:
@@ -19,8 +20,24 @@ def encode(value) -> str:
 
 
 def decode(text: str):
-    """Return a fresh, independent value on every call."""
-    return json.loads(text)
+    """Parse standard JSON text, returning a fresh, independent value on every call.
+
+    Raises ValueError on invalid JSON; on NaN, Infinity and -Infinity, which
+    ``json.loads`` would otherwise accept although they are not standard JSON; and on a
+    number too large for a float, such as ``1e999``, which ``json.loads`` reads as infinity.
+    """
+    return json.loads(text, parse_constant=_reject_constant, parse_float=_finite_float)
+
+
+def _reject_constant(name):
+    raise ValueError(f"{name} is not standard JSON")
+
+
+def _finite_float(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is out of range for a float")
+    return value
 
 
 def _same(a, b) -> bool:

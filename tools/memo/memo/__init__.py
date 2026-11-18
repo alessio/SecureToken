@@ -6,6 +6,6 @@ by the daily CI job.
 """
 from .backends import DiskBackend, MemoryLRU, default_cache_dir
 from .cache import memoize
-from .hashing import stable_key
+from .hashing import FORMAT, stable_key
 
-__all__ = ["DiskBackend", "MemoryLRU", "default_cache_dir", "memoize", "stable_key"]
+__all__ = ["FORMAT", "DiskBackend", "MemoryLRU", "default_cache_dir", "memoize", "stable_key"]

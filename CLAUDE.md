@@ -61,3 +61,6 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 ## 5. Commands
 - Run all tests: `PYTHONPATH=tools/memo python3 -m unittest discover -s tools/memo/tests`
 - Show cache stats: `PYTHONPATH=tools/memo python3 -m memo stats`
+- Run the import tool tests: `PYTHONPATH=tools/import python3 -m unittest discover -s tools/import/tests`
+- Verify imported files against the manifest: `python3 tools/import/verify_import.py`
+- Run the CI tool tests, which include the workflow lint: `PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests`

@@ -1,10 +1,11 @@
 """Storage backends: an in-process LRU and a shared on-disk LRU. Both store JSON text."""
-import json
 import os
 import tempfile
 import threading
 from collections import OrderedDict
 from pathlib import Path
+
+from . import codec
 
 MISSING = object()
 
@@ -79,9 +80,9 @@ class DiskBackend:
         except (OSError, UnicodeDecodeError):
             return MISSING  # missing, unreadable or not UTF-8: treat as a miss
         try:
-            json.loads(text)
+            codec.decode(text)
         except ValueError:
-            return MISSING  # corrupt entry: treat as a miss
+            return MISSING  # corrupt, non-standard such as NaN, or 1e999: treat as a miss
         try:
             os.utime(path)
         except OSError:
