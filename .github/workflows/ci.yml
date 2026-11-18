@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: {node-version-file: .nvmrc, cache: npm}
       - name: Install from package-lock.json
         run: npm ci --no-audit --no-fund
@@ -75,7 +75,7 @@ jobs:
           node web/build.mjs
           test -s web/vendor/ethers/index.js
           test -s web/vendor/qr/qr-creator.js
-      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
         with: {version: stable, cache: false}
       - name: Foundry version
         run: forge --version
