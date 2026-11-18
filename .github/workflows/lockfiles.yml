@@ -40,7 +40,8 @@ jobs:
           echo "::error::package-lock.json is missing or out of date"
           exit 1
 
-  # Commits the generated lockfile to the PR branch. Never for a fork, never on main.
+  # Commits the generated lockfile to the PR branch. Never for a fork, never on main: not on a
+  # push, and not for a PR whose head branch is the default branch (main has no branch protection).
   # Runs no npm and no package code; the token is used only by the final push.
   commit:
     needs: generate
@@ -49,6 +50,7 @@ jobs:
       && needs.generate.outputs.changed == 'true'
       && github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
+      && github.head_ref != github.event.repository.default_branch
     runs-on: ubuntu-24.04
     permissions: {contents: write}
     steps:

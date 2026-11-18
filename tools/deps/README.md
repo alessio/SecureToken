@@ -54,7 +54,9 @@ The Claude sessions cannot reach the npm registry, so CI resolves the lockfile
    from registry metadata only: nothing is installed, and no package code runs. If
    `package-lock.json` is missing or differs, it uploads the new one as an artifact and fails.
 2. `commit` runs only on a pull request from a branch of this repository, never for a fork and
-   never on `main`. It checks the artifact with `check_pins.py --lockfile`, and only if that
+   never on `main`: not on a push, and not for a pull request whose head branch is the default
+   branch, since `main` has no branch protection (`tests/test_lockfiles_workflow.py` pins this
+   condition). It checks the artifact with `check_pins.py --lockfile`, and only if that
    passes commits `package-lock.json` alone, as `github-actions[bot]`, to the PR branch. It runs
    no npm and no package code. If the branch has moved since the run started, the push fails,
    and the newer run commits instead.

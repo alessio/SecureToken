@@ -13,9 +13,11 @@ REGISTRY = "https://registry.npmjs.org/"
 
 # MAJOR.MINOR.PATCH with an optional -prerelease, as semver 2.0.0 defines them: no leading
 # zeros in numbers, and dot-separated, non-empty pre-release identifiers. No build metadata.
+# Digits are ASCII only (re.ASCII): npm reads a spec with any other digit as a dist-tag.
 _NUMBER = r"(?:0|[1-9]\d*)"
 _PRERELEASE_ID = r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"
-_EXACT_VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-{_PRERELEASE_ID}(?:\.{_PRERELEASE_ID})*)?")
+_EXACT_VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:-{_PRERELEASE_ID}(?:\.{_PRERELEASE_ID})*)?",
+                            re.ASCII)
 
 
 def is_exact_version(spec) -> bool:
