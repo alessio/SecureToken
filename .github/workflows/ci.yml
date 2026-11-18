@@ -76,7 +76,7 @@ jobs:
           test -s web/vendor/ethers/index.js
           test -s web/vendor/qr/qr-creator.js
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
-        with: {version: stable, cache: false}
+        with: {version: v1.9.0, cache: false}
       - name: Foundry version
         run: forge --version
       - name: forge build (contracts)
