@@ -90,7 +90,7 @@ class CommittedRegistryTest(unittest.TestCase):
         # #5's first-run procedure registered two gaps, each observed twice on the same commit,
         # each with its bug: console-e2e (#32) and ports-swift (#33). #34 removed the console-e2e
         # gap: it was a registry miscount (e2e.mjs always prints 7 PASS or FAIL lines once it
-        # reaches a verdict), not a suite defect, so the job's expect is now 7.
+        # reaches a PASSED or FAILED verdict), not a suite defect, so the job's expect is now 7.
         gaps = {job: (gap.issue, gap.observed) for job, gap in self.registry.known_gaps.items()}
         self.assertEqual(gaps, {
             "ports-swift": (33, {"exit": 1, "unparsed": True}),

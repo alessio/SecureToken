@@ -156,9 +156,10 @@ The initial jobs are the stated baselines of #22's table, which the Researcher c
 statically against the test sources (see #5). #5's first CI run registered two gaps, each
 observed twice on the same commit, both coarse: `console-e2e` (#32) and `ports-swift` (#33).
 The `console-e2e` gap was a miscount in #22's table, not a suite defect. Once `e2e.mjs` reaches
-a verdict, it always prints 7 `PASS` or `FAIL` lines (6 results, then the flow line), but the
-table counted 6. #34 raised its `expect` to 7 and removed the gap, by the Adviser's decision on
-#32 (https://github.com/alessio/SecureToken/issues/32#issuecomment-7003785454).
+a `PASSED` or `FAILED` verdict, it always prints 7 `PASS` or `FAIL` lines (6 results, then the
+flow line), but the table counted 6. (`E2E ERROR` comes with none.) By the Adviser's decision on
+#32 (https://github.com/alessio/SecureToken/issues/32#issuecomment-7003785454), #34 raised its
+`expect` to 7 and removed the gap.
 
 ### Parsers (`cicheck.parsers`)
 
