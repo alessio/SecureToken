@@ -1,0 +1,8 @@
+Compiling 22 files with Solc 0.8.24
+Solc 0.8.24 finished in 1.12s
+Error: Compiler run failed:
+Error (7576): Undeclared identifier.
+   --> src/TwoFactorToken.sol:214:13:
+    |
+214 |         if (!_isEnrolled(account)) revert Locked();
+    |             ^^^^^^^^^^^

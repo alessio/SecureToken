@@ -1,0 +1,103 @@
+"""The committed registry, tools/ci/baselines.json (spec #22, "Registry"; the table on #5).
+
+It loads, holds exactly the stated jobs with exactly these `expect` values (`failing: []` wherever
+the parser names failing tests), and starts with no known gaps. Each job's `source` is a file in
+the repository. Every passing fixture meets its job's baseline, so the parsers and the registry
+agree on every key.
+
+Changing an `expect` here needs the decision that tools/ci/README.md requires (policy rule 5).
+"""
+import unittest
+from pathlib import Path
+
+from cicheck.parsers import parse
+from cicheck.registry import load
+from cicheck.verdict import Verdict, judge
+
+TOOL_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = TOOL_DIR.parents[1]
+REGISTRY = TOOL_DIR / "baselines.json"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def forge(passed, runs):
+    return {"exit": 0, "passed": passed, "failed": 0, "skipped": 0, "invariant_runs": runs,
+            "failing": []}
+
+
+def node(tests):
+    return {"exit": 0, "tests": tests, "pass": tests, "fail": 0, "cancelled": 0, "skipped": 0,
+            "todo": 0, "failing": []}
+
+
+def cargo(passed):
+    return {"exit": 0, "passed": passed, "failed": 0, "ignored": 0, "failing": []}
+
+
+EXPECTED = {
+    "contracts": ("forge", forge(42, [256])),
+    "enterprise": ("forge", forge(12, [])),
+    "migration": ("forge", forge(18, [128])),
+    "pending-enroll": ("forge", forge(23, [128])),
+    "e2e-js-compile": ("solc-compile", {"exit": 0, "errors": 0}),
+    "e2e-js": ("e2e-result", {"exit": 0, "passed": 33, "failed": 0, "failing": []}),
+    "fuzz-31": ("fuzz-json", {"exit": 0, "ok": True, "seed": 31}),
+    "fuzz-32": ("fuzz-json", {"exit": 0, "ok": True, "seed": 32}),
+    "fuzz-33": ("fuzz-json", {"exit": 0, "ok": True, "seed": 33}),
+    "authenticator-core": ("node-test", node(36)),
+    "console": ("node-test", node(16)),
+    "console-abi": ("exit-only", {"exit": 0}),
+    "console-e2e": ("console-e2e", {"exit": 0, "pass_lines": 6, "fail_lines": 0,
+                                    "verdict": "PASSED", "failing": []}),
+    "ports-rust": ("cargo", cargo(9)),
+    "ports-rust-msrv": ("cargo", cargo(9)),
+    "ports-kotlin": ("kotlin", {"exit": 0, "passed": 41, "failed": 0, "failing": []}),
+    "ports-swift": ("xctest", {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0,
+                               "failing": []}),
+}
+
+# Each passing fixture, and the job whose stated baseline it meets.
+PASSING_FIXTURES = {
+    "forge_pass.txt": "contracts",
+    "solc_compile_pass.txt": "e2e-js-compile",
+    "e2e_result_pass.txt": "e2e-js",
+    "fuzz_json_pass.txt": "fuzz-31",
+    "node_test_tap_pass.txt": "authenticator-core",
+    "node_test_spec_pass.txt": "authenticator-core",
+    "console_e2e_pass.txt": "console-e2e",
+    "cargo_pass.txt": "ports-rust",
+    "kotlin_pass.txt": "ports-kotlin",
+    "xctest_pass.txt": "ports-swift",
+}
+
+
+class CommittedRegistryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.registry = load(REGISTRY)
+
+    def test_the_stated_jobs_with_exactly_these_expect_values(self):
+        self.assertEqual(sorted(self.registry.jobs), sorted(EXPECTED))
+        for job, (parser, expect) in EXPECTED.items():
+            with self.subTest(job=job):
+                self.assertEqual(self.registry.jobs[job].parser, parser)
+                self.assertEqual(self.registry.jobs[job].expect, expect)
+
+    def test_known_gaps_starts_empty(self):
+        self.assertEqual(dict(self.registry.known_gaps), {})
+
+    def test_every_source_is_a_file_in_the_repository(self):
+        for job, entry in self.registry.jobs.items():
+            with self.subTest(job=job):
+                self.assertTrue((REPO_ROOT / entry.source).is_file(), entry.source)
+
+    def test_every_passing_fixture_meets_its_job(self):
+        for name, job in PASSING_FIXTURES.items():
+            with self.subTest(fixture=name):
+                text = (FIXTURES / name).read_text(encoding="utf-8")
+                compared = parse(self.registry.jobs[job].parser, text, 0).compared
+                self.assertIs(judge(job, compared, self.registry), Verdict.MEETS, compared)
+
+
+if __name__ == "__main__":
+    unittest.main()

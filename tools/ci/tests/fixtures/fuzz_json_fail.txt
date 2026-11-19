@@ -1,0 +1,34 @@
+{
+  "ok": false,
+  "seed": 32,
+  "error": "secureTransfer by a Locked account succeeded (model says it must revert)",
+  "stats": {
+    "enrollments": 3,
+    "actions": 187,
+    "skipped": 4,
+    "succeeded": 171,
+    "reverted": 125,
+    "replayAttempts": 22,
+    "tamperAttempts": 41,
+    "highSAttempts": 13,
+    "vetoLimitHits": 2,
+    "backupVetoes": 5,
+    "recoveriesExecuted": 2,
+    "recoveriesProposed": 9,
+    "transfersSecured": 48
+  },
+  "model": null
+}
+last actions:
+#176 secureTransfer owner->alice 3 ok
+#177 proposeRecovery guardian ok
+#178 cancelRecovery backup ok
+#179 disable owner ok
+#180 secureTransfer owner->alice 3 ok
+#181 proposeRecovery guardian ok
+#182 cancelRecovery backup ok
+#183 disable owner ok
+#184 secureTransfer owner->alice 3 ok
+#185 proposeRecovery guardian ok
+#186 cancelRecovery backup ok
+#187 disable owner ok

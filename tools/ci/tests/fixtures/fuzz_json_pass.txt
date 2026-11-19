@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "seed": 31,
+  "error": null,
+  "stats": {
+    "enrollments": 3,
+    "actions": 300,
+    "skipped": 4,
+    "succeeded": 171,
+    "reverted": 125,
+    "replayAttempts": 22,
+    "tamperAttempts": 41,
+    "highSAttempts": 13,
+    "vetoLimitHits": 2,
+    "backupVetoes": 5,
+    "recoveriesExecuted": 2,
+    "recoveriesProposed": 9,
+    "transfersSecured": 48
+  },
+  "model": {
+    "protected": true,
+    "veto": 1,
+    "pending": false
+  }
+}

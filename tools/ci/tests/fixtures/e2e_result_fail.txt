@@ -1,0 +1,47 @@
+
+[1] A new account is Locked
+  PASS owner plain transfer reverts while Locked
+  PASS owner secureTransfer reverts while Locked
+
+[2] Enrollment
+  PASS another account submitting the owner's device signature is rejected
+  FAIL a signature from a different key is rejected (succeeded)
+  PASS owner enrolled with device, guardian and backup
+  PASS enrolled account cannot enroll again
+  PASS plain transfer reverts after enrollment
+
+[3] Device-signed transfers
+  PASS device-signed transfer succeeds; the locked recipient received tokens
+  PASS replay of the same signed transfer is rejected
+  PASS amount changed by a relayer is rejected
+  PASS recipient changed by a relayer is rejected
+  FAIL expired signature is rejected (harness error) could not coalesce error (error={ "code": -32000, "message": "VM Exception while processing transaction: out of gas" })
+  PASS high-s form of a valid signature is rejected
+  PASS the untampered original succeeds exactly once
+
+[4] Device-signed role changes
+  PASS guardian change without the device signature is rejected
+  PASS guardian re-set with the device signature
+
+[5] Disable returns to Locked; re-enrollment needs a fresh device signature
+  PASS account is Locked again after disable
+  PASS transfer signed by the old device is rejected while Locked
+  PASS old enrollment signature cannot be replayed after disable
+  PASS re-enrolled with the new device
+
+[6] Guardian recovery with the veto budget
+  PASS attacker cannot propose recovery
+  PASS owner veto 1 accepted
+  PASS owner veto 2 accepted
+  PASS owner veto 3 accepted
+  PASS fourth wallet-key veto is refused
+  PASS attacker cannot veto
+  PASS pending recovery survives refused vetoes
+  PASS backup key vetoes without a limit
+  PASS backup veto leaves the wallet-key count at 3
+  PASS recovery is past its 8x wait
+  PASS anyone can execute after the wait; device replaced
+  PASS veto budget reset after execution
+  FAIL old device (devB) no longer signs transfers (succeeded)
+
+Result: 30 passed, 3 failed

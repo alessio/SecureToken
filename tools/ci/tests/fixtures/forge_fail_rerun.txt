@@ -1,0 +1,78 @@
+Compiling 22 files with Solc 0.8.24
+Solc 0.8.24 finished in 3.41s
+Compiler run successful!
+note[block-timestamp]: usage of `block.timestamp` can be manipulated by validators
+   --> src/TwoFactorToken.sol:187:13
+    |
+187 |         if (block.timestamp > deadline) revert Expired();
+    |             ---------------
+    |
+    = help: https://book.getfoundry.sh/reference/forge/forge-lint#block-timestamp
+
+
+Ran 17 tests for test/EnrollmentTest.t.sol:EnrollmentTest
+[PASS] test_disableReturnsToLocked() (gas: 145761)
+[PASS] test_enrollHappyPath() (gas: 331714)
+[PASS] test_enrollRejectsAccountAsDevice() (gas: 306332)
+[PASS] test_enrollRejectsBackupIsAccount() (gas: 89379)
+[PASS] test_enrollRejectsChangedRoles() (gas: 214963)
+[PASS] test_enrollRejectsExpired() (gas: 337628)
+[PASS] test_enrollRejectsGuardianIsAccount() (gas: 269540)
+[PASS] test_enrollRejectsOtherSubmitter() (gas: 349057)
+[PASS] test_enrollRejectsRoleCollision() (gas: 325533)
+[PASS] test_enrollRejectsSecondEnrollment() (gas: 55355)
+[FAIL: EnrollmentInvalidSignature()] test_enrollRejectsWrongDeviceKey() (gas: 338508)
+[PASS] test_guardianChangeNeedsDeviceSignature() (gas: 27903)
+[PASS] test_lockedAccountCanReceive() (gas: 267012)
+[PASS] test_lockedAccountCannotSetRoles() (gas: 156976)
+[PASS] test_newAccountIsLocked() (gas: 309769)
+[PASS] test_oldEnrollmentCannotBeReplayed() (gas: 143856)
+[PASS] test_reenrollAfterDisable() (gas: 121529)
+Suite result: FAILED. 16 passed; 1 failed; 0 skipped; finished in 9.70ms (27.80ms CPU time)
+
+Ran 25 tests for test/TwoFactorInvariants.t.sol:TwoFactorInvariantsTest
+[PASS] invariant_delayBounded() (runs: 256, calls: 38400, reverts: 12804)
+[PASS] invariant_noEarlyExecution() (runs: 256, calls: 38400, reverts: 11506)
+[PASS] invariant_noExpiredSignature() (runs: 256, calls: 38400, reverts: 7467)
+[PASS] invariant_noNonceRegression() (runs: 256, calls: 38400, reverts: 8799)
+[PASS] invariant_noPlainTransfer() (runs: 256, calls: 38400, reverts: 7484)
+[PASS] invariant_noReplay() (runs: 256, calls: 38400, reverts: 13571)
+[PASS] invariant_noRevokedKey() (runs: 256, calls: 38400, reverts: 11388)
+[FAIL: invariant_noSpendWhileLocked replay failure]
+	[Sequence] (original: 25, shrunk: 2)
+		sender=0xf51e8722c21b609228ce6f2410645d51c6f8da3e addr=[test/TwoFactorHandler.sol:TwoFactorHandler]0x2e234DAe75C793f67A35089C9d99245E1C58470b calldata=enrollOwner(uint256) args=[789318311829720426]
+		sender=0x44f9794cdd933160d2d5844307f062cec7b317d9 addr=[test/TwoFactorHandler.sol:TwoFactorHandler]0x2e234DAe75C793f67A35089C9d99245E1C58470b calldata=transferWhileLocked(uint256,uint256) args=[7, 837253599662240817209]
+ invariant_noSpendWhileLocked() (runs: 50, calls: 7497, reverts: 6456)
+[PASS] invariant_noStaleOrSkippedNonce() (runs: 256, calls: 38400, reverts: 11994)
+[PASS] invariant_noTamperedPayload() (runs: 256, calls: 38400, reverts: 11471)
+[PASS] invariant_noUnauthorizedEnrollment() (runs: 256, calls: 38400, reverts: 14452)
+[PASS] invariant_noUnauthorizedRoleChange() (runs: 256, calls: 38400, reverts: 12284)
+[PASS] invariant_onlyGuardianProposes() (runs: 256, calls: 38400, reverts: 7197)
+[PASS] invariant_onlyOwnerOrBackupCancels() (runs: 256, calls: 38400, reverts: 10988)
+[PASS] invariant_pendingWellFormed() (runs: 256, calls: 38400, reverts: 6596)
+[PASS] invariant_rolesDistinct() (runs: 256, calls: 38400, reverts: 5587)
+[PASS] invariant_supplyIsConstant() (runs: 256, calls: 38400, reverts: 7227)
+[PASS] invariant_tokensConserved() (runs: 256, calls: 38400, reverts: 13108)
+[PASS] invariant_vetoCapHolds() (runs: 256, calls: 38400, reverts: 8555)
+[PASS] test_backupCollisionAfterRecovery() (gas: 156256)
+[PASS] test_coverageReport() (gas: 373343)
+[PASS] test_lifecycleReachable() (gas: 249674)
+[PASS] test_recoveryPathIsReachable() (gas: 349544)
+[PASS] test_setBackupDiscardsPendingRecovery() (gas: 178824)
+[PASS] test_vetoCapAndBackupReachable() (gas: 241803)
+Suite result: FAILED. 24 passed; 1 failed; 0 skipped; finished in 182.59s (1046.54s CPU time)
+
+Ran 2 test suites in 184.84s (1004.84s CPU time): 40 tests passed, 2 failed, 0 skipped (42 total tests)
+
+Failing tests:
+Encountered 1 failing test in test/EnrollmentTest.t.sol:EnrollmentTest
+[FAIL: EnrollmentInvalidSignature()] test_enrollRejectsWrongDeviceKey() (gas: 338508)
+
+Encountered 1 failing test in test/TwoFactorInvariants.t.sol:TwoFactorInvariantsTest
+[FAIL: invariant_noSpendWhileLocked replay failure]
+	[Sequence] (original: 25, shrunk: 2)
+		sender=0xf51e8722c21b609228ce6f2410645d51c6f8da3e addr=[test/TwoFactorHandler.sol:TwoFactorHandler]0x2e234DAe75C793f67A35089C9d99245E1C58470b calldata=enrollOwner(uint256) args=[789318311829720426]
+		sender=0x44f9794cdd933160d2d5844307f062cec7b317d9 addr=[test/TwoFactorHandler.sol:TwoFactorHandler]0x2e234DAe75C793f67A35089C9d99245E1C58470b calldata=transferWhileLocked(uint256,uint256) args=[7, 837253599662240817209]
+ invariant_noSpendWhileLocked() (runs: 50, calls: 7497, reverts: 6456)
+
+Encountered a total of 2 failing tests, 40 tests passed, 0 skipped (42 total tests)

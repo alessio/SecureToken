@@ -1,0 +1,276 @@
+TAP version 13
+# Subtest: the core signs Enroll and the contract enrolls the owner
+ok 1 - the core signs Enroll and the contract enrolls the owner
+  ---
+  duration_ms: 6.016354
+  type: 'test'
+  ...
+# Subtest: the core signs a transfer and the contract moves the tokens
+ok 2 - the core signs a transfer and the contract moves the tokens
+  ---
+  duration_ms: 5.992727
+  type: 'test'
+  ...
+# Subtest: a relayer that changes the amount after signing is rejected by the contract
+ok 3 - a relayer that changes the amount after signing is rejected by the contract
+  ---
+  duration_ms: 5.606437
+  type: 'test'
+  ...
+# Subtest: a replayed transfer is rejected by the contract
+not ok 4 - a replayed transfer is rejected by the contract
+  ---
+  duration_ms: 4.880653
+  type: 'test'
+  location: '/home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/chain.test.mjs:5:3'
+  failureType: 'testCodeFailure'
+  error: 'transaction execution reverted (status 0)'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (file:///home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/chain.test.mjs:7:51)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the core refuses to sign a transfer for another chain, so nothing reaches the contract
+ok 5 - the core refuses to sign a transfer for another chain, so nothing reaches the contract
+  ---
+  duration_ms: 5.527304
+  type: 'test'
+  ...
+# Subtest: a well-formed transfer validates and renders the summary from its fields
+ok 6 - a well-formed transfer validates and renders the summary from its fields
+  ---
+  duration_ms: 2.413821
+  type: 'test'
+  ...
+# Subtest: rejects an unknown primaryType
+ok 7 - rejects an unknown primaryType
+  ---
+  duration_ms: 0.248201
+  type: 'test'
+  ...
+# Subtest: rejects a domain on another chain
+ok 8 - rejects a domain on another chain
+  ---
+  duration_ms: 0.112601
+  type: 'test'
+  ...
+# Subtest: rejects a verifyingContract not on the allowlist
+ok 9 - rejects a verifyingContract not on the allowlist
+  ---
+  duration_ms: 0.076515
+  type: 'test'
+  ...
+# Subtest: rejects a wrong domain name
+ok 10 - rejects a wrong domain name
+  ---
+  duration_ms: 0.112701
+  type: 'test'
+  ...
+# Subtest: rejects extra domain fields
+ok 11 - rejects extra domain fields
+  ---
+  duration_ms: 0.12428
+  type: 'test'
+  ...
+# Subtest: rejects extra or missing message fields
+ok 12 - rejects extra or missing message fields
+  ---
+  duration_ms: 0.102557
+  type: 'test'
+  ...
+# Subtest: rejects a bad address
+ok 13 - rejects a bad address
+  ---
+  duration_ms: 0.080503
+  type: 'test'
+  ...
+# Subtest: rejects negative and fractional amounts
+ok 14 - rejects negative and fractional amounts
+  ---
+  duration_ms: 0.391008
+  type: 'test'
+  ...
+# Subtest: rejects an amount at or above 2^256
+ok 15 - rejects an amount at or above 2^256
+  ---
+  duration_ms: 0.532542
+  type: 'test'
+  ...
+# Subtest: rejects an expired deadline
+not ok 16 - rejects an expired deadline
+  ---
+  duration_ms: 1.415559
+  type: 'test'
+  location: '/home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/core.test.mjs:24:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'accepted'
+    - 'rejected'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'rejected'
+  actual: 'accepted'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/core.test.mjs:25:61)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: rejects a transfer deadline further than the 15-minute window
+ok 17 - rejects a transfer deadline further than the 15-minute window
+  ---
+  duration_ms: 0.089749
+  type: 'test'
+  ...
+# Subtest: signRequest refuses an invalid request and signs nothing
+ok 18 - signRequest refuses an invalid request and signs nothing
+  ---
+  duration_ms: 0.047683
+  type: 'test'
+  ...
+# Subtest: the signature recovers to the device address
+ok 19 - the signature recovers to the device address
+  ---
+  duration_ms: 0.038464
+  type: 'test'
+  ...
+# Subtest: the digest changes when any signed field changes
+ok 20 - the digest changes when any signed field changes
+  ---
+  duration_ms: 0.040035
+  type: 'test'
+  ...
+# Subtest: the summary shows the value the signature covers, not text from the request
+ok 21 - the summary shows the value the signature covers, not text from the request
+  ---
+  duration_ms: 0.051801
+  type: 'test'
+  ...
+# Subtest: a disable request renders the Locked warning, and an empty role renders "none"
+ok 22 - a disable request renders the Locked warning, and an empty role renders "none"
+  ---
+  duration_ms: 0.038224
+  type: 'test'
+  ...
+# Subtest: vector transfer-basic reproduces digest, summary and signature
+ok 23 - vector transfer-basic reproduces digest, summary and signature
+  ---
+  duration_ms: 0.947563
+  type: 'test'
+  ...
+# Subtest: vector transfer-max-window reproduces digest, summary and signature
+ok 24 - vector transfer-max-window reproduces digest, summary and signature
+  ---
+  duration_ms: 1.320127
+  type: 'test'
+  ...
+# Subtest: vector enroll-with-roles reproduces digest, summary and signature
+ok 25 - vector enroll-with-roles reproduces digest, summary and signature
+  ---
+  duration_ms: 0.135734
+  type: 'test'
+  ...
+# Subtest: vector enroll-no-roles reproduces digest, summary and signature
+ok 26 - vector enroll-no-roles reproduces digest, summary and signature
+  ---
+  duration_ms: 0.098305
+  type: 'test'
+  ...
+# Subtest: vector disable-2fa reproduces digest, summary and signature
+not ok 27 - vector disable-2fa reproduces digest, summary and signature
+  ---
+  duration_ms: 1.410269
+  type: 'test'
+  location: '/home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/vectors.test.mjs:6:23'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    '0x8f2a' !== '0x8f2b'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '0x8f2b'
+  actual: '0x8f2a'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/runner/work/SecureToken/SecureToken/packages/authenticator-core/test/vectors.test.mjs:7:44)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: vector set-guardian reproduces digest, summary and signature
+ok 28 - vector set-guardian reproduces digest, summary and signature
+  ---
+  duration_ms: 0.14848
+  type: 'test'
+  ...
+# Subtest: vector set-backup reproduces digest, summary and signature
+ok 29 - vector set-backup reproduces digest, summary and signature
+  ---
+  duration_ms: 0.116925
+  type: 'test'
+  ...
+# Subtest: vector reject-unknown-type is rejected with "unknown primaryType"
+ok 30 - vector reject-unknown-type is rejected with "unknown primaryType"
+  ---
+  duration_ms: 0.118823
+  type: 'test'
+  ...
+# Subtest: vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
+ok 31 - vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
+  ---
+  duration_ms: 0.2575
+  type: 'test'
+  ...
+# Subtest: vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
+ok 32 - vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
+  ---
+  duration_ms: 0.312203
+  type: 'test'
+  ...
+# Subtest: vector reject-extra-field is rejected with "message fields must be exactly"
+ok 33 - vector reject-extra-field is rejected with "message fields must be exactly"
+  ---
+  duration_ms: 0.148187
+  type: 'test'
+  ...
+# Subtest: vector reject-negative-amount is rejected with "amount must be a non-negative integer"
+ok 34 - vector reject-negative-amount is rejected with "amount must be a non-negative integer"
+  ---
+  duration_ms: 0.063324
+  type: 'test'
+  ...
+# Subtest: vector reject-expired is rejected with "deadline has passed"
+ok 35 - vector reject-expired is rejected with "deadline has passed"
+  ---
+  duration_ms: 0.043001
+  type: 'test'
+  ...
+# Subtest: vector reject-window-too-long is rejected with "more than 900 seconds away"
+ok 36 - vector reject-window-too-long is rejected with "more than 900 seconds away"
+  ---
+  duration_ms: 0.035378
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 33
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 85.072903

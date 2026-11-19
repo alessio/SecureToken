@@ -1,0 +1,23 @@
+
+[1] A new account is Locked
+  PASS owner plain transfer reverts while Locked
+  PASS owner secureTransfer reverts while Locked
+
+[2] Enrollment
+  PASS another account submitting the owner's device signature is rejected
+  PASS a signature from a different key is rejected
+  PASS owner enrolled with device, guardian and backup
+  PASS enrolled account cannot enroll again
+  PASS plain transfer reverts after enrollment
+HARNESS ERROR Error: could not detect network (event="noNetwork", code=NETWORK_ERROR, version=6.17.0)
+    at /home/runner/work/SecureToken/SecureToken/packages/e2e-js/test_v5.js:25:47
+    at Object.<anonymous> (/home/runner/work/SecureToken/SecureToken/packages/e2e-js/test_v5.js:56:3)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+    at Module.load (node:internal/modules/cjs/loader:1505:32)
+    at Function._load (node:internal/modules/cjs/loader:1309:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:36:49 {
+  code: 'NETWORK_ERROR'
+}

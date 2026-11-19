@@ -1,0 +1,307 @@
+"""The baseline registry, tools/ci/baselines.json (spec #22, "Registry").
+
+`load(path)` returns a Registry, or raises RegistryError on any schema problem: run_suite.py and
+audit_gaps.py then exit 2. A job holds its parser, its stated baseline (`expect`), the claim and
+the file that states it. A known gap holds the open `type:bug` issue, the exact `observed` result
+and the reason. `is_coarse(observed)` is false only when `observed` names failing tests.
+"""
+import copy
+import json
+import os
+import tempfile
+import unittest
+
+from cicheck.registry import (
+    CONTRACT_PARSERS, Gap, Job, Registry, RegistryError, is_coarse, load, loads)
+
+FORGE_EXPECT = {"exit": 0, "passed": 42, "failed": 0, "skipped": 0, "invariant_runs": [256],
+                "failing": []}
+E2E_EXPECT = {"exit": 0, "passed": 33, "failed": 0, "failing": []}
+SWIFT_EXPECT = {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0, "failing": []}
+
+
+def base():
+    """A small valid registry: a forge job, a precise-capable job, a fuzz job and the Swift job."""
+    return {
+        "version": 1,
+        "jobs": {
+            "contracts": {"parser": "forge", "expect": copy.deepcopy(FORGE_EXPECT),
+                          "stated": "42 of 42 pass", "source": "docs/secure-erc20-README.md"},
+            "e2e-js": {"parser": "e2e-result", "expect": copy.deepcopy(E2E_EXPECT),
+                       "stated": "33 of 33 pass", "source": "docs/secure-erc20-README.md",
+                       "note": "canonical token"},
+            "fuzz-31": {"parser": "fuzz-json", "expect": {"exit": 0, "ok": True, "seed": 31},
+                        "stated": "Seeds 31-33 pass", "source": "docs/secure-erc20-README.md"},
+            "ports-swift": {"parser": "xctest", "expect": copy.deepcopy(SWIFT_EXPECT),
+                            "stated": "VectorTests and HelperTests must pass",
+                            "source": "ports/swift/README.md"},
+        },
+        "known_gaps": {},
+    }
+
+
+def precise_gap(issue=31):
+    return {"issue": issue, "reason": "the canonical token reverts with a different error",
+            "observed": {"exit": 1, "passed": 32, "failed": 1,
+                         "failing": ["a signature from a different key is rejected (succeeded)"]}}
+
+
+def coarse_gap(issue=32):
+    return {"issue": issue, "reason": "the port does not build (#28)",
+            "observed": {"exit": 1, "unparsed": True}}
+
+
+class LoadTest(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+
+    def write(self, data):
+        path = os.path.join(self._dir.name, "baselines.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+        return path
+
+    def test_a_valid_registry_loads(self):
+        registry = load(self.write(base()))
+        self.assertIsInstance(registry, Registry)
+        self.assertEqual(sorted(registry.jobs), ["contracts", "e2e-js", "fuzz-31", "ports-swift"])
+        job = registry.jobs["e2e-js"]
+        self.assertIsInstance(job, Job)
+        self.assertEqual((job.parser, job.expect, job.stated, job.source, job.note),
+                         ("e2e-result", E2E_EXPECT, "33 of 33 pass",
+                          "docs/secure-erc20-README.md", "canonical token"))
+        self.assertIsNone(registry.jobs["contracts"].note)
+        self.assertEqual(dict(registry.known_gaps), {})
+
+    def test_gaps_load_and_may_share_an_issue(self):
+        data = base()
+        data["known_gaps"] = {"e2e-js": precise_gap(31), "ports-swift": coarse_gap(31)}
+        registry = load(self.write(data))
+        gap = registry.known_gaps["e2e-js"]
+        self.assertIsInstance(gap, Gap)
+        self.assertEqual(gap.issue, 31)
+        self.assertEqual(gap.observed, precise_gap()["observed"])
+        self.assertEqual(registry.known_gaps["ports-swift"].issue, 31)
+
+    def test_a_precise_gap_on_a_forge_job_loads(self):
+        data = base()
+        data["known_gaps"] = {"contracts": {
+            "issue": 40, "reason": "r",
+            "observed": dict(FORGE_EXPECT, exit=1, passed=41, failed=1,
+                             failing=["test/E.t.sol:E::test_a()"])}}
+        self.assertIn("contracts", load(self.write(data)).known_gaps)
+
+    def test_loads_reads_text(self):
+        self.assertEqual(sorted(loads(json.dumps(base())).jobs)[0], "contracts")
+
+    def test_a_missing_file_or_invalid_json_is_a_registry_error(self):
+        with self.assertRaises(RegistryError):
+            load(os.path.join(self._dir.name, "missing.json"))
+        for text in ["{", "[]", '{"version": 1, "jobs": {}, "known_gaps": {}} x', "NaN"]:
+            with self.subTest(text=text), self.assertRaises(RegistryError):
+                load(self.write(text))
+
+
+class RejectTest(unittest.TestCase):
+    """Each schema problem raises RegistryError (and the CLIs exit 2)."""
+
+    def assertRejected(self, data, pattern=None):
+        text = data if isinstance(data, str) else json.dumps(data)
+        with self.assertRaises(RegistryError) as ctx:
+            loads(text)
+        if pattern:
+            self.assertRegex(str(ctx.exception), pattern)
+
+    def test_version(self):
+        for version in [2, 0, "1", True, 1.0, None]:
+            with self.subTest(version=version):
+                data = base()
+                data["version"] = version
+                self.assertRejected(data, "version")
+
+    def test_missing_top_level_keys(self):
+        for key in ["version", "jobs", "known_gaps"]:
+            with self.subTest(key=key):
+                data = base()
+                del data[key]
+                self.assertRejected(data, key)
+
+    def test_unknown_keys(self):
+        cases = []
+        data = base()
+        data["comment"] = "x"
+        cases.append(data)
+        data = base()
+        data["jobs"]["e2e-js"]["owner"] = "x"
+        cases.append(data)
+        data = base()
+        data["known_gaps"]["e2e-js"] = dict(precise_gap(), expires="2027-01-01")
+        cases.append(data)
+        for i, data in enumerate(cases):
+            with self.subTest(case=i):
+                self.assertRejected(data, "unknown key")
+
+    def test_duplicate_keys(self):
+        cases = [
+            '{"version": 1, "version": 1, "jobs": {}, "known_gaps": {}}',
+            json.dumps(base()).replace('"jobs": {', '"jobs": {"e2e-js": {}, ', 1),
+            json.dumps(base()).replace('"passed": 33,', '"passed": 33, "passed": 33,', 1),
+        ]
+        for text in cases:
+            with self.subTest(text=text[:40]):
+                self.assertRejected(text, "duplicate key")
+
+    def test_job_ids(self):
+        for job_id in ["", "Contracts", "e2e js", "a::b", "-x", "e2e-js\n", "e2e-js\n::error x"]:
+            with self.subTest(job_id=job_id):
+                data = base()
+                data["jobs"][job_id] = data["jobs"].pop("fuzz-31")
+                self.assertRejected(data)
+
+    def test_unknown_parser(self):
+        for parser in ["mocha", ["forge"], None, 3]:
+            with self.subTest(parser=parser):
+                data = base()
+                data["jobs"]["e2e-js"]["parser"] = parser
+                self.assertRejected(data, "parser")
+
+    def test_expect_without_exit_or_with_a_non_int_exit(self):
+        for exit_value in [None, "0", 0.0, True]:
+            with self.subTest(exit=exit_value):
+                data = base()
+                if exit_value is None:
+                    del data["jobs"]["e2e-js"]["expect"]["exit"]
+                else:
+                    data["jobs"]["e2e-js"]["expect"]["exit"] = exit_value
+                self.assertRejected(data, "exit")
+
+    def test_expect_must_have_exactly_the_parser_keys(self):
+        data = base()
+        del data["jobs"]["contracts"]["expect"]["invariant_runs"]
+        self.assertRejected(data, "invariant_runs")
+        data = base()
+        data["jobs"]["e2e-js"]["expect"]["skipped"] = 0
+        self.assertRejected(data, "skipped")
+        data = base()
+        del data["jobs"]["e2e-js"]["expect"]["failing"]
+        self.assertRejected(data, "failing")
+
+    def test_expect_values_have_the_parser_types(self):
+        cases = [("e2e-js", "passed", "33"), ("e2e-js", "passed", -1), ("e2e-js", "passed", True),
+                 ("fuzz-31", "ok", 1), ("fuzz-31", "seed", "31"),
+                 ("contracts", "invariant_runs", [256, 128]), ("contracts", "invariant_runs", 256)]
+        for job, key, value in cases:
+            with self.subTest(job=job, key=key, value=value):
+                data = base()
+                data["jobs"][job]["expect"][key] = value
+                self.assertRejected(data, key)
+
+    def test_expect_with_a_non_empty_failing(self):
+        data = base()
+        data["jobs"]["e2e-js"]["expect"]["failing"] = ["x"]
+        self.assertRejected(data, "failing")
+
+    def test_empty_stated_or_source(self):
+        for key, value in [("stated", ""), ("stated", "   "), ("source", ""), ("stated", None)]:
+            with self.subTest(key=key, value=value):
+                data = base()
+                data["jobs"]["e2e-js"][key] = value
+                self.assertRejected(data, key)
+
+    def test_a_non_string_note(self):
+        for note in [3, None, ""]:
+            with self.subTest(note=note):
+                data = base()
+                data["jobs"]["e2e-js"]["note"] = note
+                self.assertRejected(data, "note")
+
+    def test_a_gap_for_an_unknown_job(self):
+        data = base()
+        data["known_gaps"]["e2e-ts"] = precise_gap()
+        self.assertRejected(data, "e2e-ts")
+
+    def test_a_gap_issue_must_be_an_int_above_zero(self):
+        for issue in [0, -3, "12", 12.0, True, None]:
+            with self.subTest(issue=issue):
+                data = base()
+                data["known_gaps"]["e2e-js"] = dict(precise_gap(), issue=issue)
+                self.assertRejected(data, "issue")
+
+    def test_a_gap_needs_a_reason(self):
+        for reason in ["", " ", None]:
+            with self.subTest(reason=reason):
+                data = base()
+                data["known_gaps"]["e2e-js"] = dict(precise_gap(), reason=reason)
+                self.assertRejected(data, "reason")
+
+    def test_a_gap_whose_observed_equals_expect(self):
+        data = base()
+        data["known_gaps"]["e2e-js"] = dict(precise_gap(), observed=copy.deepcopy(E2E_EXPECT))
+        self.assertRejected(data, "observed")
+
+    def test_a_gap_whose_observed_keys_differ_and_is_not_the_unparsed_form(self):
+        observed_cases = [
+            {"exit": 1, "passed": 32, "failed": 1},                                # no failing
+            {"exit": 1, "passed": 32, "failed": 1, "failing": [], "skipped": 0},  # an extra key
+            {"exit": 1, "unparsed": False},
+            {"exit": 1, "unparsed": True, "passed": 0},
+            {"unparsed": True},
+            {"exit": "1", "unparsed": True},
+            {"exit": 1, "unparsed": 1},       # 1 is not true
+            {"exit": True, "unparsed": True},  # true is not an exit code
+        ]
+        for observed in observed_cases:
+            with self.subTest(observed=observed):
+                data = base()
+                data["known_gaps"]["e2e-js"] = dict(precise_gap(), observed=observed)
+                self.assertRejected(data, "observed")
+
+    def test_a_gap_whose_observed_values_could_never_be_produced(self):
+        for failing in [["b", "a"], ["a", "a"], [1]]:
+            with self.subTest(failing=failing):
+                data = base()
+                observed = dict(precise_gap()["observed"], failing=failing)
+                data["known_gaps"]["e2e-js"] = dict(precise_gap(), observed=observed)
+                self.assertRejected(data, "failing")
+
+    def test_an_unparsed_gap_on_a_forge_job(self):
+        data = base()
+        data["known_gaps"]["contracts"] = coarse_gap()
+        self.assertRejected(data, "forge")
+
+    def test_an_unparsed_gap_on_another_job_loads(self):
+        data = base()
+        data["known_gaps"]["ports-swift"] = coarse_gap()
+        self.assertTrue(loads(json.dumps(data)).known_gaps["ports-swift"].observed["unparsed"])
+
+    def test_the_contract_parsers(self):
+        self.assertEqual(CONTRACT_PARSERS, frozenset({"forge"}))
+
+    def test_wrong_container_types(self):
+        cases = [("jobs", []), ("known_gaps", []), ("jobs", {"e2e-js": "x"})]
+        for key, value in cases:
+            with self.subTest(key=key, value=value):
+                data = base()
+                data[key] = value
+                self.assertRejected(data)
+
+
+class IsCoarseTest(unittest.TestCase):
+    """Policy rule 2: a gap is precise only when its `observed` has a non-empty `failing`."""
+
+    def test_precise(self):
+        self.assertFalse(is_coarse(precise_gap()["observed"]))
+
+    def test_coarse(self):
+        for observed in [coarse_gap()["observed"],
+                         {"exit": 1, "ok": False, "seed": 32},                   # fuzz-json
+                         {"exit": 0, "errors": 1},                               # solc-compile
+                         {"exit": 1},                                            # exit-only
+                         {"exit": 0, "passed": 32, "failed": 0, "failing": []}]:  # a count is off
+            with self.subTest(observed=observed):
+                self.assertTrue(is_coarse(observed))
+
+
+if __name__ == "__main__":
+    unittest.main()

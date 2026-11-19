@@ -1,0 +1,2 @@
+/home/runner/work/SecureToken/SecureToken/ports/kotlin/src/main/kotlin/com/twofa/authenticator/Sign.kt: (88, 13): warning: variable 'unused' is never used
+passed=41 failed=0

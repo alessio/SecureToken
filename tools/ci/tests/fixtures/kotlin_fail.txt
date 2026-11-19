@@ -1,0 +1,4 @@
+/home/runner/work/SecureToken/SecureToken/ports/kotlin/src/main/kotlin/com/twofa/authenticator/Sign.kt: (88, 13): warning: variable 'unused' is never used
+FAIL disable-2fa summary got [Disable two-factor protection, Account: 0x00000000000000000000000000000000000000a1, New device 0x0000…]
+FAIL formatUnits 1.5 
+passed=39 failed=2

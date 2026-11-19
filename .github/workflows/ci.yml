@@ -6,6 +6,8 @@ permissions: {contents: read}
 jobs:
   test:
     runs-on: ubuntu-24.04
+    # issues: read lets audit_gaps.py check that each known gap's issue is an open type:bug.
+    permissions: {contents: read, issues: read}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -19,6 +21,12 @@ jobs:
       # outside nightly.yml (tools/ci/README.md).
       - name: CI tool unit tests and workflow lint
         run: PYTHONPATH=tools/ci python -m unittest discover -s tools/ci/tests -v
+      # Every known gap in tools/ci/baselines.json must name an open type:bug (tools/ci/README.md).
+      # With no gaps it sends no request; if the API is unreachable, it fails.
+      - name: Audit the known gaps
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python tools/ci/audit_gaps.py
       # The ZIP is not in CI: check every imported file against the SHA-256 recorded in
       # tools/import/manifest.json, and that no .DS_Store / __MACOSX / ._* junk is committed.
       - name: Verify imported files against the manifest
