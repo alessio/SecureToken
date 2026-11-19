@@ -248,6 +248,8 @@ class RejectTest(unittest.TestCase):
             {"exit": 1, "unparsed": True, "passed": 0},
             {"unparsed": True},
             {"exit": "1", "unparsed": True},
+            {"exit": 1, "unparsed": 1},       # 1 is not true
+            {"exit": True, "unparsed": True},  # true is not an exit code
         ]
         for observed in observed_cases:
             with self.subTest(observed=observed):

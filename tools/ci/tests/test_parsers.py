@@ -227,12 +227,31 @@ class ForgeTest(unittest.TestCase):
             "unnamed failure": f"Ran 1 test for {ENROLL}\n" + forge_summary(1, failed=1),
             # A [FAIL] line before any suite header.
             "no suite": "[FAIL: x] test_a() (gas: 1)\n" + forge_summary(0, failed=1),
+            # The same, even when the Failing tests: section names it again under a suite.
+            "no suite, listed later": "[FAIL: x] test_a() (gas: 1)\n" + forge_summary(0, failed=1)
+                                      + f"\nFailing tests:\nEncountered 1 failing test in {ENROLL}\n"
+                                        "[FAIL: x] test_a() (gas: 1)\n",
             # A [FAIL] block that never names its test.
             "no name": f"Ran 1 test for {ENROLL}\n[FAIL: x]\n\t[Sequence]\n" + forge_summary(0, failed=1),
         }
         for label, text in cases.items():
             with self.subTest(case=label):
                 self.assertEqual(parse("forge", text, 1).compared, unparsed(1))
+
+    def test_a_fail_block_never_takes_the_name_of_the_next_result(self):
+        # Without the boundary check, this failure would be pinned on test_b, which passed.
+        text = (f"Ran 2 tests for {ENROLL}\n[FAIL: x]\n[PASS] test_b() (gas: 1)\n"
+                + forge_summary(1, failed=1))
+        self.assertEqual(parse("forge", text, 1).compared, unparsed(1))
+
+    def test_a_one_line_failing_invariant_adds_nothing_to_invariant_runs(self):
+        text = (f"Ran 2 tests for {INVARIANTS}\n"
+                "[PASS] invariant_a() (runs: 256, calls: 38400, reverts: 0)\n"
+                "[FAIL: assertion failed] invariant_b() (runs: 1, calls: 150, reverts: 0)\n"
+                + forge_summary(1, failed=1))
+        compared = parse("forge", text, 1).compared
+        self.assertEqual(compared["invariant_runs"], [256])
+        self.assertEqual(compared["failing"], [f"{INVARIANTS}::invariant_b()"])
 
 
 class NodeTestTest(unittest.TestCase):
@@ -269,6 +288,15 @@ class NodeTestTest(unittest.TestCase):
             with self.subTest(reporter=reporter):
                 text = first + fixture(f"node_test_{reporter}_pass.txt")
                 self.assertEqual(parse("node-test", text, 0).compared, self.PASSING)
+
+    def test_a_last_summary_never_borrows_a_count_from_an_earlier_one(self):
+        first = "# tests 36\n# suites 0\n# pass 36\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n"
+        last = "# tests 36\n# suites 0\n# pass 35\n# fail 1\n# cancelled 0\n# skipped 0\n"  # no todo
+        self.assertEqual(parse("node-test", first + last, 1).compared, unparsed(1))
+
+    def test_a_count_that_is_not_a_whole_number_is_unparsed(self):
+        text = "# tests 36\n# suites 0\n# pass 35.5\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n"
+        self.assertEqual(parse("node-test", text, 0).compared, unparsed(0))
 
     def test_tap_escapes_directives_subtests_and_cancelled_tests(self):
         # Captured from node 22.23.4 (TAP, the default when output is piped).
@@ -371,6 +399,10 @@ class SolcCompileTest(unittest.TestCase):
         self.assertEqual(result.compared, {"exit": 0, "errors": 1})
         self.assertEqual(result.info, {"warnings": 0})
 
+    def test_two_errors_lines_are_ambiguous(self):
+        text = "errors: 0 warnings: 0\nerrors: 1 warnings: 0\n"
+        self.assertEqual(parse("solc-compile", text, 0).compared, unparsed(0))
+
 
 class CargoTest(unittest.TestCase):
     """Test case 5: every `test result:` line is summed."""
@@ -412,6 +444,10 @@ class KotlinTest(unittest.TestCase):
         text = "passed=1 failed=0\n" + fixture("kotlin_pass.txt")
         self.assertEqual(parse("kotlin", text, 0).compared["passed"], 41)
 
+    def test_a_count_that_disagrees_with_the_fail_lines_is_unparsed(self):
+        text = "FAIL formatUnits 1.5 \npassed=39 failed=2\n"
+        self.assertEqual(parse("kotlin", text, 1).compared, unparsed(1))
+
 
 class XctestTest(unittest.TestCase):
     def test_passing_fixture(self):
@@ -440,6 +476,15 @@ class XctestTest(unittest.TestCase):
     def test_a_summary_with_skipped_tests_is_unparsed(self):
         # `compared` has no skip count, so a skipped test must not look like a pass.
         text = "\t Executed 7 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.1 (0.1) seconds\n"
+        self.assertEqual(parse("xctest", text, 0).compared, unparsed(0))
+
+    def test_a_skip_in_the_last_summary_is_not_hidden_by_an_earlier_suite_line(self):
+        text = ("Test Suite 'HelperTests' passed at 2026-11-18 10:00:00.010.\n"
+                "\t Executed 4 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds\n"
+                "Test Suite 'VectorTests' passed at 2026-11-18 10:00:00.020.\n"
+                "\t Executed 3 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.003 (0.004) seconds\n"
+                "Test Suite 'All tests' passed at 2026-11-18 10:00:00.021.\n"
+                "\t Executed 7 tests, with 1 test skipped and 0 failures (0 unexpected) in 0.007 (0.009) seconds\n")
         self.assertEqual(parse("xctest", text, 0).compared, unparsed(0))
 
 

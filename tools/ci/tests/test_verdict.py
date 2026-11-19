@@ -87,6 +87,15 @@ class GapTest(unittest.TestCase):
         compared = changed(GAP, failing=["expired signature is rejected (succeeded)"])
         self.assertIs(judge("e2e-js", compared, self.registry), Verdict.GAP_CHANGED)
 
+    def test_one_more_or_one_fewer_failing_id_is_gap_changed(self):
+        # A list matches only at its full length: a registered prefix is not a match.
+        for failing in [GAP["failing"] + ["zzz extra failure"], []]:
+            with self.subTest(failing=failing):
+                compared = changed(GAP, failing=failing)
+                self.assertIs(judge("e2e-js", compared, self.registry), Verdict.GAP_CHANGED)
+        no_gap = registry(with_gap=False)
+        self.assertIs(judge("e2e-js", changed(EXPECT, failing=["x"]), no_gap), Verdict.MISSED)
+
 
 class VerdictTest(unittest.TestCase):
     def test_the_five_verdicts(self):

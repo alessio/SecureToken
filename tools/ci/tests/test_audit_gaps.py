@@ -30,7 +30,8 @@ ISSUES = {
 
 
 class Stub(BaseHTTPRequestHandler):
-    """GET /repos/<REPO>/issues/<n>: ISSUES[n], 404 for an unknown n, 500 for n = 500."""
+    """GET /repos/<REPO>/issues/<n>: ISSUES[n], 404 for an unknown n, 500 for n = 500, and for
+    n = 302 a redirect to issue 31."""
 
     requests = []
 
@@ -40,6 +41,11 @@ class Stub(BaseHTTPRequestHandler):
         number = int(self.path[len(prefix):]) if self.path.startswith(prefix) else -1
         if number == 500:
             self._send(500, {"message": "Server Error"})
+        elif number == 302:
+            self.send_response(302)
+            self.send_header("Location", f"{prefix}31")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif number in ISSUES:
             self._send(200, ISSUES[number])
         else:
@@ -158,6 +164,15 @@ class AuditGapsCliTest(unittest.TestCase):
         proc = self.run_cli(self.registry({"e2e-js": 31}), api="http://api.github.com")
         self.assertEqual(proc.returncode, 2)
         self.assertEqual(Stub.requests, [])
+        # Refused before any connection, not merely failed: the message names the rule.
+        self.assertIn("--api-url must be https://", proc.stderr)
+
+    def test_a_redirect_is_not_followed(self):
+        # urllib would resend the Authorization header to wherever a redirect points.
+        proc = self.run_cli(self.registry({"e2e-js": 302}))
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("302", proc.stderr)
+        self.assertEqual(Stub.requests, [(f"/repos/{REPO}/issues/302", f"Bearer {TOKEN}")])
 
     def test_a_malformed_repository_exits_2(self):
         for repo in ["../../etc", "alessio", f"{REPO}\n", f"{REPO}/issues", "a/.."]:

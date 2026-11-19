@@ -67,6 +67,17 @@ class GapProblemsTest(unittest.TestCase):
                 [problem] = gap_problems(registry({"console": 44}), FakeFetch({44: result}))
                 self.assertIn(word, problem)
 
+    def test_any_state_but_open_is_a_problem(self):
+        for state in [None, "locked", "OPEN"]:
+            with self.subTest(state=state):
+                data = issue()
+                if state is None:
+                    del data["state"]
+                else:
+                    data["state"] = state
+                problems = gap_problems(registry({"console": 44}), FakeFetch({44: data}))
+                self.assertEqual(len(problems), 1, problems)
+
     def test_labels_may_be_plain_strings(self):
         data = issue()
         data["labels"] = ["type:bug"]
