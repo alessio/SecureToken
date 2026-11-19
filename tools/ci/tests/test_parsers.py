@@ -234,6 +234,11 @@ class ForgeTest(unittest.TestCase):
                 [header, title, first, second, stats.replace("TwoFactorInvariantsTest", "Other")]),
             "a member with arguments": "\n".join([header, title, first, "[PASS] invariant_b()", stats]),
             "a bare [PASS] and nothing else": header,
+            # From the review of PR #31: each of these survived as a mutant of the parser.
+            "a bare [FAIL] member": "\n".join([header, title, first, "[FAIL] invariant_b", stats]),
+            "a skipped member": "\n".join([header, title, first, "[SKIP] invariant_b", stats]),
+            "text after the statistics": "\n".join([header, title, first, second, stats + " [FAIL]"]),
+            "a title without its colon": "\n".join([header, title.rstrip(":"), first, second, stats]),
         }
         for label, block in cases.items():
             with self.subTest(case=label):
@@ -241,6 +246,16 @@ class ForgeTest(unittest.TestCase):
                 failed_text = f"Ran 1 test for {INVARIANTS}\n" + block + "\n" + forge_summary(0, failed=1)
                 self.assertEqual(parse("forge", text, 0).compared, unparsed(0))
                 self.assertEqual(parse("forge", failed_text, 1).compared, unparsed(1))
+
+    def test_a_log_cut_off_in_a_campaign_is_unparsed(self):
+        # forge stopped mid-campaign, for example by the job's timeout: no summary follows.
+        header, title, first, _second, _stats = grouped(["a", "b"], 256).splitlines()
+        for label, block in {"right after the bare [PASS]": [header],
+                             "after its title": [header, title],
+                             "after an invariant": [header, title, first]}.items():
+            with self.subTest(case=label):
+                text = f"Ran 1 test for {INVARIANTS}\n" + "\n".join(block)
+                self.assertEqual(parse("forge", text, 124).compared, unparsed(124))
 
     def test_a_fuzz_test_is_not_an_invariant(self):
         text = (f"Ran 1 test for {ENROLL}\n"
