@@ -154,7 +154,11 @@ produce, with a `RegistryError` (exit code 2 in both CLIs).
 
 The initial jobs are the stated baselines of #22's table, which the Researcher checked
 statically against the test sources (see #5). #5's first CI run registered two gaps, each
-observed twice on the same commit: `console-e2e` (#32) and `ports-swift` (#33), both coarse.
+observed twice on the same commit, both coarse: `console-e2e` (#32) and `ports-swift` (#33).
+The `console-e2e` gap was a miscount in #22's table, not a suite defect. Once `e2e.mjs` reaches
+a verdict, it always prints 7 `PASS` or `FAIL` lines (6 results, then the flow line), but the
+table counted 6. #34 raised its `expect` to 7 and removed the gap, by the Adviser's decision on
+#32 (https://github.com/alessio/SecureToken/issues/32#issuecomment-7003785454).
 
 ### Parsers (`cicheck.parsers`)
 
@@ -251,7 +255,8 @@ fixture, test-first. If it names failing tests, give it `failing`, and add it to
 |---|---|
 | `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from replica test files with authenticator-core's 36 test names |
 | `cargo_*` | Real `cargo test` output (cargo 1.97.0), from a dependency-free replica crate with the Rust port's layout and test names (the sandbox cannot fetch crates) |
-| `e2e_result_*`, `fuzz_json_*`, `solc_compile_*`, `console_e2e_*` | Node running the harnesses' own print statements (`test_v5.js`, `fuzz.js`, `compile.js`, `apps/console/scripts/e2e.mjs`) with the real check names |
+| `e2e_result_*`, `fuzz_json_*`, `solc_compile_*`, `console_e2e_fail.txt`, `console_e2e_error.txt` | Node running the harnesses' own print statements (`test_v5.js`, `fuzz.js`, `compile.js`, `apps/console/scripts/e2e.mjs`) with the real check names |
+| `console_e2e_pass.txt` | Real `npm run e2e` output (Node 22.23.4, `@sparticuz/chromium` 153.0.0, `puppeteer-core` 25.16.0, ganache 7.9.2) from #5's CI run (https://github.com/alessio/SecureToken/actions/runs/44485254316/job/135426991502), with ganache's µWS warning. It meets its job's baseline. |
 | `kotlin_*` | `VectorCheck.kt`'s `println` formats, written by hand |
 | `forge_pass.txt`, `forge_pass_migration.txt`, `forge_pass_pending_enroll.txt` | Real `forge test` output (forge 1.9.0) of `contracts`, `migration` and `research/pending-enroll`, from #5's first CI run (https://github.com/alessio/SecureToken/actions/runs/44484002847). Each meets its job's baseline. |
 | `forge_fail*.txt`, `forge_compile_error.txt`, `xctest_*` | The tools' documented output (forge 1.x, XCTest on macOS), written by hand: neither tool runs here, and no real failing log exists yet |
