@@ -29,6 +29,13 @@ jobs:
   echidna:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # Recorded from this job's first run (#23): Echidna's latest release, whose download matched
+    # GitHub's SHA-256 digest of the asset, and crytic-compile's latest version on PyPI. The
+    # versions step prints every Python package that crytic-compile pulled in.
+    env:
+      ECHIDNA_VERSION: "2.4.0"
+      ECHIDNA_SHA256: "a77a90501dd6269e12807156e9d409b160ce0c87fbb36fe323a896a4fb7a2d1d"
+      CRYTIC_COMPILE_VERSION: "0.4.2"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
@@ -41,27 +48,17 @@ jobs:
         run: npm ci --no-audit --no-fund
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
         with: {version: v1.9.0, cache: false}
-      # TEMPORARY, first run only (#23): install the latest crytic-compile and Echidna release,
-      # the binary checked against GitHub's SHA-256 digest of the asset, and print what to pin.
-      - name: Discover and install crytic-compile and Echidna (first run only)
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Install crytic-compile (an exact version, from PyPI)
+        run: python -m pip install --no-cache-dir "crytic-compile==$CRYTIC_COMPILE_VERSION"
+      - name: Install Echidna (the release binary, checked by SHA-256)
         run: |
-          python -m pip index versions crytic-compile || true
-          python -m pip install --no-cache-dir crytic-compile
-          gh api "repos/crytic/echidna/releases?per_page=5" --jq '.[] | ((.tag_name + " " + .published_at + " prerelease=" + (.prerelease | tostring)), (.assets[] | "  " + .name + " " + (.digest // "none")))'
-          tag=$(gh api repos/crytic/echidna/releases/latest --jq .tag_name)
-          version=${tag#v}
-          asset="echidna-$version-x86_64-linux.tar.gz"
-          digest=$(gh api "repos/crytic/echidna/releases/tags/$tag" --jq ".assets[] | select(.name == \"$asset\") | .digest")
-          echo "Echidna $version: $asset, GitHub's digest '$digest'"
           archive="$RUNNER_TEMP/echidna.tar.gz"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --output "$archive" "https://github.com/crytic/echidna/releases/download/$tag/$asset"
-          sha256sum "$archive"
-          echo "${digest#sha256:}  $archive" | sha256sum --check --strict
+            --output "$archive" \
+            "https://github.com/crytic/echidna/releases/download/v$ECHIDNA_VERSION/echidna-$ECHIDNA_VERSION-x86_64-linux.tar.gz"
+          echo "$ECHIDNA_SHA256  $archive" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/echidna"
           tar -xzf "$archive" -C "$RUNNER_TEMP/echidna"
-          ls -la "$RUNNER_TEMP/echidna"
           echo "$RUNNER_TEMP/echidna" >> "$GITHUB_PATH"
       - name: Toolchain versions and the token's SHA-256
         run: |

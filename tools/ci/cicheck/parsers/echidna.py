@@ -6,7 +6,10 @@ property names; a call sequence, a seed or a coverage count never enters it.
 
 Echidna exits non-zero by design here, because the `echidna_reach_*` properties fail to show their
 states were reached, so `exit` is in `info`, not in `compared`. The unparsed form still holds it.
-`info` also holds the report's `Seed`, when it prints one, to reproduce the run.
+`info` also holds the report's `Seed` and `Total calls`, when it prints them: the seed reproduces
+the run, and the calls show the test limit it reached. Echidna 2.4.0's report (#23's first run)
+follows each failure with `Reason:`, its call sequence and `Traces:`, all indented or after the
+property line, and its worker events print call sequences unindented; none is a property line.
 
 Unparsed when no property line is found (the run stopped before its report), when a property is
 listed twice, or when a status is neither `passing` nor `failed…`: for example `could not
@@ -20,12 +23,13 @@ PROPERTIES = sorted_names("Echidna property names (echidna_...)", r"echidna_\w+"
 SCHEMA = {"passing": PROPERTIES, "failed": PROPERTIES}
 
 _PROPERTY = re.compile(r"^(echidna_\w+):\s*(.*?)\s*$")
-_SEED = re.compile(r"^Seed:\s*(-?\d+)\s*$")
+_INFO = {"seed": re.compile(r"^Seed:\s*(-?\d+)\s*$"),
+         "calls": re.compile(r"^Total calls:\s*(\d+)\s*$")}
 
 
 def parse(lines, exit_code):
     status = {}
-    seed = None
+    info = {"exit": exit_code}
     for line in lines:
         m = _PROPERTY.match(line)
         if m:
@@ -39,13 +43,11 @@ def parse(lines, exit_code):
             else:
                 return unparsed(exit_code)
             continue
-        m = _SEED.match(line)
-        if m:
-            seed = int(m.group(1))
+        for key, pattern in _INFO.items():
+            m = pattern.match(line)
+            if m:
+                info[key] = int(m.group(1))
     if not status:
         return unparsed(exit_code)
-    info = {"exit": exit_code}
-    if seed is not None:
-        info["seed"] = seed
     return Result({"passing": sorted(n for n, s in status.items() if s == "passing"),
                    "failed": sorted(n for n, s in status.items() if s == "failed")}, info)
