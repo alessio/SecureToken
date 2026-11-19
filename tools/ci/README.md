@@ -292,7 +292,11 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
 - no `-latest` runner; one exact Foundry version; exact Rust toolchains; `setup-node` reads
   `.nvmrc`; the Swift job uses `lockfiles.yml`'s Xcode;
 - `fail-fast: false`, `timeout-minutes`, `persist-credentials: false`, no `${{ }}` in a `run:`
-  block, `cargo test --no-fail-fast`, and `ports-kotlin`'s setup identical to `ports-deps`'.
+  block, `cargo test --no-fail-fast`, and `ports-kotlin`'s setup identical to `ports-deps`';
+- nothing skips or silences a gate job: no `continue-on-error`, no job-level `if:`, no condition
+  on a suite step, and `run_suite.py` is the suite step's last command, with no pipe or list, so
+  its exit code is the step's;
+- the token is read-only (`contents: read`) except in the `test` job, which adds `issues: read`.
 
 **Adding a suite.** Add its job to `baselines.json` (with `stated` and `source`, as rule 5 of the
 known-gap policy requires), then a matrix entry or a job that runs it through `run_suite.py`.

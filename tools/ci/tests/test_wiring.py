@@ -12,7 +12,9 @@ port on macOS, path-filtered by the owner's decision 2 on #1). S1.3b (#23) adds 
 
 Also, from the review of PR #29 (#30): every gate job has `timeout-minutes`, every checkout sets
 `persist-credentials: false`, and no `run:` block holds a `${{ }}` expression, so a matrix value
-reaches a command only through `env`.
+reaches a command only through `env`. From the review of PR #31: nothing skips or silences a gate
+job (no `continue-on-error`, no job-level `if:`, no condition on a suite step, and the suite is
+the step's last command, with no pipe or list), and only the `test` job widens the read-only token.
 """
 import re
 import unittest
@@ -299,6 +301,44 @@ class HardeningTest(unittest.TestCase):
                 if block is not None:
                     with self.subTest(workflow=wf, job=name, step=step.splitlines()[0]):
                         self.assertNotIn("${{", block)
+
+    # From the review of PR #31: #22's decision rules out continue-on-error and a job that does
+    # not gate, because they silence a miss. These kept every other test green as mutants.
+    def test_nothing_skips_or_silences_a_gate_job(self):
+        for wf in GATE:
+            with self.subTest(workflow=wf):
+                self.assertNotIn("continue-on-error", "\n".join(code_lines(read(wf))))
+        for wf, name, job in gate_jobs():
+            with self.subTest(workflow=wf, job=name):
+                self.assertNotRegex(job, re.compile(r"^    if:", re.M), "a job-level condition")
+                for step in steps(job):
+                    if "run_suite.py" in step:
+                        self.assertEqual(values(step, "if"), [], "a condition on the suite step")
+
+    def test_a_suite_step_ends_with_run_suite_and_keeps_its_exit_code(self):
+        found = 0
+        for wf, name, job in gate_jobs():
+            for step in steps(job):
+                block = run_blocks(step)
+                if block is None or "run_suite.py" not in block:
+                    continue
+                found += 1
+                with self.subTest(workflow=wf, job=name):
+                    last = [line.strip() for line in block.splitlines() if line.strip()][-1]
+                    self.assertIn("run_suite.py", last, "nothing runs after the suite")
+                    self.assertNotRegex(last, r"[|;&]", "no pipe, list or background job")
+        self.assertGreater(found, 0)
+
+    def test_only_the_test_job_widens_the_read_only_token(self):
+        for wf in GATE:
+            with self.subTest(workflow=wf):
+                top = [line for line in read(wf).splitlines() if line.startswith("permissions:")]
+                self.assertEqual(top, ["permissions: {contents: read}"])
+        for wf, name, job in gate_jobs():
+            with self.subTest(workflow=wf, job=name):
+                granted = re.findall(r"^    permissions:\s*(.*?)\s*$", job, re.M)
+                widened = ["{contents: read, issues: read}"] if (wf, name) == ("ci.yml", "test") else []
+                self.assertEqual(granted, widened)
 
     def test_every_suite_job_prints_the_tokens_sha256(self):
         for wf, name, job in gate_jobs():
