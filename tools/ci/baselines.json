@@ -175,6 +175,11 @@
       "issue": 33,
       "observed": {"exit": 1, "unparsed": true},
       "reason": "The Swift port does not compile against secp256k1.swift 0.25.1 on Xcode 16.4; the fix is #28 (S3.2a). First-run registration (#5); coarse."
+    },
+    "mutants": {
+      "issue": 37,
+      "observed": {"exit": 0, "killed": ["E2", "E3", "E4", "E5"], "skipped": ["E1"], "survived": ["E6"]},
+      "reason": "E1's pattern is the ECDSA-only token's device check, which the canonical token does not contain, so run_mutants.py skips E1; the fix belongs to S2.4 (#8). First-run registration (#23), observed twice on db3dc91; coarse under rule 2 (no failing key), but the lists name every mutant."
     }
   }
 }
