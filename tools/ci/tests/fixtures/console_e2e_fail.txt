@@ -1,3 +1,4 @@
+PASS enroll: the contract records the phone and the guardian
 PASS send: the recipient receives exactly 2.5 tokens
 PASS refused send: recipient balance unchanged
 PASS rejected send: recipient balance unchanged

@@ -85,10 +85,10 @@
     },
     "console-e2e": {
       "parser": "console-e2e",
-      "expect": {"exit": 0, "pass_lines": 6, "fail_lines": 0, "verdict": "PASSED", "failing": []},
+      "expect": {"exit": 0, "pass_lines": 7, "fail_lines": 0, "verdict": "PASSED", "failing": []},
       "stated": "npm run e2e # browser end-to-end: headless Chromium drives the console and the phone pages",
       "source": "apps/console/README.md",
-      "note": "no count stated: 5 checks plus the final flow line; canonical token"
+      "note": "no count stated: 6 results (the enroll result and 5 checks), then the final flow line; canonical token"
     },
     "ports-rust": {
       "parser": "cargo",
@@ -119,11 +119,6 @@
     }
   },
   "known_gaps": {
-    "console-e2e": {
-      "issue": 32,
-      "observed": {"exit": 0, "fail_lines": 0, "failing": [], "pass_lines": 7, "verdict": "PASSED"},
-      "reason": "Every check passes, but e2e.mjs prints 7 PASS lines (6 results and the flow line) where the registry counted 6. First-run registration (#5); coarse."
-    },
     "ports-swift": {
       "issue": 33,
       "observed": {"exit": 1, "unparsed": true},
