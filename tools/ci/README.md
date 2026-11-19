@@ -112,11 +112,12 @@ GITHUB_REPOSITORY=owner/repo GITHUB_TOKEN=... python3 tools/ci/audit_gaps.py [--
 - Exit codes:
   - 0: every gap's issue is an open `type:bug`;
   - 1: it prints problems, one per line;
-  - 2: an unusable registry, a missing `GITHUB_REPOSITORY` or `GITHUB_TOKEN` while gaps exist,
-    or any API failure other than a 404. It fails closed: an unreachable API, another HTTP
-    status, a redirect, or a body that is not JSON.
-- The token goes only into the `Authorization` header. It never appears in the output, it is
-  not sent over plain HTTP except to this machine (for the tests), and redirects are not
+  - 2: an unusable registry, a missing or malformed `GITHUB_REPOSITORY` or `GITHUB_TOKEN` while
+    gaps exist, or any API failure other than a 404. It fails closed: an unreachable API,
+    another HTTP status, a redirect, a malformed response, or a body that is not JSON.
+- The token must be one line of visible ASCII, with no spaces or line breaks. It goes only into
+  the `Authorization` header and never appears in the output. It is not sent over plain HTTP
+  except to this machine (for the tests), and then never through a proxy. Redirects are not
   followed.
 
 CI runs the audit in the `test` job on every pull request and push. The job declares

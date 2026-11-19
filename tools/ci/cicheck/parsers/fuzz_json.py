@@ -21,7 +21,7 @@ def parse(lines, exit_code):
         if line.startswith("{"):
             try:
                 obj, _end = decoder.raw_decode(text, offset)
-            except ValueError:
+            except (ValueError, RecursionError):  # not JSON, or nested too deeply to decode
                 obj = None
             if isinstance(obj, dict) and "ok" in obj and "seed" in obj:
                 found.append(obj)

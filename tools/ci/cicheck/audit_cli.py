@@ -4,15 +4,15 @@
 
 It reads GITHUB_REPOSITORY and GITHUB_TOKEN only when the registry has gaps; with none it sends no
 request. Exit codes: 0 when every gap's issue is an open `type:bug`; 1 when it prints problems, one
-per line; 2 for an unusable registry or --api-url, a missing variable while gaps exist, or an API
-failure other than a 404. It never prints the token.
+per line; 2 for an unusable registry or --api-url, a missing or malformed variable while gaps
+exist, or an API failure other than a 404. It never prints the token.
 """
 import argparse
 import os
 import sys
 
 from cicheck.audit import AuditError, gap_problems
-from cicheck.github_api import check_api_url, check_repository, issue_fetcher
+from cicheck.github_api import check_api_url, check_repository, check_token, issue_fetcher
 from cicheck.registry import RegistryError, load
 from cicheck.run_cli import DEFAULT_REGISTRY
 
@@ -51,6 +51,7 @@ def main(argv=None) -> int:
     try:
         check_api_url(args.api_url)
         check_repository(os.environ["GITHUB_REPOSITORY"])
+        check_token(os.environ["GITHUB_TOKEN"])
     except ValueError as exc:
         print(f"audit_gaps.py: {exc}", file=sys.stderr)
         return USAGE_ERROR
