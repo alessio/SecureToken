@@ -153,7 +153,8 @@ produce, with a `RegistryError` (exit code 2 in both CLIs).
   cause.
 
 The initial jobs are the stated baselines of #22's table, which the Researcher checked
-statically against the test sources (see #5). `known_gaps` starts empty.
+statically against the test sources (see #5). #5's first CI run registered two gaps, each
+observed twice on the same commit: `console-e2e` (#32) and `ports-swift` (#33), both coarse.
 
 ### Parsers (`cicheck.parsers`)
 

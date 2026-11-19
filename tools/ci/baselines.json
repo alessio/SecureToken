@@ -118,5 +118,16 @@
       "note": "7 XCTest methods; never compiled"
     }
   },
-  "known_gaps": {}
+  "known_gaps": {
+    "console-e2e": {
+      "issue": 32,
+      "observed": {"exit": 0, "fail_lines": 0, "failing": [], "pass_lines": 7, "verdict": "PASSED"},
+      "reason": "Every check passes, but e2e.mjs prints 7 PASS lines (6 results and the flow line) where the registry counted 6. First-run registration (#5); coarse."
+    },
+    "ports-swift": {
+      "issue": 33,
+      "observed": {"exit": 1, "unparsed": true},
+      "reason": "The Swift port does not compile against secp256k1.swift 0.25.1 on Xcode 16.4; the fix is #28 (S3.2a). First-run registration (#5); coarse."
+    }
+  }
 }
