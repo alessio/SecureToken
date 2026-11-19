@@ -387,6 +387,10 @@ class FuzzJsonTest(unittest.TestCase):
         text = fixture("fuzz_json_pass.txt") + fixture("fuzz_json_pass.txt")
         self.assertEqual(parse("fuzz-json", text, 0).compared, unparsed(0))
 
+    def test_json_nested_too_deeply_to_decode_is_unparsed_not_a_crash(self):
+        text = '{"ok": true, "seed": 31, "x": ' + "[" * 100_000 + "]" * 100_000 + "}\n"
+        self.assertEqual(parse("fuzz-json", text, 0).compared, unparsed(0))
+
 
 class SolcCompileTest(unittest.TestCase):
     def test_passing_fixture(self):

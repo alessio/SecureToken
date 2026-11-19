@@ -30,8 +30,9 @@ ISSUES = {
 
 
 class Stub(BaseHTTPRequestHandler):
-    """GET /repos/<REPO>/issues/<n>: ISSUES[n], 404 for an unknown n, 500 for n = 500, and for
-    n = 302 a redirect to issue 31."""
+    """GET /repos/<REPO>/issues/<n>: ISSUES[n], 404 for an unknown n, 500 for n = 500, for
+    n = 302 a redirect to issue 31, for n = 601 a malformed status line, and for n = 602 a body
+    cut short."""
 
     requests = []
 
@@ -41,6 +42,15 @@ class Stub(BaseHTTPRequestHandler):
         number = int(self.path[len(prefix):]) if self.path.startswith(prefix) else -1
         if number == 500:
             self._send(500, {"message": "Server Error"})
+        elif number == 601:
+            self.wfile.write(b"HTTP/1.1 abc\r\n\r\n")
+            self.close_connection = True
+        elif number == 602:
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b'{"state"')
+            self.close_connection = True
         elif number == 302:
             self.send_response(302)
             self.send_header("Location", f"{prefix}31")
@@ -63,6 +73,21 @@ class Stub(BaseHTTPRequestHandler):
         pass
 
 
+class Proxy(BaseHTTPRequestHandler):
+    """A forward proxy that records what it is sent, and forwards nothing."""
+
+    requests = []
+
+    def do_GET(self):  # noqa: N802 (http.server's naming)
+        Proxy.requests.append((self.path, self.headers.get("Authorization")))
+        self.send_response(502)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -76,14 +101,19 @@ class AuditGapsCliTest(unittest.TestCase):
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.api = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        cls.proxy = ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        threading.Thread(target=cls.proxy.serve_forever, daemon=True).start()
+        cls.proxy_url = f"http://127.0.0.1:{cls.proxy.server_address[1]}"
 
     @classmethod
     def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
+        for server in (cls.server, cls.proxy):
+            server.shutdown()
+            server.server_close()
 
     def setUp(self):
         Stub.requests = []
+        Proxy.requests = []
         self._dir = tempfile.TemporaryDirectory()
         self.addCleanup(self._dir.cleanup)
 
@@ -97,10 +127,11 @@ class AuditGapsCliTest(unittest.TestCase):
                         encoding="utf-8")
         return str(path)
 
-    def run_cli(self, registry, token=TOKEN, repo=REPO, api=None):
+    def run_cli(self, registry, token=TOKEN, repo=REPO, api=None, extra_env=None):
         env = {k: v for k, v in os.environ.items()
                if k not in ("GITHUB_TOKEN", "GITHUB_REPOSITORY")
                and k.lower() not in ("http_proxy", "https_proxy", "all_proxy", "no_proxy")}
+        env.update(extra_env or {})
         if token is not None:
             env["GITHUB_TOKEN"] = token
         if repo is not None:
@@ -173,6 +204,31 @@ class AuditGapsCliTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("302", proc.stderr)
         self.assertEqual(Stub.requests, [(f"/repos/{REPO}/issues/302", f"Bearer {TOKEN}")])
+
+    def test_this_machine_is_never_reached_through_a_proxy(self):
+        # Plain HTTP is allowed only to this machine. A proxy would receive the token in clear.
+        proxy = {"http_proxy": self.proxy_url, "HTTP_PROXY": self.proxy_url}
+        proc = self.run_cli(self.registry({"e2e-js": 31}), extra_env=proxy)
+        self.assertEqual(Proxy.requests, [])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(Stub.requests, [(f"/repos/{REPO}/issues/31", f"Bearer {TOKEN}")])
+
+    def test_a_malformed_response_exits_2(self):
+        for number in (601, 602):
+            with self.subTest(number=number):
+                proc = self.run_cli(self.registry({"e2e-js": number}))
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn(f"issues/{number}", proc.stderr)
+                self.assertNotIn("Traceback", proc.stderr)
+
+    def test_a_token_that_is_not_one_line_of_visible_ascii_exits_2_and_is_never_printed(self):
+        for token in [TOKEN + "\n", f"{TOKEN}\r\nX-Injected: 1", f"{TOKEN} trailing", "\tghs_t"]:
+            with self.subTest(token=token):
+                proc = self.run_cli(self.registry({"e2e-js": 31}), token=token)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("GITHUB_TOKEN", proc.stderr)
+                self.assertNotIn("ghs_", proc.stdout + proc.stderr)
+                self.assertEqual(Stub.requests, [])
 
     def test_a_malformed_repository_exits_2(self):
         for repo in ["../../etc", "alessio", f"{REPO}\n", f"{REPO}/issues", "a/.."]:
