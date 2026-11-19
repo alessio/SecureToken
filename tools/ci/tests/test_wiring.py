@@ -1,8 +1,9 @@
 """Wiring of the suite workflows (spec #5, S1.3): the PR gate runs every registry job.
 
 The workflows are read as text, line by line, as the workflow lint reads them (standard library
-only). The gate is `ci.yml` (every pull request, and pushes to `main`) and `swift.yml` (the Swift
-port on macOS, path-filtered by the owner's decision 2 on #1). S1.3b (#23) adds `nightly.yml`.
+only). The gate is `ci.yml` (every pull request, and pushes to `main`), `swift.yml` (the Swift
+port on macOS, path-filtered by the owner's decision 2 on #1) and `nightly.yml` (S1.3b, #23: the
+slow suites, nightly and on pull requests that change them; test_nightly.py checks the rest).
 
 1. The suites named in the gate (the `suite:` matrix keys, and literal `run_suite.py <id>`
    arguments) are exactly the registry's job ids, each named once.
@@ -15,6 +16,10 @@ Also, from the review of PR #29 (#30): every gate job has `timeout-minutes`, eve
 reaches a command only through `env`. From the review of PR #31: nothing skips or silences a gate
 job (no `continue-on-error`, no job-level `if:`, no condition on a suite step, and the suite is
 the step's last command, with no pipe or list), and only the `test` job widens the read-only token.
+
+One job is exempt, by name, from the last two rules: `nightly.yml`'s `report` (#23). It runs no
+suite. It runs only when a scheduled or manual nightly run fails (`REPORT_IF`), and its token may
+write issues, so that it can open or update the issue that surfaces the failure.
 """
 import re
 import unittest
@@ -27,7 +32,12 @@ from cicheck.workflow_lint import workflow_files
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 REGISTRY = REPO_ROOT / "tools" / "ci" / "baselines.json"
-GATE = ("ci.yml", "swift.yml")
+GATE = ("ci.yml", "swift.yml", "nightly.yml")
+# The one job with a condition, and with a write permission (#23): it runs no suite.
+REPORT = ("nightly.yml", "report")
+REPORT_IF = ("failure() && (github.event_name == 'schedule' || "
+             "github.event_name == 'workflow_dispatch')")
+WIDENED = {("ci.yml", "test"): "{contents: read, issues: read}", REPORT: "{issues: write}"}
 # ports-deps' pinned Kotlin setup (S1.2b, #21), which ports-kotlin copies step for step. A local
 # action would share it, but tools/deps/tests/test_port_workflows.py reads it inline in ports-deps.
 KOTLIN_SETUP = ["Install the Kotlin port's packages (ports/kotlin/apt-packages.txt)",
@@ -212,6 +222,8 @@ class ToolchainTest(unittest.TestCase):
     def test_the_gate_runs_on_its_named_images(self):
         self.assertEqual(set(values(read("ci.yml"), "runs-on")), {"ubuntu-24.04"})
         self.assertEqual(set(values(read("swift.yml"), "runs-on")), {"macos-15"})
+        # macOS minutes cost ten times Linux minutes: the nightly jobs run on Linux (#23).
+        self.assertEqual(set(values(read("nightly.yml"), "runs-on")), {"ubuntu-24.04"})
 
     def test_foundry_has_one_exact_version_and_no_cache(self):
         versions = set()
@@ -310,10 +322,26 @@ class HardeningTest(unittest.TestCase):
                 self.assertNotIn("continue-on-error", "\n".join(code_lines(read(wf))))
         for wf, name, job in gate_jobs():
             with self.subTest(workflow=wf, job=name):
-                self.assertNotRegex(job, re.compile(r"^    if:", re.M), "a job-level condition")
+                conditions = re.findall(r"^    if:\s*(.*?)\s*$", job, re.M)
+                self.assertEqual(conditions, [REPORT_IF] if (wf, name) == REPORT else [],
+                                 "a job-level condition")
                 for step in steps(job):
                     if "run_suite.py" in step:
                         self.assertEqual(values(step, "if"), [], "a condition on the suite step")
+
+    def test_the_exempt_report_job_runs_no_suite_and_waits_for_every_suite_job(self):
+        wf, name = REPORT
+        nightly = jobs(read(wf))
+        report = nightly[name]
+        self.assertEqual(run_suite_args(report), [])
+        self.assertNotIn("uses:", report, "no action, and no checkout of the code under test")
+        [needs] = re.findall(r"^    needs: \[(.*)\]\s*$", report, re.M)
+        self.assertEqual(sorted(n.strip() for n in needs.split(",")),
+                         sorted(n for n in nightly if n != name))
+        for other, job in nightly.items():
+            if other != name:
+                with self.subTest(job=other):
+                    self.assertTrue(run_suite_args(job), "every other nightly job runs a suite")
 
     def test_a_suite_step_ends_with_run_suite_and_keeps_its_exit_code(self):
         found = 0
@@ -329,7 +357,7 @@ class HardeningTest(unittest.TestCase):
                     self.assertNotRegex(last, r"[|;&]", "no pipe, list or background job")
         self.assertGreater(found, 0)
 
-    def test_only_the_test_job_widens_the_read_only_token(self):
+    def test_only_the_test_and_report_jobs_change_the_read_only_token(self):
         for wf in GATE:
             with self.subTest(workflow=wf):
                 top = [line for line in read(wf).splitlines() if line.startswith("permissions:")]
@@ -337,8 +365,7 @@ class HardeningTest(unittest.TestCase):
         for wf, name, job in gate_jobs():
             with self.subTest(workflow=wf, job=name):
                 granted = re.findall(r"^    permissions:\s*(.*?)\s*$", job, re.M)
-                widened = ["{contents: read, issues: read}"] if (wf, name) == ("ci.yml", "test") else []
-                self.assertEqual(granted, widened)
+                self.assertEqual(granted, [WIDENED[wf, name]] if (wf, name) in WIDENED else [])
 
     def test_every_suite_job_prints_the_tokens_sha256(self):
         for wf, name, job in gate_jobs():

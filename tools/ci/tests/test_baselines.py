@@ -2,7 +2,8 @@
 
 It loads, holds exactly the stated jobs with exactly these `expect` values (`failing: []` wherever
 the parser names failing tests), and exactly the known gaps that are still open: those registered
-on #5's first CI run, less the `console-e2e` gap, which #34 removed as a registry miscount. Each
+on #5's first CI run, less the `console-e2e` gap, which #34 removed as a registry miscount. S1.3b
+(#23) adds the seven nightly jobs: `echidna`, `mutants` and `fuzz-long-1` to `fuzz-long-5`. Each
 job's `source` is a file in the repository. Every passing fixture parses to its job's `expect`, so
 the parsers and the registry agree on every key.
 
@@ -55,6 +56,18 @@ EXPECTED = {
     "ports-kotlin": ("kotlin", {"exit": 0, "passed": 41, "failed": 0, "failing": []}),
     "ports-swift": ("xctest", {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0,
                                "failing": []}),
+    # The nightly jobs (#23). Echidna's exit code is non-zero by design, so it is not compared.
+    "echidna": ("echidna", {
+        "passing": ["echidna_delay_bounded", "echidna_holders_within_supply",
+                    "echidna_no_early_execution", "echidna_only_guardian_proposes",
+                    "echidna_only_owner_or_backup_cancels", "echidna_plain_transfer_disabled",
+                    "echidna_roles_distinct", "echidna_supply_constant", "echidna_wallet_veto_cap"],
+        "failed": ["echidna_reach_backup_veto", "echidna_reach_recovery_executes",
+                   "echidna_reach_wallet_veto_cap"]}),
+    "mutants": ("mutants", {"exit": 0, "killed": ["E1", "E2", "E3", "E4", "E5"],
+                            "survived": ["E6"], "skipped": []}),
+    **{f"fuzz-long-{seed}": ("fuzz-json", {"exit": 0, "ok": True, "seed": seed})
+       for seed in range(1, 6)},
 }
 
 # Each passing fixture, and the job whose stated baseline it meets.
@@ -71,7 +84,12 @@ PASSING_FIXTURES = {
     "cargo_pass.txt": "ports-rust",
     "kotlin_pass.txt": "ports-kotlin",
     "xctest_pass.txt": "ports-swift",
+    "echidna_pass.txt": "echidna",
+    "mutants_pass.txt": "mutants",
 }
+
+# A fixture's exit code, where a passing run does not exit 0: Echidna's reach properties fail.
+EXIT_CODES = {"echidna_pass.txt": 1}
 
 
 class CommittedRegistryTest(unittest.TestCase):
@@ -96,6 +114,18 @@ class CommittedRegistryTest(unittest.TestCase):
             "ports-swift": (33, {"exit": 1, "unparsed": True}),
         })
 
+    def test_the_nightly_jobs_state_their_claims(self):
+        jobs = self.registry.jobs
+        self.assertIn("All 9 safety properties pass", jobs["echidna"].stated)
+        self.assertIn("echidna_reach_", jobs["echidna"].stated)
+        self.assertIn("E6 survives", jobs["mutants"].stated)
+        for job in ("echidna", "mutants"):
+            self.assertEqual(jobs[job].source, "docs/secure-erc20-README.md")
+        for seed in range(1, 6):
+            with self.subTest(seed=seed):
+                self.assertEqual(jobs[f"fuzz-long-{seed}"].source, "packages/e2e-js/package.json")
+                self.assertIn("node fuzz.js run $s 500", jobs[f"fuzz-long-{seed}"].stated)
+
     def test_every_source_is_a_file_in_the_repository(self):
         for job, entry in self.registry.jobs.items():
             with self.subTest(job=job):
@@ -105,7 +135,8 @@ class CommittedRegistryTest(unittest.TestCase):
         for name, job in PASSING_FIXTURES.items():
             with self.subTest(fixture=name):
                 text = (FIXTURES / name).read_text(encoding="utf-8")
-                compared = parse(self.registry.jobs[job].parser, text, 0).compared
+                compared = parse(self.registry.jobs[job].parser, text,
+                                 EXIT_CODES.get(name, 0)).compared
                 self.assertEqual(compared, self.registry.jobs[job].expect)
 
 

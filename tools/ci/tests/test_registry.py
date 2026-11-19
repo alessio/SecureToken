@@ -4,6 +4,9 @@
 audit_gaps.py then exit 2. A job holds its parser, its stated baseline (`expect`), the claim and
 the file that states it. A known gap holds the open `type:bug` issue, the exact `observed` result
 and the reason. `is_coarse(observed)` is false only when `observed` names failing tests.
+
+S1.3b (#23) adds the nightly parsers: `echidna`, whose `compared` has no `exit`, so neither has its
+`expect`, and `mutants`. Both are contract parsers, so an unparsed gap on either is rejected.
 """
 import copy
 import json
@@ -276,7 +279,7 @@ class RejectTest(unittest.TestCase):
         self.assertTrue(loads(json.dumps(data)).known_gaps["ports-swift"].observed["unparsed"])
 
     def test_the_contract_parsers(self):
-        self.assertEqual(CONTRACT_PARSERS, frozenset({"forge"}))
+        self.assertEqual(CONTRACT_PARSERS, frozenset({"forge", "echidna", "mutants"}))
 
     def test_wrong_container_types(self):
         cases = [("jobs", []), ("known_gaps", []), ("jobs", {"e2e-js": "x"})]
@@ -285,6 +288,90 @@ class RejectTest(unittest.TestCase):
                 data = base()
                 data[key] = value
                 self.assertRejected(data)
+
+
+SAFETY = ["echidna_delay_bounded", "echidna_supply_constant"]
+REACH = ["echidna_reach_backup_veto"]
+ECHIDNA_EXPECT = {"passing": SAFETY, "failed": REACH}
+MUTANTS_EXPECT = {"exit": 0, "killed": ["E1", "E2"], "survived": ["E6"], "skipped": []}
+
+
+def nightly():
+    """A valid registry with the nightly parsers' jobs (#23)."""
+    data = base()
+    data["jobs"]["echidna"] = {"parser": "echidna", "expect": copy.deepcopy(ECHIDNA_EXPECT),
+                               "stated": "All 9 safety properties pass",
+                               "source": "docs/secure-erc20-README.md"}
+    data["jobs"]["mutants"] = {"parser": "mutants", "expect": copy.deepcopy(MUTANTS_EXPECT),
+                               "stated": "E1-E5 killed. E6 survives",
+                               "source": "docs/secure-erc20-README.md"}
+    return data
+
+
+class NightlyParsersTest(unittest.TestCase):
+    """#23: the echidna and mutants jobs, and their gaps."""
+
+    def assertRejected(self, data, pattern):
+        with self.assertRaises(RegistryError) as ctx:
+            loads(json.dumps(data))
+        self.assertRegex(str(ctx.exception), pattern)
+
+    def test_an_echidna_expect_has_no_exit(self):
+        # The echidna parser keeps `exit` in `info`: Echidna exits non-zero by design here.
+        registry = loads(json.dumps(nightly()))
+        self.assertEqual(registry.jobs["echidna"].expect, ECHIDNA_EXPECT)
+        self.assertEqual(registry.jobs["mutants"].expect, MUTANTS_EXPECT)
+
+    def test_an_echidna_expect_with_an_exit_is_rejected(self):
+        data = nightly()
+        data["jobs"]["echidna"]["expect"]["exit"] = 1
+        self.assertRejected(data, "exit")
+
+    def test_a_mutants_expect_needs_its_exit(self):
+        data = nightly()
+        del data["jobs"]["mutants"]["expect"]["exit"]
+        self.assertRejected(data, "exit")
+
+    def test_expect_values_have_the_parser_types(self):
+        cases = [("echidna", "passing", list(reversed(SAFETY))),     # not sorted
+                 ("echidna", "passing", SAFETY + SAFETY[-1:]),        # not distinct
+                 ("echidna", "failed", ["reach_backup_veto"]),        # not an echidna_ property
+                 ("echidna", "failed", "echidna_reach_backup_veto"),  # not a list
+                 ("mutants", "killed", ["E2", "E1"]),
+                 ("mutants", "survived", ["6"]),
+                 ("mutants", "skipped", [1]),
+                 ("mutants", "exit", "0")]
+        for job, key, value in cases:
+            with self.subTest(job=job, key=key, value=value):
+                data = nightly()
+                data["jobs"][job]["expect"][key] = value
+                self.assertRejected(data, key)
+
+    def test_a_parsed_gap_on_either_job_loads(self):
+        data = nightly()
+        data["known_gaps"] = {
+            "echidna": {"issue": 41, "reason": "r",
+                        "observed": {"passing": SAFETY[1:], "failed": SAFETY[:1] + REACH}},
+            "mutants": {"issue": 42, "reason": "r",
+                        "observed": dict(MUTANTS_EXPECT, killed=["E2"], skipped=["E1"])}}
+        registry = loads(json.dumps(data))
+        self.assertEqual(registry.known_gaps["echidna"].observed["failed"],
+                         ["echidna_delay_bounded", "echidna_reach_backup_veto"])
+        self.assertEqual(registry.known_gaps["mutants"].observed["skipped"], ["E1"])
+
+    def test_an_unparsed_gap_on_either_job_is_rejected(self):
+        # The unparsed form keeps its exit, even for echidna, whose parsed form has none.
+        for job in ("echidna", "mutants"):
+            with self.subTest(job=job):
+                data = nightly()
+                data["known_gaps"][job] = coarse_gap()
+                self.assertRejected(data, rf"known_gaps\.{job}\.observed: an unparsed gap")
+
+    def test_an_echidna_gap_with_an_exit_is_rejected(self):
+        data = nightly()
+        data["known_gaps"]["echidna"] = {"issue": 41, "reason": "r", "observed": {
+            "exit": 1, "passing": SAFETY[1:], "failed": SAFETY[:1] + REACH}}
+        self.assertRejected(data, "exit")
 
 
 class IsCoarseTest(unittest.TestCase):

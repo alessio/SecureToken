@@ -8,7 +8,9 @@ Fixture provenance (tools/ci/README.md, "Fixtures"): node --test and cargo test 
 from real runs; the test_v5.js, fuzz.js, compile.js, e2e.mjs and VectorCheck.kt output replays
 their own print statements, except e2e.mjs's passing output, which is real (`npm run e2e`, from
 #5's CI run, #34); forge's passing output is real (forge 1.9.0, from #5's first CI run); forge's
-failing output and XCTest output follow the tools' documented format.
+failing output and XCTest output follow the tools' documented format. S1.3b (#23) adds the
+`echidna` parser (Echidna's text report) and the `mutants` parser (contracts/run_mutants.py's
+print statements).
 """
 import unittest
 from pathlib import Path
@@ -45,10 +47,10 @@ def forge_summary(passed, failed=0, skipped=0, suites=1):
 
 
 class ParserNamesTest(unittest.TestCase):
-    def test_the_pr_gate_parsers(self):
+    def test_the_pr_gate_and_nightly_parsers(self):
         self.assertEqual(NAMES, frozenset({
             "forge", "node-test", "e2e-result", "fuzz-json", "solc-compile", "cargo", "kotlin",
-            "xctest", "console-e2e", "exit-only"}))
+            "xctest", "console-e2e", "exit-only", "echidna", "mutants"}))
 
     def test_unknown_parser_is_an_error(self):
         with self.assertRaises(ValueError):
@@ -601,6 +603,160 @@ class ConsoleE2eTest(unittest.TestCase):
         self.assertEqual(parse("console-e2e", text, 1).compared, unparsed(1))
 
 
+SAFETY = ["echidna_delay_bounded", "echidna_holders_within_supply", "echidna_no_early_execution",
+          "echidna_only_guardian_proposes", "echidna_only_owner_or_backup_cancels",
+          "echidna_plain_transfer_disabled", "echidna_roles_distinct", "echidna_supply_constant",
+          "echidna_wallet_veto_cap"]
+REACH = ["echidna_reach_backup_veto", "echidna_reach_recovery_executes",
+         "echidna_reach_wallet_veto_cap"]
+
+
+def echidna_report(passing=(), failed=(), seed=7):
+    """Echidna's final text report: one line per property, a call sequence after each failure."""
+    text = ""
+    for name in passing:
+        text += f"{name}: passing\n"
+    for name in failed:
+        text += (f"{name}: failed!\U0001f4a5  \n  Call sequence:\n"
+                 "    EchidnaTwoFactor.guardianPropose(0) from: 0x0000000000000000000000000000000000010000"
+                 " Time delay: 1 seconds Block delay: 1\n\n")
+    return text + f"\nUnique instructions: 6522\nUnique codehashes: 3\nCorpus size: 14\nSeed: {seed}\n"
+
+
+class EchidnaTest(unittest.TestCase):
+    """#23, test case 1: the `echidna` parser reads the final report's property lines."""
+
+    def test_passing_fixture(self):
+        # 9 safety properties pass, and the 3 reach properties fail by design, each with its
+        # call sequence. Echidna exits non-zero because of them, so `exit` is in `info`.
+        result = parse("echidna", fixture("echidna_pass.txt"), 1)
+        self.assertEqual(result.compared, {"passing": SAFETY, "failed": REACH})
+        self.assertEqual(result.info, {"exit": 1, "seed": 2871540914312640961})
+
+    def test_failing_fixture(self):
+        # A safety property falsified, and a reach property never reached.
+        result = parse("echidna", fixture("echidna_fail.txt"), 1)
+        self.assertEqual(result.compared, {
+            "passing": sorted(set(SAFETY) - {"echidna_no_early_execution"}
+                              | {"echidna_reach_wallet_veto_cap"}),
+            "failed": ["echidna_no_early_execution", "echidna_reach_backup_veto",
+                       "echidna_reach_recovery_executes"]})
+
+    def test_exit_is_in_info_not_in_compared(self):
+        text = echidna_report(SAFETY, REACH)
+        for code in (0, 1, 2):
+            with self.subTest(exit=code):
+                result = parse("echidna", text, code)
+                self.assertEqual(result.compared, {"passing": SAFETY, "failed": REACH})
+                self.assertEqual(result.info["exit"], code)
+                self.assertNotIn("exit", result.compared)
+
+    def test_a_run_that_stopped_before_the_report_is_unparsed(self):
+        report = fixture("echidna_pass.txt")
+        before = report[:report.index("echidna_supply_constant: passing")]
+        self.assertIn("falsified!", before)  # events name properties, but are not the report
+        for text in ["", before,
+                     "[2026-11-19 02:44:01.12] Compiling `.`... \n"
+                     "Error: Error running forge build\n"]:
+            with self.subTest(text=text[-60:]):
+                self.assertEqual(parse("echidna", text, 1).compared, unparsed(1))
+
+    def test_ansi_escapes_are_stripped(self):
+        coloured = (fixture("echidna_pass.txt")
+                    .replace(": passing", ": \x1b[32mpassing\x1b[0m")
+                    .replace("echidna_reach_", "\x1b[1mechidna_reach_"))
+        self.assertEqual(parse("echidna", coloured, 1).compared,
+                         parse("echidna", fixture("echidna_pass.txt"), 1).compared)
+
+    def test_a_status_not_seen_in_a_real_log_is_unparsed(self):
+        for status in ["could not evaluate \u2623", " passed! \U0001f389", "max value: 3", "", "FUZZING"]:
+            with self.subTest(status=status):
+                text = echidna_report(SAFETY[1:], REACH) + f"{SAFETY[0]}: {status}\n"
+                self.assertEqual(parse("echidna", text, 1).compared, unparsed(1))
+
+    def test_a_property_listed_twice_is_unparsed(self):
+        for text in [echidna_report(SAFETY, REACH) + echidna_report(SAFETY, REACH),
+                     echidna_report(SAFETY, REACH + [SAFETY[0]])]:
+            with self.subTest(text=text[-40:]):
+                self.assertEqual(parse("echidna", text, 1).compared, unparsed(1))
+
+    def test_call_sequences_and_indented_lines_are_not_properties(self):
+        text = echidna_report(SAFETY, REACH).replace(
+            "  Call sequence:\n", "  Call sequence:\n    echidna_supply_constant: passing\n", 1)
+        self.assertEqual(parse("echidna", text, 1).compared, {"passing": SAFETY, "failed": REACH})
+
+    def test_lists_are_sorted_and_the_seed_is_optional(self):
+        text = echidna_report(reversed(SAFETY), reversed(REACH)).replace("Seed: 7\n", "")
+        result = parse("echidna", text, 1)
+        self.assertEqual(result.compared, {"passing": SAFETY, "failed": REACH})
+        self.assertEqual(result.info, {"exit": 1})
+
+
+MUTANT = {"E1": "E1 enroll without device signature check",
+          "E2": "E2 guardian/authenticator collision allowed at enroll",
+          "E6": "E6 secureTransfer lock check removed (defense in depth: _authorize still reverts)"}
+
+
+class MutantsTest(unittest.TestCase):
+    """#23, test case 2: the `mutants` parser reads run_mutants.py's result lines."""
+
+    def test_six_result_lines(self):
+        result = parse("mutants", fixture("mutants_pass.txt"), 0)
+        self.assertEqual(result.compared, {"exit": 0, "killed": ["E1", "E2", "E3", "E4", "E5"],
+                                           "survived": ["E6"], "skipped": []})
+        self.assertEqual(result.info["killed_by"]["E1"], "test_enrollRejectsWrongDeviceKey")
+        self.assertEqual(sorted(result.info["killed_by"]), ["E1", "E2", "E3", "E4", "E5"])
+        self.assertEqual(result.info["pattern_counts"], {})
+
+    def test_a_skipped_pattern(self):
+        # The runner skips a mutant whose pattern does not occur exactly once in the token.
+        for count in (0, 2):
+            with self.subTest(count=count):
+                text = (f"{MUTANT['E1']}: pattern count {count}, skipped\n"
+                        f"KILLED   {MUTANT['E2']} by test_enrollRejectsRoleCollision\n"
+                        f"SURVIVED {MUTANT['E6']} \n")
+                result = parse("mutants", text, 0)
+                self.assertEqual(result.compared, {"exit": 0, "killed": ["E2"],
+                                                   "survived": ["E6"], "skipped": ["E1"]})
+                self.assertEqual(result.info["pattern_counts"], {"E1": count})
+
+    def test_no_result_lines_is_unparsed(self):
+        for text in ["", "Traceback (most recent call last):\n  File \"run_mutants.py\"\n"
+                         "FileNotFoundError: [Errno 2] No such file or directory: 'forge'\n"]:
+            with self.subTest(text=text[-40:]):
+                self.assertEqual(parse("mutants", text, 1).compared, unparsed(1))
+
+    def test_a_kill_by_timeout_names_no_test(self):
+        text = f"KILLED   {MUTANT['E2']} by \n"
+        result = parse("mutants", text, 0)
+        self.assertEqual(result.compared["killed"], ["E2"])
+        self.assertEqual(result.info["killed_by"], {"E2": ""})
+
+    def test_a_mutant_with_two_results_is_unparsed(self):
+        for second in [f"SURVIVED {MUTANT['E2']} \n", f"KILLED   {MUTANT['E2']} by test_b\n",
+                       f"{MUTANT['E2']}: pattern count 0, skipped\n"]:
+            with self.subTest(second=second):
+                text = f"KILLED   {MUTANT['E2']} by test_a\n" + second
+                self.assertEqual(parse("mutants", text, 0).compared, unparsed(0))
+
+    def test_a_result_line_without_a_mutant_id_is_unparsed(self):
+        for line in ["KILLED   guardian collision by test_a\n", "SURVIVED \n", "KILLED\n"]:
+            with self.subTest(line=line):
+                text = f"KILLED   {MUTANT['E2']} by test_a\n" + line
+                self.assertEqual(parse("mutants", text, 0).compared, unparsed(0))
+
+    def test_ids_are_sorted_and_the_exit_code_is_compared(self):
+        text = (f"SURVIVED {MUTANT['E6']} \nKILLED   {MUTANT['E2']} by t\n"
+                f"KILLED   {MUTANT['E1']} by t\n")
+        self.assertEqual(parse("mutants", text, 1).compared,
+                         {"exit": 1, "killed": ["E1", "E2"], "survived": ["E6"], "skipped": []})
+
+    def test_ansi_escapes_are_stripped(self):
+        coloured = fixture("mutants_pass.txt").replace("KILLED", "\x1b[32mKILLED\x1b[0m")
+        self.assertEqual(parse("mutants", coloured, 0).compared,
+                         parse("mutants", fixture("mutants_pass.txt"), 0).compared)
+
+
 class FailingIdsTest(unittest.TestCase):
     """Test case 9: every passing fixture gives `failing: []`."""
 
@@ -615,8 +771,11 @@ class FailingIdsTest(unittest.TestCase):
                 self.assertEqual(parse(name, fixture(path), 0).compared["failing"], [])
 
     def test_parsers_that_name_no_tests_have_no_failing_key(self):
+        # echidna and mutants name every property and mutant in their own lists instead (#23).
         for name, path in {"fuzz-json": "fuzz_json_pass.txt",
-                           "solc-compile": "solc_compile_pass.txt"}.items():
+                           "solc-compile": "solc_compile_pass.txt",
+                           "echidna": "echidna_pass.txt",
+                           "mutants": "mutants_pass.txt"}.items():
             with self.subTest(parser=name):
                 self.assertNotIn("failing", parse(name, fixture(path), 0).compared)
         self.assertNotIn("failing", parse("exit-only", "", 0).compared)

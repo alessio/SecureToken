@@ -1,9 +1,10 @@
 """The run_suite.py command line (spec #22, "CLI"), with a temporary registry.
 
-    run_suite.py <job-id> [--cwd DIR] [--registry PATH] -- <command> [args...]
+    run_suite.py <job-id> [--cwd DIR] [--registry PATH] [--log PATH] -- <command> [args...]
 
 It runs the command without a shell, echoes its combined output as it arrives, then parses,
-judges and reports. Exit codes: 0 for MEETS or KNOWN_GAP; 1 for MISSED, GAP_CHANGED or GAP_FIXED;
+judges and reports. `--log` also writes the suite's output to a file as it arrives, for a job
+that uploads it (the nightly `mutants` job, #23). Exit codes: 0 for MEETS or KNOWN_GAP; 1 for MISSED, GAP_CHANGED or GAP_FIXED;
 2 for an unknown job, an unusable registry or `--cwd`, or no command. A command that cannot
 start is a result (`exit` 127, unparsed), not a crash.
 """
@@ -198,6 +199,57 @@ class RunSuiteCliTest(unittest.TestCase):
         proc = self.run_cli("here", "--cwd", str(self.dir / "nowhere"), "--registry",
                             self.registry(), "--", *print_command("x"))
         self.assertEqual(proc.returncode, 2)
+
+    def test_log_writes_the_suites_output_and_nothing_else(self):
+        log = self.dir / "suite.log"
+        proc = self.run_cli("e2e-js", "--registry", self.registry(), "--log", str(log), "--",
+                            *print_command("  PASS a", "Result: 1 passed, 0 failed"))
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(log.read_text(encoding="utf-8"), "  PASS a\nResult: 1 passed, 0 failed\n")
+        self.assertIn("  PASS a\n", proc.stdout)  # still echoed
+        self.assertIn("BASELINE e2e-js: MISSED", proc.stdout)
+
+    def test_log_keeps_the_exact_bytes(self):
+        log = self.dir / "suite.log"
+        command = [PY, "-c", "import sys; sys.stdout.buffer.write(b'caf\\xc3\\xa9 \\xff\\r\\n');"
+                             "sys.stdout.flush(); sys.stderr.buffer.write(b'err\\n')"]
+        proc = self.run_cli("here", "--registry", self.registry(), "--log", str(log), "--", *command)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(log.read_bytes(), b"caf\xc3\xa9 \xff\r\nerr\n")
+
+    def test_log_is_written_as_the_output_arrives(self):
+        log = self.dir / "suite.log"
+        command = [PY, "-c", "import time; print('early', flush=True); time.sleep(5)"]
+        proc = subprocess.Popen([PY, str(SCRIPT), "here", "--registry", self.registry(),
+                                 "--log", str(log), "--", *command],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            self.assertEqual(proc.stdout.readline().split(":")[0], "run_suite.py")
+            self.assertEqual(proc.stdout.readline(), "early\n")
+            self.assertEqual(log.read_text(encoding="utf-8"), "early\n")
+        finally:
+            proc.kill()
+            proc.wait(timeout=60)
+            proc.stdout.close()
+
+    def test_log_holds_the_reason_a_command_cannot_start(self):
+        log = self.dir / "suite.log"
+        proc = self.run_cli("here", "--registry", self.registry(), "--log", str(log), "--",
+                            str(self.dir / "no-such-command"))
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("cannot start", log.read_text(encoding="utf-8"))
+
+    def test_a_log_that_cannot_be_written_exits_2_before_the_suite_runs(self):
+        marker = self.dir / "ran"
+        command = [PY, "-c", f"open({str(marker)!r}, 'w').close()"]
+        for log in (self.dir / "missing" / "suite.log", self.dir):
+            with self.subTest(log=str(log)):
+                proc = self.run_cli("here", "--registry", self.registry(), "--log", str(log),
+                                    "--", *command)
+                self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+                self.assertIn("--log", proc.stderr)
+                self.assertFalse(marker.exists(), "the suite must not run")
+                self.assertNotIn("BASELINE", proc.stdout)
 
     def test_the_default_registry_is_the_committed_one(self):
         proc = self.run_cli("console-abi", "--", *print_command("abi matches"))
