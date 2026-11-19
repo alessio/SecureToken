@@ -24,7 +24,7 @@ Each role runs as its own Claude Code session ("thread"), and is also defined as
 
 | Role | Agent | Model / effort | Does |
 |---|---|---|---|
-| **Adviser** | `adviser` | Fable, max | Solves hard problems for any thread, posts proposals, plans and suggestions to issues, delegates to other roles |
+| **Adviser** | `adviser` | Opus, xhigh | Solves hard problems for any thread, posts proposals, plans and suggestions to issues, delegates to other roles |
 | ↳ Helper | `helper` | Opus, max | Simpler tasks the Adviser delegates (triage, summaries, lookups) |
 | **Researcher** | `researcher` | Opus, max | Solves specific problems and turns plans into `type:spec` issues |
 | **Implementer** | `implementer` | Opus, xhigh | Writes code, tests and docs from specs, opens PRs |
