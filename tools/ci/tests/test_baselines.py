@@ -1,7 +1,8 @@
 """The committed registry, tools/ci/baselines.json (spec #22, "Registry"; the table on #5).
 
 It loads, holds exactly the stated jobs with exactly these `expect` values (`failing: []` wherever
-the parser names failing tests), and exactly the known gaps registered on #5's first CI run. Each
+the parser names failing tests), and exactly the known gaps that are still open: those registered
+on #5's first CI run, less the `console-e2e` gap, which #34 removed as a registry miscount. Each
 job's `source` is a file in the repository. Every passing fixture parses to its job's `expect`, so
 the parsers and the registry agree on every key.
 
@@ -47,7 +48,7 @@ EXPECTED = {
     "authenticator-core": ("node-test", node(36)),
     "console": ("node-test", node(16)),
     "console-abi": ("exit-only", {"exit": 0}),
-    "console-e2e": ("console-e2e", {"exit": 0, "pass_lines": 6, "fail_lines": 0,
+    "console-e2e": ("console-e2e", {"exit": 0, "pass_lines": 7, "fail_lines": 0,
                                     "verdict": "PASSED", "failing": []}),
     "ports-rust": ("cargo", cargo(9)),
     "ports-rust-msrv": ("cargo", cargo(9)),
@@ -85,12 +86,13 @@ class CommittedRegistryTest(unittest.TestCase):
                 self.assertEqual(self.registry.jobs[job].parser, parser)
                 self.assertEqual(self.registry.jobs[job].expect, expect)
 
-    def test_the_known_gaps_of_the_first_run(self):
-        # #5's first-run procedure: each observed twice on the same commit, each with its bug.
+    def test_the_known_gaps(self):
+        # #5's first-run procedure registered two gaps, each observed twice on the same commit,
+        # each with its bug: console-e2e (#32) and ports-swift (#33). #34 removed the console-e2e
+        # gap: it was a registry miscount (e2e.mjs always prints 7 PASS or FAIL lines once it
+        # reaches a verdict), not a suite defect, so the job's expect is now 7.
         gaps = {job: (gap.issue, gap.observed) for job, gap in self.registry.known_gaps.items()}
         self.assertEqual(gaps, {
-            "console-e2e": (32, {"exit": 0, "fail_lines": 0, "failing": [], "pass_lines": 7,
-                                 "verdict": "PASSED"}),
             "ports-swift": (33, {"exit": 1, "unparsed": True}),
         })
 

@@ -1,3 +1,16 @@
+> two-factor-token-console@0.1.0 e2e
+> node scripts/e2e.mjs
+
+This version of µWS is not compatible with your Node.js build:
+
+Error: Cannot find module '../binaries/uws_linux_x64_127.node'
+Require stack:
+- /home/runner/work/SecureToken/SecureToken/node_modules/ganache/node_modules/@trufflesuite/uws-js-unofficial/src/uws.js
+- /home/runner/work/SecureToken/SecureToken/node_modules/ganache/dist/node/core.js
+Falling back to a NodeJS implementation; performance may be degraded.
+
+
+PASS enroll: the contract records the phone and the guardian
 PASS send: the recipient receives exactly 2.5 tokens
 PASS refused send: recipient balance unchanged
 PASS rejected send: recipient balance unchanged

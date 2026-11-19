@@ -579,13 +579,16 @@ class XctestTest(unittest.TestCase):
 class ConsoleE2eTest(unittest.TestCase):
     """Test case 8."""
 
-    def test_six_pass_lines_and_e2e_passed(self):
+    def test_seven_pass_lines_and_e2e_passed(self):
+        # Real `npm run e2e` output (#34): 6 results, then the flow line. The npm header and
+        # ganache's µWS warning count as neither PASS nor FAIL.
         self.assertEqual(parse("console-e2e", fixture("console_e2e_pass.txt"), 0).compared, {
-            "exit": 0, "pass_lines": 6, "fail_lines": 0, "verdict": "PASSED", "failing": []})
+            "exit": 0, "pass_lines": 7, "fail_lines": 0, "verdict": "PASSED", "failing": []})
 
     def test_a_fail_line_with_e2e_failed(self):
+        # pass_lines + fail_lines is 7, as in every real run that reaches a verdict.
         self.assertEqual(parse("console-e2e", fixture("console_e2e_fail.txt"), 1).compared, {
-            "exit": 1, "pass_lines": 5, "fail_lines": 1, "verdict": "FAILED", "failing": [
+            "exit": 1, "pass_lines": 6, "fail_lines": 1, "verdict": "FAILED", "failing": [
                 "disable: the account is Locked on chain Expected values to be strictly equal:"]})
 
     def test_e2e_error(self):
