@@ -2,9 +2,10 @@
 
     {"version": 1, "jobs": {<job-id>: <job>}, "known_gaps": {<job-id>: <gap>}}
 
-- A job has `parser` (a known parser), `expect` (exactly the keys of its parser's `compared`, with
-  an int `exit`; `failing`, where the parser has it, must be `[]`), `stated` (the claim, quoted),
-  `source` (the file that states it) and an optional `note`.
+- A job has `parser` (a known parser), `expect` (exactly the keys of its parser's `compared`,
+  with an int `exit` where the parser compares it, as every parser but `echidna` does; `failing`,
+  where the parser has it, must be `[]`), `stated` (the claim, quoted), `source` (the file that
+  states it) and an optional `note`.
 - A gap has `issue` (an int above 0: an open `type:bug`, which audit_gaps.py checks), `observed`
   (exactly what `compared` must equal) and `reason`. Its id is a job id. Its `observed` differs
   from that job's `expect`, and has the same keys or is the unparsed form
@@ -20,8 +21,8 @@ from typing import Mapping, Optional
 
 from cicheck import parsers
 
-# Jobs whose gaps must be precise or at least parsed (policy rule 2). S1.3b adds echidna, mutants.
-CONTRACT_PARSERS = frozenset({"forge"})
+# Jobs whose gaps must be at least parsed (policy rule 2): the contract jobs (#22, #23).
+CONTRACT_PARSERS = frozenset({"forge", "echidna", "mutants"})
 
 _JOB_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
 _TOP_KEYS = {"version", "jobs", "known_gaps"}
@@ -151,8 +152,9 @@ def _gap(job_id, entry, jobs) -> Gap:
     observed = entry["observed"]
     if is_unparsed(observed):
         if job.parser in CONTRACT_PARSERS:
-            raise RegistryError(f"{where}.observed: an unparsed gap on a {job.parser} job is "
-                                "rejected; fix the wiring or the parser (policy rule 2)")
+            raise RegistryError(f"{where}.observed: an unparsed gap on a contract job "
+                                f"({job.parser}) is rejected; fix the wiring or the parser "
+                                "(policy rule 2)")
     else:
         if isinstance(observed, dict) and "unparsed" in observed:
             raise RegistryError(f"{where}.observed: the unparsed form is exactly "

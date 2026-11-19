@@ -58,7 +58,7 @@ class RunSuiteCliTest(unittest.TestCase):
         full_env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
         full_env.update(env or {})
         return subprocess.run([PY, str(SCRIPT), *args], capture_output=True, text=True,
-                              env=full_env, timeout=60)
+                              errors="replace", env=full_env, timeout=60)
 
     def test_a_matching_command_meets(self):
         proc = self.run_cli("e2e-js", "--registry", self.registry(), "--",

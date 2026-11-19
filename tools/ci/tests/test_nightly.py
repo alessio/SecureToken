@@ -164,7 +164,8 @@ class MutantsJobTest(unittest.TestCase):
         for i in (restore, upload):
             with self.subTest(step=step_name(self.steps[i])):
                 self.assertEqual(values(self.steps[i], "if"), ["${{ !cancelled() }}"])
-        self.assertEqual(values(self.steps[upload], "path"), ["${{ runner.temp }}/mutants.log"])
+        self.assertRegex(self.steps[upload],
+                         re.compile(r"^ +path: \$\{\{ runner\.temp \}\}/mutants\.log$", re.M))
         self.assertEqual(values(self.steps[upload], "if-no-files-found"), ["error"])
 
 

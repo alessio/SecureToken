@@ -41,6 +41,15 @@ FAILING = Field("a sorted list of distinct test ids (strings)",
                 and v == sorted(set(v)))
 
 
+def sorted_names(what: str, pattern: str) -> Field:
+    """A sorted list of distinct strings, each matching `pattern` in full."""
+    name = re.compile(pattern)
+    return Field(f"a sorted list of distinct {what}",
+                 lambda v: isinstance(v, list)
+                 and all(isinstance(x, str) and name.fullmatch(x) for x in v)
+                 and v == sorted(set(v)))
+
+
 def one_of(*choices) -> Field:
     return Field("one of " + ", ".join(choices), lambda v: isinstance(v, str) and v in choices)
 
