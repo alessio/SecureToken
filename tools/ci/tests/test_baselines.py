@@ -59,6 +59,8 @@ EXPECTED = {
 # Each passing fixture, and the job whose stated baseline it meets.
 PASSING_FIXTURES = {
     "forge_pass.txt": "contracts",
+    "forge_pass_migration.txt": "migration",
+    "forge_pass_pending_enroll.txt": "pending-enroll",
     "solc_compile_pass.txt": "e2e-js-compile",
     "e2e_result_pass.txt": "e2e-js",
     "fuzz_json_pass.txt": "fuzz-31",

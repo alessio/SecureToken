@@ -1,0 +1,39 @@
+Compiling 27 files with Solc 0.8.24
+Solc 0.8.24 finished in 361.68ms
+Compiler run successful!
+
+Ran 14 tests for test/LegacyMigrator.t.sol:LegacyMigratorTest
+[PASS] test_deploymentRefusesNon18Decimals() (gas: 1440581)
+[PASS] test_deploymentRefusesPastEnd() (gas: 522243)
+[PASS] test_deploymentRefusesShortRecoveryDelay() (gas: 615997)
+[PASS] test_feeOnTransferTokenRefusedAndNothingChanges() (gas: 6219210)
+[PASS] test_issuedTokensStartLocked() (gas: 234289)
+[PASS] test_migrateBurnsLegacyAndIssuesTheSameAmount() (gas: 241977)
+[PASS] test_migratorHoldsNoLegacyAfterMigration() (gas: 206036)
+[PASS] test_noAllowanceRefused() (gas: 65043)
+[PASS] test_onlyTheMigratorMints() (gas: 33355)
+[PASS] test_reentrantLegacyTokenIsBlocked() (gas: 6393694)
+[PASS] test_refusedAfterMigrationEnd() (gas: 281849)
+[PASS] test_severalMigrationsKeepSupplyEqualToBurned() (gas: 482512)
+[PASS] test_tokenThatReturnsNoBoolStillMigrates() (gas: 5820191)
+[PASS] test_zeroAmountRefused() (gas: 37349)
+Suite result: ok. 14 passed; 0 failed; 0 skipped; finished in 9.57ms (5.43ms CPU time)
+
+Ran 1 test for test/MigrationInvariants.t.sol:MigrationInvariantsTest
+[PASS]
+MigrationInvariantsTest invariants:
+[PASS] invariant_migratorKeepsNoLegacy
+[PASS] invariant_newSupplyEqualsMigrated
+[PASS] invariant_newSupplyNeverExceedsBurned
+[PASS] invariant_noTokenLostOrCreated
+ MigrationInvariantsTest invariants (runs: 128, calls: 10240, reverts: 0)
+
+╭------------------+----------+-------+---------+----------╮
+| Contract         | Selector | Calls | Reverts | Discards |
++==========================================================+
+| MigrationHandler | migrate  | 10240 | 0       | 0        |
+╰------------------+----------+-------+---------+----------╯
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 2.78s (2.77s CPU time)
+
+Ran 2 test suites in 2.78s (2.79s CPU time): 15 tests passed, 0 failed, 0 skipped (15 total tests)

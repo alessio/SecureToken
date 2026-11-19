@@ -1,0 +1,84 @@
+Compiling 19 files with Solc 0.8.24
+Solc 0.8.24 finished in 218.48ms
+Compiler run successful with warnings:
+Warning (2018): Function state mutability can be restricted to view
+  --> test/PendingEnroll.t.sol:37:5:
+   |
+37 |     function _enrollSig(uint256 key, address dev, uint256 nonce, uint256 dl) internal returns (bytes memory) {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/PendingEnroll.t.sol:43:5:
+   |
+43 |     function _transferSig(uint256 key, uint256 amount, uint256 nonce, uint256 dl) internal returns (bytes memory) {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/PendingEnrollFuzz.t.sol:73:5:
+   |
+73 |     function _signEnroll(uint256 key, address dev, uint256 nonce, uint256 dl) internal returns (bytes memory) {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/PendingEnrollFuzz.t.sol:79:5:
+   |
+79 |     function _signTransfer(uint256 key, uint256 amount, uint256 nonce, uint256 dl) internal returns (bytes memory) {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+Warning (2018): Function state mutability can be restricted to view
+  --> test/PendingEnrollFuzz.t.sol:85:5:
+   |
+85 |     function _signSetAuth(uint256 key, address newAuth, uint256 nonce, uint256 dl) internal returns (bytes memory) {
+   |     ^ (Relevant source part starts here and spans across multiple lines).
+
+
+Ran 13 tests for test/PendingEnroll.t.sol:PendingEnrollTest
+[PASS] test_accountWithoutCancelKeyIsImmediate() (gas: 5578921)
+[PASS] test_activationBoundary() (gas: 247243)
+[PASS] test_cancelKeyAloneCannotEnrollOrSpend() (gas: 190590)
+[PASS] test_cancelKeyVetoesThiefEnrollment() (gas: 220404)
+[PASS] test_compromisedCancelKeyEnrollsImmediately() (gas: 161292)
+[PASS] test_constructorRules() (gas: 1140260)
+[PASS] test_disableThenThiefPendingIsCancelledAgain() (gas: 392434)
+[PASS] test_ownerAbsentPastDelayLosesTheRace() (gas: 216561)
+[PASS] test_ownerEnrollsWithCancelKeyCosignAndReplacesPending() (gas: 288034)
+[PASS] test_repeatedThiefPendingsAreAllCancelled() (gas: 3720209)
+[PASS] test_thiefEnrollmentIsPendingAndCannotSpend() (gas: 225573)
+[PASS] test_walletKeyCannotCancel() (gas: 173048)
+[PASS] test_wrongCosignatureRefused() (gas: 92911)
+Suite result: ok. 13 passed; 0 failed; 0 skipped; finished in 13.57ms (12.37ms CPU time)
+
+Ran 2 tests for test/PendingEnrollFuzz.t.sol:PendingEnrollFuzzTest
+[PASS]
+PendingEnrollFuzzTest invariants:
+[PASS] invariant_cancelRemovesPending
+[PASS] invariant_cosignOnlyWithCancelKeySignature
+[PASS] invariant_noActivationBeforeDelayOrAfterCancel
+[PASS] invariant_noImmediateEnrollmentWithoutCosign
+[PASS] invariant_noSpendByInactiveOrForgedDevice
+[PASS] invariant_nonceCountsSuccesses
+[PASS] invariant_onlyCancelKeyCancels
+[PASS] invariant_pendingImpliesNotEnrolled
+[PASS] invariant_supplyConserved
+ PendingEnrollFuzzTest invariants (runs: 128, calls: 15360, reverts: 0)
+
+╭----------------------+-----------------+-------+---------+----------╮
+| Contract             | Selector        | Calls | Reverts | Discards |
++=====================================================================+
+| PendingEnrollHandler | activateAttempt | 2542  | 0       | 0        |
+|----------------------+-----------------+-------+---------+----------|
+| PendingEnrollHandler | cancelAttempt   | 2547  | 0       | 0        |
+|----------------------+-----------------+-------+---------+----------|
+| PendingEnrollHandler | disableAttempt  | 2552  | 0       | 0        |
+|----------------------+-----------------+-------+---------+----------|
+| PendingEnrollHandler | enrollAttempt   | 2480  | 0       | 0        |
+|----------------------+-----------------+-------+---------+----------|
+| PendingEnrollHandler | spendAttempt    | 2635  | 0       | 0        |
+|----------------------+-----------------+-------+---------+----------|
+| PendingEnrollHandler | warp            | 2604  | 0       | 0        |
+╰----------------------+-----------------+-------+---------+----------╯
+
+[PASS] test_fuzzCoverageReport() (gas: 93643494)
+Suite result: ok. 2 passed; 0 failed; 0 skipped; finished in 3.52s (3.79s CPU time)
+
+Ran 2 test suites in 3.52s (3.53s CPU time): 15 tests passed, 0 failed, 0 skipped (15 total tests)
