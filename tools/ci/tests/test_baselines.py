@@ -1,18 +1,18 @@
 """The committed registry, tools/ci/baselines.json (spec #22, "Registry"; the table on #5).
 
 It loads, holds exactly the stated jobs with exactly these `expect` values (`failing: []` wherever
-the parser names failing tests), and starts with no known gaps. Each job's `source` is a file in
-the repository. Every passing fixture meets its job's baseline, so the parsers and the registry
-agree on every key.
+the parser names failing tests), and exactly the known gaps registered on #5's first CI run. Each
+job's `source` is a file in the repository. Every passing fixture parses to its job's `expect`, so
+the parsers and the registry agree on every key.
 
-Changing an `expect` here needs the decision that tools/ci/README.md requires (policy rule 5).
+Changing an `expect` or a gap here needs the decision that tools/ci/README.md requires (policy
+rule 5).
 """
 import unittest
 from pathlib import Path
 
 from cicheck.parsers import parse
 from cicheck.registry import load
-from cicheck.verdict import Verdict, judge
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = TOOL_DIR.parents[1]
@@ -85,8 +85,14 @@ class CommittedRegistryTest(unittest.TestCase):
                 self.assertEqual(self.registry.jobs[job].parser, parser)
                 self.assertEqual(self.registry.jobs[job].expect, expect)
 
-    def test_known_gaps_starts_empty(self):
-        self.assertEqual(dict(self.registry.known_gaps), {})
+    def test_the_known_gaps_of_the_first_run(self):
+        # #5's first-run procedure: each observed twice on the same commit, each with its bug.
+        gaps = {job: (gap.issue, gap.observed) for job, gap in self.registry.known_gaps.items()}
+        self.assertEqual(gaps, {
+            "console-e2e": (32, {"exit": 0, "fail_lines": 0, "failing": [], "pass_lines": 7,
+                                 "verdict": "PASSED"}),
+            "ports-swift": (33, {"exit": 1, "unparsed": True}),
+        })
 
     def test_every_source_is_a_file_in_the_repository(self):
         for job, entry in self.registry.jobs.items():
@@ -98,7 +104,7 @@ class CommittedRegistryTest(unittest.TestCase):
             with self.subTest(fixture=name):
                 text = (FIXTURES / name).read_text(encoding="utf-8")
                 compared = parse(self.registry.jobs[job].parser, text, 0).compared
-                self.assertIs(judge(job, compared, self.registry), Verdict.MEETS, compared)
+                self.assertEqual(compared, self.registry.jobs[job].expect)
 
 
 if __name__ == "__main__":
