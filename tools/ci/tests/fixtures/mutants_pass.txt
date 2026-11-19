@@ -1,0 +1,6 @@
+KILLED   E1 enroll without device signature check by test_enrollRejectsWrongDeviceKey
+KILLED   E2 guardian/authenticator collision allowed at enroll by test_enrollRejectsRoleCollision
+KILLED   E3 enroll does not consume its nonce by test_oldEnrollmentCannotBeReplayed
+KILLED   E4 enrolled account may re-enroll without a signature from its current device by test_enrollRejectsSecondEnrollment
+KILLED   E5 guardian set without device signature by test_guardianChangeNeedsDeviceSignature
+SURVIVED E6 secureTransfer lock check removed (defense in depth: _authorize still reverts) 

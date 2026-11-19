@@ -14,7 +14,7 @@ PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests
 PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests -k RepositoryWorkflowsTest
 
 # Run a suite and check its result against its stated baseline in baselines.json
-python3 tools/ci/run_suite.py <job-id> [--cwd DIR] [--registry PATH] -- <command> [args...]
+python3 tools/ci/run_suite.py <job-id> [--cwd DIR] [--registry PATH] [--log PATH] -- <command> [args...]
 
 # Check that every known gap names an open type:bug (reads GITHUB_REPOSITORY and GITHUB_TOKEN
 # only when there are gaps)
@@ -59,12 +59,12 @@ compares it **exactly** with the baseline in `baselines.json`: the counts, failu
 exit code, and which tests fail. A suite that "passes" by running fewer tests misses its
 baseline. A miss keeps the job red, unless the exact result is registered as a **known gap** tied
 to an open `type:bug` (see "Known-gap policy"). "The PR gate" below wires each suite into a
-CI job (#5); S1.3b (#23) adds the nightly jobs.
+CI job (#5), and "The nightly workflow" wires the slow ones (#23).
 
 ### `run_suite.py`
 
 ```bash
-python3 tools/ci/run_suite.py <job-id> [--cwd DIR] [--registry PATH] -- <command> [args...]
+python3 tools/ci/run_suite.py <job-id> [--cwd DIR] [--registry PATH] [--log PATH] -- <command> [args...]
 # for example, in a CI step:
 python3 tools/ci/run_suite.py e2e-js --cwd packages/e2e-js -- node test_v5.js
 ```
@@ -74,6 +74,10 @@ python3 tools/ci/run_suite.py e2e-js --cwd packages/e2e-js -- node test_v5.js
   and reports.
 - A command that cannot start is a result, `{"exit": 127, "unparsed": true}`, not a crash.
 - `--registry` defaults to `tools/ci/baselines.json`.
+- `--log PATH` also writes the command's output to `PATH`, byte for byte, as it arrives, so a job
+  can upload it without a pipe after `run_suite.py` (the nightly `mutants` job does). The file
+  holds only the suite's output, not the `BASELINE` line or the annotation. A file that cannot be
+  opened is exit code 2, and the command does not run.
 
 It prints one line, then an annotation for every verdict but `MEETS`:
 
@@ -95,8 +99,8 @@ verdict.
 | `GAP_FIXED` | there is a gap, but the result equals `expect` | `::error`: remove the gap, and close or update the issue | 1 |
 | `GAP_CHANGED` | there is a gap, and the result equals neither, including the same counts with other failing tests | `::error` | 1 |
 
-Exit code 2: an unknown job, an unusable registry, a `--cwd` that is not a directory, or no
-command after `--`. Comparison is type-exact (`true` never equals `1`).
+Exit code 2: an unknown job, an unusable registry, a `--cwd` that is not a directory, a `--log`
+that cannot be written, or no command after `--`. Comparison is type-exact (`true` never equals `1`).
 
 ### `audit_gaps.py`
 
@@ -134,8 +138,10 @@ produce, with a `RegistryError` (exit code 2 in both CLIs).
 
 - **A job** has these keys:
   - `parser`: a known parser;
-  - `expect`: exactly the keys of its parser's `compared`, with an int `exit`. Where the parser
-    has `failing`, it must be `[]`, because an expected failure is only ever a gap with a bug;
+  - `expect`: exactly the keys of its parser's `compared`, with an int `exit` wherever the parser
+    compares one. Every parser does, except `echidna`, whose `expect` therefore has no `exit`.
+    Where the parser has `failing`, it must be `[]`, because an expected failure is only ever a
+    gap with a bug;
   - `stated`: the claim, quoted;
   - `source`: the file that states it;
   - `note` (optional).
@@ -148,9 +154,9 @@ produce, with a `RegistryError` (exit code 2 in both CLIs).
 
   Its id must be a job id, and its `observed` must differ from that job's `expect`. The
   `observed` has the same keys as `expect`, or is the unparsed form
-  `{"exit": <int>, "unparsed": true}`. An unparsed gap on a contract job (`forge`; S1.3b adds
-  `echidna` and `mutants`) is rejected. Several gaps may name the same issue when they share a
-  cause.
+  `{"exit": <int>, "unparsed": true}`, which keeps its `exit` even for `echidna`. An unparsed gap
+  on a contract job (`forge`, `echidna` or `mutants`: `CONTRACT_PARSERS`) is rejected. Several
+  gaps may name the same issue when they share a cause.
 
 The initial jobs are the stated baselines of #22's table, which the Researcher checked
 statically against the test sources (see #5). #5's first CI run registered two gaps, each
@@ -160,6 +166,11 @@ a `PASSED` or `FAILED` verdict, it always prints 7 `PASS` or `FAIL` lines (6 res
 flow line), but the table counted 6. (`E2E ERROR` comes with none.) By the Adviser's decision on
 #32 (https://github.com/alessio/SecureToken/issues/32#issuecomment-7003785454), #34 raised its
 `expect` to 7 and removed the gap.
+
+S1.3b (#23) added the seven nightly jobs. Their first run registered one gap, observed twice on
+the same commit: `mutants` (#37). `run_mutants.py`'s E1 pattern is the ECDSA-only token's device
+check, which the canonical token does not contain, so the runner skips E1. Rule 2 calls the gap
+coarse, because the `mutants` parser has no `failing` key, but its lists name every mutant.
 
 ### Parsers (`cicheck.parsers`)
 
@@ -180,6 +191,20 @@ parser never guesses.
 | `xctest` | the last `Executed N tests, with F failures (U unexpected)`, and every `Test Case '…' failed` line | `exit`, `executed`, `failures`, `unexpected`, `failing` |
 | `console-e2e` | the lines that start `PASS ` or `FAIL `, and the verdict `E2E PASSED`, `E2E FAILED` or `E2E ERROR` | `exit`, `pass_lines`, `fail_lines`, `verdict`, `failing` |
 | `exit-only` | nothing | `exit` |
+| `echidna` | the final report's `echidna_<name>: passing` and `echidna_<name>: failed…` lines (Echidna's `--format text`), `Seed: N` and `Total calls: N` | `passing`, `failed`: the sorted property names (`exit`, `seed`, `calls`) |
+| `mutants` | `run_mutants.py`'s `KILLED  <id> … by <tests>`, `SURVIVED <id> …` and `<id> …: pattern count N, skipped` lines | `exit`, `killed`, `survived`, `skipped`: the sorted mutant ids (`killed_by`, `pattern_counts`) |
+
+**The nightly parsers (#23).** `echidna` keeps `exit` in `info`, because Echidna exits non-zero by
+design here: the three `echidna_reach_*` properties fail to show that their states were reached.
+Its unparsed form still holds `exit`. Neither parser has `failing`: each names every property or
+mutant in its own lists, so a gap on either pins which ones failed, and any change is
+`GAP_CHANGED`. Policy rule 2 still calls such a gap coarse, because it has no `failing`. A call
+sequence, a seed or the tests that killed a mutant never enter `compared`. `run_mutants.py` calls
+a mutant killed when `FAIL` or `TIMEOUT` appears in forge's output, so a mutant that does not
+compile is reported as `SURVIVED` (#8). The parser reports what the runner prints. The uploaded
+log holds only the runner's lines, not forge's output, so it cannot show whether a `SURVIVED`
+mutant compiled: until S2.4 (#8) hardens the runner, S1.4 (#6) treats a survival as unconfirmed
+(#37).
 
 **Invariant campaigns (`forge`).** forge 1.9.0, the pinned version, runs all of a contract's
 invariants together, as one campaign, and its summary counts the campaign as one test. #5's first
@@ -238,6 +263,10 @@ is unparsed rather than guessed:
   `with 1 test skipped and 0 failures`. `compared` has no skip count, so a skip must not look
   like a pass.
 - `console-e2e`: no verdict line, or more than one.
+- `echidna`: no property line (the run stopped before its report), a property listed twice, or a
+  status other than `passing` or `failed…`, such as `could not evaluate`.
+- `mutants`: no result line, a mutant with more than one result, or a `KILLED` or `SURVIVED` line
+  that names no mutant id (`E1`, `E2`, …).
 
 **How to run each suite.** Run `cargo test --no-fail-fast`: without it, cargo stops at the first
 failing target and the counts come up short. `compile.js` exits 0 even when the token fails to
@@ -261,6 +290,10 @@ fixture, test-first. If it names failing tests, give it `failing`, and add it to
 | `kotlin_*` | `VectorCheck.kt`'s `println` formats, written by hand |
 | `forge_pass.txt`, `forge_pass_migration.txt`, `forge_pass_pending_enroll.txt` | Real `forge test` output (forge 1.9.0) of `contracts`, `migration` and `research/pending-enroll`, from #5's first CI run (https://github.com/alessio/SecureToken/actions/runs/44484002847). Each meets its job's baseline. |
 | `forge_fail*.txt`, `forge_compile_error.txt`, `xctest_*` | The tools' documented output (forge 1.x, XCTest on macOS), written by hand: neither tool runs here, and no real failing log exists yet |
+| `echidna_pass.txt` | Real `echidna . --format text` output (Echidna 2.4.0, crytic-compile 0.4.2, forge 1.9.0) from #23's first nightly run (https://github.com/alessio/SecureToken/actions/runs/44543025374/job/135626126003). It meets its job's baseline. |
+| `echidna_fail.txt` | Written by hand in that real format: one safety property falsified, one reach property never reached. No real failing log exists yet. |
+| `mutants_fail.txt` | Real `run_mutants.py` output on the canonical token from the same run (https://github.com/alessio/SecureToken/actions/runs/44543025374/job/135626126585): E1 skipped (#37) |
+| `mutants_pass.txt` | `run_mutants.py`'s print statements, with the real mutant names |
 
 Paths are rewritten to `/home/runner/work/SecureToken/SecureToken/...`. If a pinned tool prints
 something else, #5 updates the parser and its fixture from the real log, test-first.
@@ -292,9 +325,10 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
   background process holds its output open cannot hold the runner for six hours, and every
   checkout sets `persist-credentials: false`. No gating job restores the memo cache.
 
-`tests/test_wiring.py` checks the gate as text, as the lint does:
-- the suites that `ci.yml` and `swift.yml` name (`suite:` matrix keys and literal
-  `run_suite.py <id>` arguments) are exactly the registry's job ids, each once;
+`tests/test_wiring.py` checks the gate as text, as the lint does. The gate is `ci.yml`,
+`swift.yml` and `nightly.yml` (below):
+- the suites that the gate names (`suite:` matrix keys and literal `run_suite.py <id>` arguments)
+  are exactly the registry's job ids, each once;
 - no `-latest` runner; one exact Foundry version; exact Rust toolchains; `setup-node` reads
   `.nvmrc`; the Swift job uses `lockfiles.yml`'s Xcode;
 - `fail-fast: false`, `timeout-minutes`, `persist-credentials: false`, no `${{ }}` in a `run:`
@@ -304,9 +338,55 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
   its exit code is the step's;
 - the token is read-only (`contents: read`) except in the `test` job, which adds `issues: read`.
 
+One job is exempt, by name and with its exact values, from the last two rules: `nightly.yml`'s
+`report`. It runs no suite and no code from the repository, waits for every other nightly job,
+runs only when a scheduled or manual run fails, and may write issues (below). The suite jobs get
+no exemption.
+
 **Adding a suite.** Add its job to `baselines.json` (with `stated` and `source`, as rule 5 of the
 known-gap policy requires), then a matrix entry or a job that runs it through `run_suite.py`.
 `test_wiring.py` fails until both exist. Its first run follows #5's first-run procedure, below.
+
+## The nightly workflow (S1.3b, #23)
+
+`.github/workflows/nightly.yml` runs the stated results that are too slow for the PR gate, one job
+per suite through `run_suite.py`, with the PR gate's hardening and `test_wiring.py`'s checks. It
+runs on Linux only (`ubuntu-24.04`), because macOS minutes cost ten times as much.
+
+| Job | Suites | Toolchain | Command, in the suite's directory |
+|---|---|---|---|
+| `echidna` | `echidna` | Echidna 2.4.0 (the release archive, checked by SHA-256), crytic-compile 0.4.2 from PyPI, Foundry v1.9.0, `npm ci` for the remappings | `echidna . --contract EchidnaTwoFactor --config echidna.yaml --test-limit 50000 --format text --crytic-args=--foundry-compile-all`, in `contracts` |
+| `fuzz-long` (matrix) | `fuzz-long-1` to `fuzz-long-5` | Node from `.nvmrc`, `npm ci` | `node fuzz.js run <seed> 500`, in `packages/e2e-js` (`npm run fuzz:long`, one job per seed) |
+| `mutants` | `mutants` | Foundry v1.9.0, `npm ci`, Python 3.12 | `python3 run_mutants.py`, unchanged, in `contracts`, after a `forge build` |
+| `report` | none | `gh` and `jq`, preinstalled | opens or updates the issue `[Bug] Nightly baseline failed` |
+
+- **Triggers.** Daily at 02:43 UTC (`schedule`, before the 03:17 memo-cache reset); by hand
+  (`workflow_dispatch`, with a boolean `force_failure`); and on a pull request that changes the
+  workflow, `tools/ci/**` or `contracts/**`. So a change to a nightly baseline or gap, or to the
+  Solidity, is checked before it merges. A schedule fires only on the default branch.
+- **Echidna.** With the target `.`, crytic-compile builds through Foundry, so the remappings and
+  the solc pin come from `contracts/foundry.toml`. `--foundry-compile-all` keeps `test/`, where the
+  harness lives, and `--test-limit 50000` overrides `echidna.yaml`'s `testLimit: 200000` to match
+  the stated run. The archive is checked by `sha256sum --check` before it is unpacked. The pins
+  were recorded from the job's first run, where the download also matched GitHub's SHA-256 digest
+  of the release asset. Slither is not installed; Echidna warns and runs without it.
+- **The mutation runner** runs unchanged, as a report (S2.4, #8, hardens it). `forge build`
+  first compiles everything once, so a broken build fails there, not as six survivals, and
+  solc's download does not count against the first mutant's 200-second limit. After the suite,
+  even when it misses its baseline: `git diff --exit-code -- contracts/src/TwoFactorToken.sol`
+  fails if the runner left the token mutated, and the runner's log (`run_suite.py --log`) is
+  uploaded as the `mutants-log` artifact, for S1.4 (#6). The runner prints only each mutant's
+  verdict and the names of the tests that failed, not forge's output.
+- **`force_failure`** fails a last step of each `fuzz-long` job, after its suite step, to exercise
+  `report` once after merge.
+- **`report`** runs when a job it `needs` failed, on a `schedule` or `workflow_dispatch` run only:
+  a pull request's checks already show the failure. With `permissions: {issues: write}` and no
+  checkout, it lists the open issues, and comments with the run link on the oldest open issue
+  titled exactly `[Bug] Nightly baseline failed` (pull requests aside), or opens that issue with
+  the labels `type:bug`, `status:triage` and `role:researcher`. `tests/test_nightly.py` runs its
+  script with bash against a stub `gh`.
+- **No memo cache.** The lint allows `nightly.yml` to restore it (CLAUDE.md §4: expensive,
+  non-gating jobs only), but nothing is memoized yet. S3.4 (#12) may add per-seed fuzz results.
 
 ## Known-gap policy
 
@@ -323,8 +403,8 @@ so:
    `failing`. Any other gap is *coarse*: it is `unparsed`, or its parser names no tests
    (`fuzz-json`, `solc-compile`, `exit-only`), or nothing failed but a count is off. A coarse gap
    cannot tell one failure from another with the same exit code and counts, so its warning says
-   `coarse`. The registry rejects an `unparsed` gap on a contract job: `forge`, and in S1.3b also
-   `echidna` and `mutants`.
+   `coarse`. The registry rejects an `unparsed` gap on a contract job: `forge`, `echidna` and
+   `mutants`.
 3. **The bug stays open while its gap exists.** `audit_gaps.py` runs in the `test` job on every
    pull request and push. It fails when a gap's issue does not exist, is a pull request, is
    closed, or lacks the `type:bug` label. Close a bug only after the PR that removes its gap has

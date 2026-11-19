@@ -116,6 +116,58 @@
       "stated": "UNVERIFIED. This code has not been compiled or run. ... VectorTests and HelperTests must pass with no changes to the vectors.",
       "source": "ports/swift/README.md",
       "note": "7 XCTest methods; never compiled"
+    },
+    "echidna": {
+      "parser": "echidna",
+      "expect": {
+        "passing": ["echidna_delay_bounded", "echidna_holders_within_supply", "echidna_no_early_execution", "echidna_only_guardian_proposes", "echidna_only_owner_or_backup_cancels", "echidna_plain_transfer_disabled", "echidna_roles_distinct", "echidna_supply_constant", "echidna_wallet_veto_cap"],
+        "failed": ["echidna_reach_backup_veto", "echidna_reach_recovery_executes", "echidna_reach_wallet_veto_cap"]
+      },
+      "stated": "Echidna, 50,000 calls: All 9 safety properties pass. The three echidna_reach_* properties are expected to **fail**: a failure there shows the state was reached.",
+      "source": "docs/secure-erc20-README.md",
+      "note": "nightly (#23); Echidna exits non-zero by design, because the reach properties fail, so its exit code is not compared"
+    },
+    "mutants": {
+      "parser": "mutants",
+      "expect": {"exit": 0, "killed": ["E1", "E2", "E3", "E4", "E5"], "survived": ["E6"], "skipped": []},
+      "stated": "Mutation testing (Foundry): E1–E5 killed. E6 survives: its check is redundant with the authorization check",
+      "source": "docs/secure-erc20-README.md",
+      "note": "nightly (#23); run_mutants.py runs unchanged, and reports a mutant that does not compile as SURVIVED (#8)"
+    },
+    "fuzz-long-1": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 1},
+      "stated": "\"fuzz:long\": \"for s in 1 2 3 4 5; do node fuzz.js run $s 500; done\"",
+      "source": "packages/e2e-js/package.json",
+      "note": "nightly (#23); no result is stated, so each seed is expected to pass; canonical token"
+    },
+    "fuzz-long-2": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 2},
+      "stated": "\"fuzz:long\": \"for s in 1 2 3 4 5; do node fuzz.js run $s 500; done\"",
+      "source": "packages/e2e-js/package.json",
+      "note": "nightly (#23); no result is stated, so each seed is expected to pass; canonical token"
+    },
+    "fuzz-long-3": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 3},
+      "stated": "\"fuzz:long\": \"for s in 1 2 3 4 5; do node fuzz.js run $s 500; done\"",
+      "source": "packages/e2e-js/package.json",
+      "note": "nightly (#23); no result is stated, so each seed is expected to pass; canonical token"
+    },
+    "fuzz-long-4": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 4},
+      "stated": "\"fuzz:long\": \"for s in 1 2 3 4 5; do node fuzz.js run $s 500; done\"",
+      "source": "packages/e2e-js/package.json",
+      "note": "nightly (#23); no result is stated, so each seed is expected to pass; canonical token"
+    },
+    "fuzz-long-5": {
+      "parser": "fuzz-json",
+      "expect": {"exit": 0, "ok": true, "seed": 5},
+      "stated": "\"fuzz:long\": \"for s in 1 2 3 4 5; do node fuzz.js run $s 500; done\"",
+      "source": "packages/e2e-js/package.json",
+      "note": "nightly (#23); no result is stated, so each seed is expected to pass; canonical token"
     }
   },
   "known_gaps": {
@@ -123,6 +175,11 @@
       "issue": 33,
       "observed": {"exit": 1, "unparsed": true},
       "reason": "The Swift port does not compile against secp256k1.swift 0.25.1 on Xcode 16.4; the fix is #28 (S3.2a). First-run registration (#5); coarse."
+    },
+    "mutants": {
+      "issue": 37,
+      "observed": {"exit": 0, "killed": ["E2", "E3", "E4", "E5"], "skipped": ["E1"], "survived": ["E6"]},
+      "reason": "E1's pattern is the ECDSA-only token's device check, which the canonical token does not contain, so run_mutants.py skips E1; the fix belongs to S2.4 (#8). First-run registration (#23), observed twice on db3dc91; coarse under rule 2 (no failing key), but the lists name every mutant."
     }
   }
 }

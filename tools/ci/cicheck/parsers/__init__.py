@@ -4,15 +4,17 @@ ANSI escape sequences are stripped, then the named parser reads the lines. `Resu
 JSON-compatible dict that is compared exactly with the stated baseline; `Result.info` is printed
 but never compared. When the summary is missing or ambiguous, `compared` is
 `{"exit": <code>, "unparsed": true}`: a parser never guesses. Parsers that name failing tests
-also put `failing`, the sorted distinct ids of the failed tests, in `compared`.
+also put `failing`, the sorted distinct ids of the failed tests, in `compared`. The nightly
+parsers (#23) name every property or mutant in their own sorted lists instead, and `echidna`
+keeps `exit` in `info`.
 
 `schema(name)` gives each key of a parser's `compared` with the values it may hold; the registry
 checks `expect` and `observed` against it. tools/ci/README.md documents every parser.
 """
 from types import MappingProxyType
 
-from . import (cargo, console_e2e, e2e_result, exit_only, forge, fuzz_json, kotlin, node_test,
-               solc_compile, xctest)
+from . import (cargo, console_e2e, e2e_result, echidna, exit_only, forge, fuzz_json, kotlin,
+               mutants, node_test, solc_compile, xctest)
 from ._common import Field, Result, strip_ansi, unparsed
 
 __all__ = ["NAMES", "Field", "Result", "parse", "schema", "strip_ansi", "unparsed"]
@@ -28,6 +30,8 @@ _MODULES = MappingProxyType({
     "xctest": xctest,
     "console-e2e": console_e2e,
     "exit-only": exit_only,
+    "echidna": echidna,
+    "mutants": mutants,
 })
 NAMES = frozenset(_MODULES)
 

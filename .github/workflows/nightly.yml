@@ -1,0 +1,197 @@
+name: Nightly
+# The stated results too slow for the PR gate (S1.3b, #23): Echidna at 50,000 calls, the long fuzz
+# (seeds 1 to 5 at 500 steps) and the mutation runner. As in ci.yml, each suite is its own job and
+# runs through tools/ci/run_suite.py, which compares its parsed result exactly with its stated
+# baseline in tools/ci/baselines.json; a miss stays red unless the registry holds that exact result
+# as a known gap with an open type:bug (tools/ci/README.md). Nobody watches a nightly run, so a
+# scheduled or manual run that fails opens or updates the issue "[Bug] Nightly baseline failed".
+# It also runs on pull requests that change this workflow, the baseline checker or the contracts,
+# so that a nightly baseline, gap or Solidity change is checked before it merges. Linux only:
+# macOS minutes cost ten times as much. No job restores the memo cache: nothing is memoized yet.
+on:
+  schedule: [{cron: "43 2 * * *"}]   # daily, 02:43 UTC, before the 03:17 memo-cache reset
+  workflow_dispatch:
+    inputs:
+      force_failure:
+        description: Fail on purpose after the long fuzz, to exercise the report job
+        type: boolean
+        default: false
+  pull_request:
+    paths: [.github/workflows/nightly.yml, tools/ci/**, contracts/**]
+permissions: {contents: read}
+jobs:
+  # Echidna, 50,000 calls (docs/secure-erc20-README.md): the 9 safety properties pass, and the 3
+  # echidna_reach_* properties fail by design, which shows that their states were reached. The
+  # echidna parser compares the two lists; Echidna's exit code is non-zero by design, so it is not
+  # compared. With the target `.`, crytic-compile builds through Foundry, so the remappings and the
+  # solc pin come from contracts/foundry.toml; --foundry-compile-all keeps test/, where the harness
+  # lives. --test-limit 50000 overrides echidna.yaml's testLimit to match the stated run.
+  echidna:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Recorded from this job's first run (#23): Echidna's latest release, whose download matched
+    # GitHub's SHA-256 digest of the asset, and crytic-compile's latest version on PyPI. The
+    # versions step prints every Python package that crytic-compile pulled in.
+    env:
+      ECHIDNA_VERSION: "2.4.0"
+      ECHIDNA_SHA256: "a77a90501dd6269e12807156e9d409b160ce0c87fbb36fe323a896a4fb7a2d1d"
+      CRYTIC_COMPILE_VERSION: "0.4.2"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      # The foundry.toml remappings read OpenZeppelin from the root node_modules (S1.2, #4).
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version-file: .nvmrc, cache: npm}
+      - name: Install from package-lock.json
+        run: npm ci --no-audit --no-fund
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with: {version: v1.9.0, cache: false}
+      - name: Install crytic-compile (an exact version, from PyPI)
+        run: python -m pip install --no-cache-dir "crytic-compile==$CRYTIC_COMPILE_VERSION"
+      - name: Install Echidna (the release binary, checked by SHA-256)
+        run: |
+          archive="$RUNNER_TEMP/echidna.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --output "$archive" \
+            "https://github.com/crytic/echidna/releases/download/v$ECHIDNA_VERSION/echidna-$ECHIDNA_VERSION-x86_64-linux.tar.gz"
+          echo "$ECHIDNA_SHA256  $archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/echidna"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/echidna"
+          echo "$RUNNER_TEMP/echidna" >> "$GITHUB_PATH"
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          node --version
+          forge --version
+          echidna --version
+          python -m pip freeze
+          sha256sum contracts/src/TwoFactorToken.sol
+      - name: Echidna, 50,000 calls
+        run: python tools/ci/run_suite.py echidna --cwd contracts -- echidna . --contract EchidnaTwoFactor --config echidna.yaml --test-limit 50000 --format text --crytic-args=--foundry-compile-all
+
+  # npm run fuzz:long (packages/e2e-js/package.json): seeds 1 to 5, 500 steps each, one job per
+  # seed. No result is stated, so each seed is expected to pass. As in ci.yml's js jobs, fuzz.js
+  # reads the canonical token relative to packages/e2e-js, and matrix values reach the command only
+  # through env.
+  fuzz-long:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: fuzz-long-1, seed: "1"}
+          - {suite: fuzz-long-2, seed: "2"}
+          - {suite: fuzz-long-3, seed: "3"}
+          - {suite: fuzz-long-4, seed: "4"}
+          - {suite: fuzz-long-5, seed: "5"}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version-file: .nvmrc, cache: npm}
+      - name: Install from package-lock.json
+        run: npm ci --no-audit --no-fund
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          node --version
+          npm --version
+          sha256sum contracts/src/TwoFactorToken.sol
+      - name: node fuzz.js run <seed> 500
+        env: {SUITE: "${{ matrix.suite }}", SEED: "${{ matrix.seed }}"}
+        run: python tools/ci/run_suite.py "$SUITE" --cwd packages/e2e-js -- node fuzz.js run "$SEED" 500
+      # Only a workflow_dispatch with force_failure fails here, to exercise the report job (#23).
+      # It is a step of its own, after the suite step, so it never touches a suite's verdict.
+      - name: Fail on purpose (force_failure)
+        if: inputs.force_failure
+        run: |
+          echo "::error title=force_failure::failing on purpose, to exercise the report job"
+          exit 1
+
+  # Mutation testing (docs/secure-erc20-README.md): E1-E5 killed, E6 survives. run_mutants.py runs
+  # unchanged, as a report: it calls a mutant killed when FAIL or TIMEOUT appears in forge's
+  # output, so a mutant that does not compile reads as SURVIVED, and an exception other than a
+  # timeout leaves the token mutated (#8; S2.4 hardens it). The build step compiles everything once,
+  # so a broken build fails here, not as six survivals, and solc's download does not count against
+  # the first mutant's 200-second limit. Then the token must be restored, and the runner's log is
+  # uploaded for S1.4 (#6). It holds no forge output, so it cannot show that a survivor compiled.
+  mutants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version-file: .nvmrc, cache: npm}
+      - name: Install from package-lock.json
+        run: npm ci --no-audit --no-fund
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with: {version: v1.9.0, cache: false}
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          node --version
+          python --version
+          forge --version
+          sha256sum contracts/src/TwoFactorToken.sol
+      - name: forge build
+        working-directory: contracts
+        run: forge build
+      - name: run_mutants.py
+        run: python tools/ci/run_suite.py mutants --cwd contracts --log "$RUNNER_TEMP/mutants.log" -- python3 run_mutants.py
+      - name: The runner restored the token
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code -- contracts/src/TwoFactorToken.sol
+      - name: Upload the mutation runner's log, for S1.4 (#6)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mutants-log
+          path: ${{ runner.temp }}/mutants.log
+          if-no-files-found: error
+
+  # Surfaces a scheduled or manual failure as a type:bug issue, not only as a red run: it opens
+  # "[Bug] Nightly baseline failed", or comments on it while it is open. Never on a pull request,
+  # whose checks already show the failure. The only job here with a condition or a write
+  # permission, and it runs no code from the repository (tools/ci/tests/test_wiring.py).
+  report:
+    needs: [echidna, fuzz-long, mutants]
+    if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {issues: write}
+    steps:
+      - name: Open or update the issue "[Bug] Nightly baseline failed"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "[Bug] Nightly baseline failed"
+          ECHIDNA: ${{ needs.echidna.result }}
+          FUZZ_LONG: ${{ needs.fuzz-long.result }}
+          MUTANTS: ${{ needs.mutants.result }}
+        shell: bash   # -eo pipefail: a failed listing must not read as "no open issue"
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body=$(printf '%s\n' \
+            "The nightly workflow failed: $run_url" \
+            "" \
+            "- Event: $GITHUB_EVENT_NAME, on $GITHUB_REF_NAME at $GITHUB_SHA" \
+            "- Results: echidna $ECHIDNA, fuzz-long $FUZZ_LONG, mutants $MUTANTS" \
+            "" \
+            "Each suite job's log ends with its BASELINE line and verdict (tools/ci/README.md).")
+          number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" |
+            jq -rs --arg title "$TITLE" \
+              '[.[][] | select(.pull_request == null and .title == $title) | .number] | min // empty')
+          if [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$body" --silent
+            echo "Commented on #$number: $run_url"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$TITLE" -f body="$body" \
+              -f "labels[]=type:bug" -f "labels[]=status:triage" -f "labels[]=role:researcher" \
+              --silent
+            echo "Opened \"$TITLE\": $run_url"
+          fi
