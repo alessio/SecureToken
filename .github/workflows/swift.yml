@@ -1,0 +1,34 @@
+name: Swift
+# The Swift port's tests on macOS (S1.3, #5), through tools/ci/run_suite.py like every other suite.
+# Path-filtered by the owner's decision 2 on #1: it runs only when the port, the shared vectors,
+# this workflow or the baseline checker change, and on demand. macOS minutes cost ten times Linux
+# minutes on a private repository.
+on:
+  pull_request:
+    paths: [ports/swift/**, packages/authenticator-core/vectors/**, .github/workflows/swift.yml, tools/ci/**]
+  push:
+    branches: [main]
+    paths: [ports/swift/**, packages/authenticator-core/vectors/**, .github/workflows/swift.yml, tools/ci/**]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  ports-swift:
+    runs-on: macos-15
+    timeout-minutes: 45
+    # The Xcode that lockfiles.yml's swift-resolve pinned (S1.2b, #21): Xcode 16.4, Swift 6.1.2.
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+          shasum -a 256 contracts/src/TwoFactorToken.sol
+      # --force-resolved-versions builds exactly the committed Package.resolved.
+      - name: swift test
+        run: python tools/ci/run_suite.py ports-swift --cwd ports/swift -- swift test --force-resolved-versions

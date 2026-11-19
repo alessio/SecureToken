@@ -6,10 +6,13 @@ permissions: {contents: read}
 jobs:
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     # issues: read lets audit_gaps.py check that each known gap's issue is an open type:bug.
     permissions: {contents: read, issues: read}
     steps:
+      # No stored token: the unit tests run the PR's code, and the audit gets its token from env.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: {python-version: "3.12"}
       # Gating tests never restore the shared memo cache (see CLAUDE.md §4).
@@ -42,6 +45,7 @@ jobs:
   # Installs from the root package-lock.json and proves the layout the lookups rely on (S1.2, #4).
   deps:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
@@ -106,6 +110,7 @@ jobs:
   # (#5) runs the ports' tests, with this setup.
   ports-deps:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
@@ -197,3 +202,194 @@ jobs:
       - name: cargo fetch --locked (ports/rust)
         working-directory: ports/rust
         run: cargo fetch --locked
+
+  # The PR gate's suites (S1.3, #5). Each suite is its own job, named after its id in
+  # tools/ci/baselines.json, and runs through tools/ci/run_suite.py, which compares its parsed
+  # result exactly with the stated baseline. A miss stays red unless the registry holds that exact
+  # result as a known gap with an open type:bug (tools/ci/README.md). fail-fast: false, so one
+  # failure never hides another. Matrix values reach the command only through env. Each job prints
+  # its toolchain versions and the token's SHA-256 for S1.4 (#6). No job restores the memo cache.
+  forge:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: contracts, dir: contracts}
+          - {suite: enterprise, dir: enterprise}
+          - {suite: migration, dir: migration}
+          - {suite: pending-enroll, dir: research/pending-enroll}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      # The foundry.toml remappings read OpenZeppelin from the root node_modules (S1.2, #4).
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version-file: .nvmrc, cache: npm}
+      - name: Install from package-lock.json
+        run: npm ci --no-audit --no-fund
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with: {version: v1.9.0, cache: false}
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          node --version
+          npm --version
+          forge --version
+          sha256sum contracts/src/TwoFactorToken.sol
+      - name: forge test
+        env: {SUITE: "${{ matrix.suite }}", SUITE_DIR: "${{ matrix.dir }}"}
+        run: python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- forge test
+
+  # The JS suites compile the canonical token, contracts/src/TwoFactorToken.sol, without the
+  # optimizer, and run it on ganache, which enforces EIP-170. Their stated figures were measured on
+  # the ECDSA-only token (#19, #6). fuzz.js and compile.js read the token relative to the working
+  # directory, so they run in packages/e2e-js. Each command is a JSON list, split by jq, so
+  # run_suite.py runs it without a shell; console-abi asks for bash itself.
+  js:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: e2e-js-compile, dir: packages/e2e-js, command: [node, compile.js]}
+          - {suite: e2e-js, dir: packages/e2e-js, command: [npm, test]}
+          - {suite: fuzz-31, dir: packages/e2e-js, command: [node, fuzz.js, run, "31", "300"]}
+          - {suite: fuzz-32, dir: packages/e2e-js, command: [node, fuzz.js, run, "32", "300"]}
+          - {suite: fuzz-33, dir: packages/e2e-js, command: [node, fuzz.js, run, "33", "300"]}
+          - {suite: authenticator-core, dir: packages/authenticator-core, command: [npm, test]}
+          - {suite: console, dir: apps/console, command: [npm, test]}
+          - {suite: console-abi, dir: apps/console, command: [bash, "-c", "npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs"]}
+          - {suite: console-e2e, dir: apps/console, command: [npm, run, e2e], web_build: true}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: {node-version-file: .nvmrc, cache: npm}
+      - name: Install from package-lock.json
+        run: npm ci --no-audit --no-fund
+      # npm run e2e serves the console's web build (apps/console/web/vendor/, gitignored).
+      - name: Build the console's web vendor files (npm run web:build)
+        if: matrix.web_build
+        working-directory: apps/console
+        run: npm run web:build
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          node --version
+          npm --version
+          sha256sum contracts/src/TwoFactorToken.sol
+      - name: Run the suite
+        env:
+          SUITE: ${{ matrix.suite }}
+          SUITE_DIR: ${{ matrix.dir }}
+          SUITE_COMMAND: ${{ toJSON(matrix.command) }}
+        run: |
+          mapfile -t command < <(jq -r '.[]' <<<"$SUITE_COMMAND")
+          python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- "${command[@]}"
+
+  # The Rust port on its pinned toolchain and on the README's stated minimum, Rust 1.85.
+  # --no-fail-fast: without it, cargo stops at the first failing target and the counts come up
+  # short (tools/ci/README.md).
+  rust:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: ports-rust, toolchain: 1.97.0}
+          - {suite: ports-rust-msrv, toolchain: 1.85.0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with: {toolchain: "${{ matrix.toolchain }}"}
+      - name: Toolchain versions and the token's SHA-256
+        run: |
+          rustc --version
+          cargo --version
+          sha256sum contracts/src/TwoFactorToken.sol
+      - name: cargo test
+        env: {SUITE: "${{ matrix.suite }}"}
+        run: python tools/ci/run_suite.py "$SUITE" --cwd ports/rust -- cargo test --locked --no-fail-fast
+
+  # The Kotlin port, with ports-deps' pinned setup (S1.2b, #21). run-tests.sh has mode 100644, so it runs
+  # through bash, as its README says, from the repository root.
+  ports-kotlin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: {python-version: "3.12"}
+      # ports-deps' pinned setup, step for step (tools/ci/tests/test_wiring.py checks the copy).
+      # apt-cache policy prints the candidates, so a failed install shows the version that
+      # replaced a pin. Update the pin in its own PR (tools/deps/README.md).
+      - name: Install the Kotlin port's packages (ports/kotlin/apt-packages.txt)
+        run: |
+          sudo apt-get update
+          apt-cache policy $(cut -d= -f1 ports/kotlin/apt-packages.txt)
+          xargs -a ports/kotlin/apt-packages.txt sudo apt-get install -y
+      # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
+      # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
+      # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
+      - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
+        run: |
+          repo="$RUNNER_TEMP/maven2"
+          for path in $(awk '{print $2}' ports/kotlin/maven-jars.txt); do
+            case "$path" in
+              /*|*..*) echo "::error::$path is not a relative repository path"; exit 1 ;;
+            esac
+            mkdir -p "$repo/$(dirname "$path")"
+            for file in "$path" "$path.sha1"; do
+              curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
+                --output "$repo/$file" "https://repo1.maven.org/maven2/$file"
+            done
+            (cd "$repo" && sha256sum "$path" && sha1sum "$path")
+            central=$(awk 'NR == 1 {print tolower($1)}' "$repo/$path.sha1")
+            actual=$(sha1sum "$repo/$path" | cut -d' ' -f1)
+            echo "Maven Central's $path.sha1: $central"
+            if [ -z "$central" ] || [ "$central" != "$actual" ]; then
+              echo "::error::$path has SHA-1 $actual, but Maven Central's .sha1 file says '$central'"
+              exit 1
+            fi
+          done
+      # Every line and every jar, before any later step reads one: a missing jar fails the check.
+      - name: Check the jars against their SHA-256 pins (sha256sum --check --strict)
+        run: |
+          cd "$RUNNER_TEMP/maven2"
+          sha256sum --check --strict "$GITHUB_WORKSPACE/ports/kotlin/maven-jars.txt"
+      # run-tests.sh reads json-lib through its documented JSON_JAR override.
+      - name: Point JSON_JAR at the checked json-lib jar
+        run: |
+          jar=$(awk '{print $2}' ports/kotlin/maven-jars.txt | grep -E '/json-lib-[^/]*\.jar$' || true)
+          if [ "$(printf '%s\n' "$jar" | grep -c .)" -ne 1 ]; then
+            echo "::error::expected one json-lib jar in ports/kotlin/maven-jars.txt, found '$jar'"
+            exit 1
+          fi
+          echo "JSON_JAR=$RUNNER_TEMP/maven2/$jar" >> "$GITHUB_ENV"
+      # The tested setup is the distribution's JRE, not the runner's preinstalled Temurin.
+      - name: Use the distribution's JRE
+        run: |
+          echo "JAVA_HOME=/usr/lib/jvm/default-java" >> "$GITHUB_ENV"
+          echo "/usr/lib/jvm/default-java/bin" >> "$GITHUB_PATH"
+      - name: Java and Kotlin versions
+        run: |
+          echo "java is $(command -v java), JAVA_HOME is $JAVA_HOME"
+          test "$(command -v java)" = "$JAVA_HOME/bin/java"
+          java -version
+          kotlinc -version
+      - name: The token's SHA-256
+        run: sha256sum contracts/src/TwoFactorToken.sol
+      - name: ports/kotlin/run-tests.sh
+        run: python tools/ci/run_suite.py ports-kotlin -- bash ports/kotlin/run-tests.sh

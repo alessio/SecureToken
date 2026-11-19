@@ -20,14 +20,20 @@ from collections import Counter
 from pathlib import Path
 
 from cicheck.registry import load
-from cicheck.workflow_lint import memo_cache_problems, uses_problems, workflow_files
+from cicheck.workflow_lint import workflow_files
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
-ACTIONS = REPO_ROOT / ".github" / "actions"
 REGISTRY = REPO_ROOT / "tools" / "ci" / "baselines.json"
 GATE = ("ci.yml", "swift.yml")
-KOTLIN_SETUP = "./.github/actions/kotlin-port-deps"
+# ports-deps' pinned Kotlin setup (S1.2b, #21), which ports-kotlin copies step for step. A local
+# action would share it, but tools/deps/tests/test_port_workflows.py reads it inline in ports-deps.
+KOTLIN_SETUP = ["Install the Kotlin port's packages (ports/kotlin/apt-packages.txt)",
+                "Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)",
+                "Check the jars against their SHA-256 pins (sha256sum --check --strict)",
+                "Point JSON_JAR at the checked json-lib jar",
+                "Use the distribution's JRE",
+                "Java and Kotlin versions"]
 SWIFT_PATHS = ["ports/swift/**", "packages/authenticator-core/vectors/**",
                ".github/workflows/swift.yml", "tools/ci/**"]
 EXACT_VERSION = re.compile(r"\d+\.\d+\.\d+")
@@ -45,7 +51,10 @@ def code_lines(text):
 
 
 def jobs(text):
-    """{name: text} for each job: a `  <name>:` line under `jobs:`, up to the next one."""
+    """{name: text} for each job: a `  <name>:` line under `jobs:`, up to the next one.
+
+    A comment indented two spaces or less sits between jobs, so it belongs to neither.
+    """
     lines = text.splitlines()
     found, current = {}, None
     for line in lines[lines.index("jobs:") + 1:]:
@@ -55,6 +64,8 @@ def jobs(text):
             found[current] = []
         elif line and not line.startswith((" ", "#")):
             break
+        elif re.match(r"^ {0,2}#", line):
+            continue
         elif current is not None:
             found[current].append(line)
     return {name: "\n".join(body) for name, body in found.items()}
@@ -77,6 +88,12 @@ def steps(job):
         elif line.strip():
             current = None  # a comment or key at six spaces or less ends the step
     return ["\n".join(step) for step in found]
+
+
+def step_name(step):
+    """The step's `name:`, in full, or None."""
+    m = re.search(r"^ {6}(?:- | {2})name: (.+?)\s*$", step, re.M)
+    return m.group(1) if m else None
 
 
 def uses(step):
@@ -253,7 +270,7 @@ class FailFastTest(unittest.TestCase):
     def test_every_suite_matrix_sets_fail_fast_false(self):
         matrices = 0
         for wf, name, job in gate_jobs():
-            if "run_suite.py" in job and "matrix:" in job:
+            if run_suite_args(job) and "matrix:" in job:
                 matrices += 1
                 with self.subTest(workflow=wf, job=name):
                     self.assertEqual(values(job, "fail-fast"), ["false"])
@@ -285,12 +302,13 @@ class HardeningTest(unittest.TestCase):
 
     def test_every_suite_job_prints_the_tokens_sha256(self):
         for wf, name, job in gate_jobs():
-            if "run_suite.py" in job:
+            if run_suite_args(job):
                 with self.subTest(workflow=wf, job=name):
                     self.assertRegex(job, r"(sha256sum|shasum -a 256) contracts/src/TwoFactorToken\.sol")
 
     def test_cargo_test_does_not_stop_at_the_first_failing_target(self):
-        calls = [line for wf in GATE for line in code_lines(read(wf)) if "cargo test" in line]
+        blocks = [run_blocks(step) or "" for _, _, job in gate_jobs() for step in steps(job)]
+        calls = [line for block in blocks for line in block.splitlines() if "cargo test" in line]
         self.assertTrue(calls)
         for line in calls:
             with self.subTest(line=line.strip()):
@@ -300,20 +318,20 @@ class HardeningTest(unittest.TestCase):
     def test_swift_test_uses_the_committed_package_resolved(self):
         self.assertIn("-- swift test --force-resolved-versions", read("swift.yml"))
 
-    def test_the_kotlin_port_reuses_the_pinned_setup(self):
+    def test_the_kotlin_port_copies_the_pinned_setup_step_for_step(self):
         ci = jobs(read("ci.yml"))
-        for name in ["ports-deps", "ports-kotlin"]:
-            with self.subTest(job=name):
-                self.assertEqual([uses(s) for s in steps(ci[name])].count(KOTLIN_SETUP), 1)
-        self.assertIn("-- bash ports/kotlin/run-tests.sh", ci["ports-kotlin"])
 
-    def test_local_actions_follow_the_workflow_rules(self):
-        actions = sorted(ACTIONS.glob("*/action.yml"))
-        self.assertTrue(actions)
-        for path in actions:
-            with self.subTest(action=path.parent.name):
-                text = path.read_text(encoding="utf-8")
-                self.assertEqual(uses_problems(text) + memo_cache_problems(text), [])
+        def setup(job):
+            named = {step_name(s): i for i, s in enumerate(steps(job))}
+            return [named.get(n) for n in KOTLIN_SETUP], steps(job)
+
+        (deps_at, deps_steps), (kotlin_at, kotlin_steps) = setup(ci["ports-deps"]), setup(ci["ports-kotlin"])
+        self.assertNotIn(None, deps_at + kotlin_at, "every setup step is in both jobs")
+        self.assertEqual(kotlin_at, sorted(kotlin_at), "in the same order")
+        self.assertEqual([kotlin_steps[i] for i in kotlin_at], [deps_steps[i] for i in deps_at])
+        [run] = [i for i, s in enumerate(kotlin_steps) if "run_suite.py" in s]
+        self.assertGreater(run, max(kotlin_at), "the suite runs after the setup")
+        self.assertIn("-- bash ports/kotlin/run-tests.sh", kotlin_steps[run])
 
 
 class TriggersTest(unittest.TestCase):
@@ -373,6 +391,7 @@ jobs:
           python tools/ci/run_suite.py "$SUITE" -- true
 
           echo done
+  # a comment between jobs: run_suite.py x
   one:
     runs-on: macos-15
     steps:
@@ -384,8 +403,13 @@ class HelpersTest(unittest.TestCase):
     def test_jobs_and_steps(self):
         found = jobs(SAMPLE)
         self.assertEqual(list(found), ["suites", "one"])
+        self.assertNotIn("between jobs", found["suites"] + found["one"])
         [checkout, run] = steps(found["suites"])
         self.assertEqual(uses(checkout), "actions/checkout")
+        self.assertIsNone(step_name(checkout))
+        self.assertEqual(step_name(run), "Run")
+        self.assertEqual(step_name("      - name: Use the JRE (default-java)\n        run: x\n"),
+                         "Use the JRE (default-java)")
         self.assertIn("echo done", run)
         self.assertNotIn("a comment", run + checkout)
 
