@@ -191,7 +191,7 @@ parser never guesses.
 | `xctest` | the last `Executed N tests, with F failures (U unexpected)`, and every `Test Case '…' failed` line | `exit`, `executed`, `failures`, `unexpected`, `failing` |
 | `console-e2e` | the lines that start `PASS ` or `FAIL `, and the verdict `E2E PASSED`, `E2E FAILED` or `E2E ERROR` | `exit`, `pass_lines`, `fail_lines`, `verdict`, `failing` |
 | `exit-only` | nothing | `exit` |
-| `echidna` | the final report's `echidna_<name>: passing` and `echidna_<name>: failed…` lines (Echidna's `--format text`), and `Seed: N` | `passing`, `failed`: the sorted property names (`exit`, `seed`) |
+| `echidna` | the final report's `echidna_<name>: passing` and `echidna_<name>: failed…` lines (Echidna's `--format text`), `Seed: N` and `Total calls: N` | `passing`, `failed`: the sorted property names (`exit`, `seed`, `calls`) |
 | `mutants` | `run_mutants.py`'s `KILLED  <id> … by <tests>`, `SURVIVED <id> …` and `<id> …: pattern count N, skipped` lines | `exit`, `killed`, `survived`, `skipped`: the sorted mutant ids (`killed_by`, `pattern_counts`) |
 
 **The nightly parsers (#23).** `echidna` keeps `exit` in `info`, because Echidna exits non-zero by
@@ -201,8 +201,10 @@ mutant in its own lists, so a gap on either pins which ones failed, and any chan
 `GAP_CHANGED`. Policy rule 2 still calls such a gap coarse, because it has no `failing`. A call
 sequence, a seed or the tests that killed a mutant never enter `compared`. `run_mutants.py` calls
 a mutant killed when `FAIL` or `TIMEOUT` appears in forge's output, so a mutant that does not
-compile is reported as `SURVIVED` (#8). The parser reports what the runner prints, and S1.4 (#6)
-reads the uploaded log before it calls a survival genuine.
+compile is reported as `SURVIVED` (#8). The parser reports what the runner prints. The uploaded
+log holds only the runner's lines, not forge's output, so it cannot show whether a `SURVIVED`
+mutant compiled: until S2.4 (#8) hardens the runner, S1.4 (#6) treats a survival as unconfirmed
+(#37).
 
 **Invariant campaigns (`forge`).** forge 1.9.0, the pinned version, runs all of a contract's
 invariants together, as one campaign, and its summary counts the campaign as one test. #5's first

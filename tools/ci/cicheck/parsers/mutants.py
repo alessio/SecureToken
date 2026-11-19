@@ -11,7 +11,8 @@ each skipped pattern's count (`pattern_counts`).
 
 The runner counts a mutant as killed when `FAIL` or `TIMEOUT` appears in forge's output, so a
 mutant that does not compile is reported as SURVIVED (#8). This parser reports what the runner
-prints; S1.4 (#6) reads the uploaded log before it calls a survival genuine.
+prints. The runner prints no forge output, so its log cannot show whether a survivor compiled:
+S1.4 (#6) treats a survival as unconfirmed until S2.4 (#8) hardens the runner (#37).
 
 Unparsed when no result line is found, when a mutant has more than one result, or when a `KILLED`
 or `SURVIVED` line does not name a mutant id.

@@ -4,9 +4,9 @@
 
 It runs the command without a shell, echoes its combined output as it arrives, then parses,
 judges and reports. `--log` also writes the suite's output to a file as it arrives, for a job
-that uploads it (the nightly `mutants` job, #23). Exit codes: 0 for MEETS or KNOWN_GAP; 1 for MISSED, GAP_CHANGED or GAP_FIXED;
-2 for an unknown job, an unusable registry or `--cwd`, or no command. A command that cannot
-start is a result (`exit` 127, unparsed), not a crash.
+that uploads it (the nightly `mutants` job, #23). Exit codes: 0 for MEETS or KNOWN_GAP; 1 for
+MISSED, GAP_CHANGED or GAP_FIXED; 2 for an unknown job, an unusable registry, `--cwd` or `--log`,
+or no command. A command that cannot start is a result (`exit` 127, unparsed), not a crash.
 """
 import json
 import os

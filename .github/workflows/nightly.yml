@@ -118,7 +118,7 @@ jobs:
   # timeout leaves the token mutated (#8; S2.4 hardens it). The build step compiles everything once,
   # so a broken build fails here, not as six survivals, and solc's download does not count against
   # the first mutant's 200-second limit. Then the token must be restored, and the runner's log is
-  # uploaded for S1.4 (#6), which reads it before it calls a survival genuine.
+  # uploaded for S1.4 (#6). It holds no forge output, so it cannot show that a survivor compiled.
   mutants:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
