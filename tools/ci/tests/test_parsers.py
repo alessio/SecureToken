@@ -6,7 +6,8 @@ missing or ambiguous, `compared` is `{"exit": <code>, "unparsed": true}`: a pars
 
 Fixture provenance (tools/ci/README.md, "Fixtures"): node --test and cargo test output was captured
 from real runs; the test_v5.js, fuzz.js, compile.js, e2e.mjs and VectorCheck.kt output replays
-their own print statements; forge and XCTest output follows the tools' documented format.
+their own print statements; forge's passing output is real (forge 1.9.0, from #5's first CI run);
+forge's failing output and XCTest output follow the tools' documented format.
 """
 import unittest
 from pathlib import Path
@@ -26,6 +27,13 @@ def unparsed(code):
 
 ENROLL = "test/EnrollmentTest.t.sol:EnrollmentTest"
 INVARIANTS = "test/TwoFactorInvariants.t.sol:TwoFactorInvariantsTest"
+
+
+def grouped(members, runs, contract="TwoFactorInvariantsTest"):
+    """A passing invariant campaign as forge 1.9.0 prints it (#5's first CI run)."""
+    return ("[PASS]\n" + f"{contract} invariants:\n"
+            + "".join(f"[PASS] invariant_{m}\n" for m in members)
+            + f" {contract} invariants (runs: {runs}, calls: {runs * 150}, reverts: 7)\n")
 
 
 def forge_summary(passed, failed=0, skipped=0, suites=1):
@@ -123,11 +131,23 @@ class ForgeTest(unittest.TestCase):
     """Test case 3, and the forge part of test case 9."""
 
     def test_passing_fixture(self):
+        # Real forge 1.9.0 output (#5): its 19 invariants run as one campaign, which forge's
+        # summary counts as one test (24 total), and each is still listed as [PASS].
         result = parse("forge", fixture("forge_pass.txt"), 0)
         self.assertEqual(result.compared, {
             "exit": 0, "passed": 42, "failed": 0, "skipped": 0, "invariant_runs": [256],
             "failing": []})
-        self.assertEqual(result.info, {"suites": 2, "total": 42})
+        self.assertEqual(result.info, {"suites": 2, "total": 24})
+
+    def test_real_passing_output_of_every_foundry_project(self):
+        for name, passed, runs, total in [("forge_pass_migration.txt", 18, [128], 15),
+                                          ("forge_pass_pending_enroll.txt", 23, [128], 15)]:
+            with self.subTest(fixture=name):
+                result = parse("forge", fixture(name), 0)
+                self.assertEqual(result.compared, {
+                    "exit": 0, "passed": passed, "failed": 0, "skipped": 0,
+                    "invariant_runs": runs, "failing": []})
+                self.assertEqual(result.info, {"suites": 2, "total": total})
 
     def test_failing_fixture(self):
         self.assertEqual(parse("forge", fixture("forge_fail.txt"), 1).compared, {
@@ -172,6 +192,70 @@ class ForgeTest(unittest.TestCase):
                  "[PASS] invariant_c() (runs: 256, calls: 1, reverts: 0)\n")
         text = f"Ran 3 tests for {INVARIANTS}\n" + lines + forge_summary(3)
         self.assertEqual(parse("forge", text, 0).compared["invariant_runs"], [128, 256])
+
+    def test_an_invariant_campaign_counts_each_invariant(self):
+        # forge 1.9 runs a contract's invariants as one campaign and counts it as one test. Each
+        # invariant still counts once, so a deleted invariant lowers `passed`.
+        for members, passed in [(["a", "b", "c"], 4), (["a", "b"], 3), (["a"], 2)]:
+            with self.subTest(members=members):
+                text = (f"Ran 2 tests for {INVARIANTS}\n" + grouped(members, 256)
+                        + "[PASS] test_x() (gas: 1)\n" + forge_summary(2))
+                compared = parse("forge", text, 0).compared
+                self.assertEqual((compared["passed"], compared["invariant_runs"]), (passed, [256]))
+
+    def test_two_campaigns_in_two_suites(self):
+        text = (f"Ran 1 test for {INVARIANTS}\n" + grouped(["a", "b"], 256)
+                + "Ran 1 test for test/M.t.sol:MTest\n" + grouped(["c"], 128, contract="MTest")
+                + forge_summary(2, suites=2))
+        compared = parse("forge", text, 0).compared
+        self.assertEqual((compared["passed"], compared["invariant_runs"]), (3, [128, 256]))
+
+    def test_campaign_metrics_table_is_not_a_result(self):
+        table = ("\n╭-------+----------+-------╮\n| Contract | Selector | Calls |\n"
+                 "+=======+\n| H | f | 12 |\n╰-------+----------+-------╯\n\n")
+        text = (f"Ran 1 test for {INVARIANTS}\n" + grouped(["a", "b"], 256) + table
+                + forge_summary(1))
+        self.assertEqual(parse("forge", text, 0).compared["passed"], 2)
+
+    def test_a_campaign_in_a_form_not_seen_in_a_real_log_is_unparsed(self):
+        # Only a passing campaign has been seen in a real forge 1.9.0 log (#5), so anything else
+        # is unparsed rather than guessed, and stays red (an unparsed forge gap is rejected).
+        good = grouped(["a", "b"], 256)
+        header, title, first, second, stats = good.splitlines()
+        cases = {
+            "a failing campaign": "\n".join(["[FAIL: invariant_b broken]", title, first,
+                                             "[FAIL: invariant_b broken] invariant_b", stats]),
+            "a failing member": "\n".join([header, title, first,
+                                           "[FAIL: invariant_b broken] invariant_b", stats]),
+            "no title": "\n".join([header, first, second, stats]),
+            "no invariants": "\n".join([header, title, stats]),
+            "no statistics": "\n".join([header, title, first, second]),
+            "another contract's statistics": "\n".join(
+                [header, title, first, second, stats.replace("TwoFactorInvariantsTest", "Other")]),
+            "a member with arguments": "\n".join([header, title, first, "[PASS] invariant_b()", stats]),
+            "a bare [PASS] and nothing else": header,
+            # From the review of PR #31: each of these survived as a mutant of the parser.
+            "a bare [FAIL] member": "\n".join([header, title, first, "[FAIL] invariant_b", stats]),
+            "a skipped member": "\n".join([header, title, first, "[SKIP] invariant_b", stats]),
+            "text after the statistics": "\n".join([header, title, first, second, stats + " [FAIL]"]),
+            "a title without its colon": "\n".join([header, title.rstrip(":"), first, second, stats]),
+        }
+        for label, block in cases.items():
+            with self.subTest(case=label):
+                text = f"Ran 1 test for {INVARIANTS}\n" + block + "\n" + forge_summary(1)
+                failed_text = f"Ran 1 test for {INVARIANTS}\n" + block + "\n" + forge_summary(0, failed=1)
+                self.assertEqual(parse("forge", text, 0).compared, unparsed(0))
+                self.assertEqual(parse("forge", failed_text, 1).compared, unparsed(1))
+
+    def test_a_log_cut_off_in_a_campaign_is_unparsed(self):
+        # forge stopped mid-campaign, for example by the job's timeout: no summary follows.
+        header, title, first, _second, _stats = grouped(["a", "b"], 256).splitlines()
+        for label, block in {"right after the bare [PASS]": [header],
+                             "after its title": [header, title],
+                             "after an invariant": [header, title, first]}.items():
+            with self.subTest(case=label):
+                text = f"Ran 1 test for {INVARIANTS}\n" + "\n".join(block)
+                self.assertEqual(parse("forge", text, 124).compared, unparsed(124))
 
     def test_a_fuzz_test_is_not_an_invariant(self):
         text = (f"Ran 1 test for {ENROLL}\n"

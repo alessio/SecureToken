@@ -13,6 +13,7 @@ target/
 echidna-corpus/
 crytic-export/
 ports/kotlin/build/
+apps/console/web/vendor/
 
 # Operating-system junk (verify_import.py also fails on it)
 .DS_Store
