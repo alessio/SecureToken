@@ -18,6 +18,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from cicheck.github_api import issue_fetcher
+
 SCRIPT = Path(__file__).resolve().parents[1] / "audit_gaps.py"
 PY = sys.executable
 TOKEN = "ghs_auditTestToken0123456789"
@@ -236,6 +238,16 @@ class AuditGapsCliTest(unittest.TestCase):
                 proc = self.run_cli(self.registry({"e2e-js": 31}), repo=repo)
                 self.assertEqual(proc.returncode, 2)
                 self.assertEqual(Stub.requests, [])
+
+
+class IssueFetcherTest(unittest.TestCase):
+    """`issue_fetcher` checks its own inputs, whoever calls it."""
+
+    def test_a_malformed_token_is_refused_without_quoting_it(self):
+        for token in ["ghs_secret\n", "ghs_secret value", "", None]:
+            with self.subTest(token=token), self.assertRaises(ValueError) as ctx:
+                issue_fetcher("https://api.github.com", REPO, token)
+            self.assertNotIn("ghs_secret", str(ctx.exception))
 
 
 if __name__ == "__main__":
