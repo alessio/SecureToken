@@ -58,8 +58,8 @@ suite's job runs it through `run_suite.py`, which parses the output into a small
 compares it **exactly** with the baseline in `baselines.json`: the counts, failures, skips and
 exit code, and which tests fail. A suite that "passes" by running fewer tests misses its
 baseline. A miss keeps the job red, unless the exact result is registered as a **known gap** tied
-to an open `type:bug` (see "Known-gap policy"). Wiring each suite into a CI job is #5 (the PR
-gate) and S1.3b (#23, the nightly jobs).
+to an open `type:bug` (see "Known-gap policy"). "The PR gate" below wires each suite into a
+CI job (#5); S1.3b (#23) adds the nightly jobs.
 
 ### `run_suite.py`
 
@@ -164,7 +164,7 @@ parser never guesses.
 
 | Parser | Reads | `compared` (`info`) |
 |---|---|---|
-| `forge` | the last `Ran N test suite(s) in …: P tests passed, F failed, S skipped (T total tests)`, every `[PASS]` line of an `invariant…()` test with `(runs: R, calls: C, reverts: V)`, and every `[FAIL…]` result | `exit`, `passed`, `failed`, `skipped`, `invariant_runs` (sorted distinct R of passing invariants only), `failing` (`suites`, `total`) |
+| `forge` | the last `Ran N test suite(s) in …: P tests passed, F failed, S skipped (T total tests)`, every `[PASS]` line of an `invariant…()` test with `(runs: R, calls: C, reverts: V)`, every invariant campaign (below), and every `[FAIL…]` result | `exit`, `passed` (P, plus each campaign's invariants less one), `failed`, `skipped`, `invariant_runs` (sorted distinct R of passing invariants only), `failing` (`suites`, `total`: forge's T) |
 | `node-test` | the last summary of `node --test`: `# tests N` … `# todo N` (TAP) or `ℹ tests N` … (spec reporter), and every failed test | `exit`, `tests`, `pass`, `fail`, `cancelled`, `skipped`, `todo`, `failing` (`suites`) |
 | `e2e-result` | the last `Result: P passed, F failed` (`test_v5.js`), and every `FAIL` line | `exit`, `passed`, `failed`, `failing` |
 | `fuzz-json` | the JSON object that `fuzz.js run` prints | `exit`, `ok`, `seed` (`error`, `stats`) |
@@ -174,6 +174,28 @@ parser never guesses.
 | `xctest` | the last `Executed N tests, with F failures (U unexpected)`, and every `Test Case '…' failed` line | `exit`, `executed`, `failures`, `unexpected`, `failing` |
 | `console-e2e` | the lines that start `PASS ` or `FAIL `, and the verdict `E2E PASSED`, `E2E FAILED` or `E2E ERROR` | `exit`, `pass_lines`, `fail_lines`, `verdict`, `failing` |
 | `exit-only` | nothing | `exit` |
+
+**Invariant campaigns (`forge`).** forge 1.9.0, the pinned version, runs all of a contract's
+invariants together, as one campaign, and its summary counts the campaign as one test. #5's first
+CI run showed this; the fixtures written from documentation had one result line per invariant.
+The campaign prints:
+
+```
+[PASS]
+TwoFactorInvariantsTest invariants:
+[PASS] invariant_delayBounded
+[PASS] invariant_noEarlyExecution
+...
+ TwoFactorInvariantsTest invariants (runs: 256, calls: 38400, reverts: 501)
+```
+
+then a table of calls per handler. The parser counts each listed invariant as one passed test,
+as when forge ran them apart: `contracts` reads 42 (forge's T is 24), `migration` 18 (15) and
+`pending-enroll` 23 (15). Counting forge's summary instead would let 18 of the 19 invariants be
+deleted with no change to `passed`. The campaign's R goes into `invariant_runs`. Only a passing
+campaign has been seen in a real log, so a campaign in any other form is unparsed. A failing
+campaign therefore stays red, and the registry rejects an unparsed `forge` gap, so the first real
+failing log must refine the parser, test-first, before such a failure can become a gap.
 
 **`failing`** is the sorted list of ids of the failed tests, `[]` when none failed. A failure
 that the tool lists twice counts once: forge's `Failing tests:` section, cargo's `failures:` list
@@ -199,7 +221,9 @@ changes between runs: gas, timings, run statistics, counterexamples and call seq
 **When a result is unparsed.** Besides a missing summary, these make a result ambiguous, so it
 is unparsed rather than guessed:
 - `forge`: P + F + S ≠ T; a failure count that differs from the failing tests found; a `[FAIL`
-  result before any suite header, or one that never names its test.
+  result before any suite header, or one that never names its test; a bare `[PASS]` that does not
+  start a passing invariant campaign (a title, at least one `[PASS] invariant_x`, then the same
+  contract's statistics line).
 - `cargo`: a summed F that differs from the number of `FAILED` lines.
 - `e2e-result` and `kotlin`: an F that differs from the number of `FAIL` lines.
 - `fuzz-json`: no JSON object, or more than one, with a boolean `ok` and an int `seed`.
@@ -220,7 +244,7 @@ fixture, test-first. If it names failing tests, give it `failing`, and add it to
 
 ### Fixtures
 
-`tests/fixtures/` holds one passing and one failing sample per parser.
+`tests/fixtures/` holds at least one passing and one failing sample per parser.
 
 | Fixtures | Where the format comes from |
 |---|---|
@@ -228,10 +252,50 @@ fixture, test-first. If it names failing tests, give it `failing`, and add it to
 | `cargo_*` | Real `cargo test` output (cargo 1.97.0), from a dependency-free replica crate with the Rust port's layout and test names (the sandbox cannot fetch crates) |
 | `e2e_result_*`, `fuzz_json_*`, `solc_compile_*`, `console_e2e_*` | Node running the harnesses' own print statements (`test_v5.js`, `fuzz.js`, `compile.js`, `apps/console/scripts/e2e.mjs`) with the real check names |
 | `kotlin_*` | `VectorCheck.kt`'s `println` formats, written by hand |
-| `forge_*`, `xctest_*` | The tools' documented output (forge 1.x, XCTest on macOS), written by hand: neither tool runs here |
+| `forge_pass.txt`, `forge_pass_migration.txt`, `forge_pass_pending_enroll.txt` | Real `forge test` output (forge 1.9.0) of `contracts`, `migration` and `research/pending-enroll`, from #5's first CI run (https://github.com/alessio/SecureToken/actions/runs/44484002847). Each meets its job's baseline. |
+| `forge_fail*.txt`, `forge_compile_error.txt`, `xctest_*` | The tools' documented output (forge 1.x, XCTest on macOS), written by hand: neither tool runs here, and no real failing log exists yet |
 
 Paths are rewritten to `/home/runner/work/SecureToken/SecureToken/...`. If a pinned tool prints
 something else, #5 updates the parser and its fixture from the real log, test-first.
+
+## The PR gate (S1.3, #5)
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. Besides the `test`,
+`deps` and `ports-deps` jobs, it runs every suite in `baselines.json` except `ports-swift`, one
+job per suite, each named after its job id. `.github/workflows/swift.yml` runs `ports-swift`.
+
+| Job | Suites | Toolchain | Command, in the suite's directory |
+|---|---|---|---|
+| `forge` (matrix) | `contracts`, `enterprise`, `migration`, `pending-enroll` | Foundry v1.9.0 (`cache: false`), Node from `.nvmrc` and `npm ci` for the remappings | `forge test` |
+| `js` (matrix) | `e2e-js-compile`, `e2e-js`, `fuzz-31`, `fuzz-32`, `fuzz-33`, `authenticator-core`, `console`, `console-abi`, `console-e2e` | Node from `.nvmrc`, `npm ci` | `node compile.js`, `npm test`, `node fuzz.js run <seed> 300`, `bash -c 'npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs'`, `npm run e2e` (after `npm run web:build`) |
+| `rust` (matrix) | `ports-rust`, `ports-rust-msrv` | Rust 1.97.0, and the README's minimum 1.85.0 | `cargo test --locked --no-fail-fast` |
+| `ports-kotlin` | `ports-kotlin` | `ports-deps`' pinned setup, copied step for step | `bash ports/kotlin/run-tests.sh`, from the repository root |
+| `ports-swift` (`swift.yml`) | `ports-swift` | `macos-15`, Xcode 16.4 (`DEVELOPER_DIR`, as in `lockfiles.yml`) | `swift test --force-resolved-versions` |
+
+- **One job per suite**, from matrices with `fail-fast: false`, so one failure never hides
+  another. Each job prints its toolchain versions and the token's SHA-256, for S1.4 (#6), then
+  runs its suite through `run_suite.py`, so its log ends with the `BASELINE` line and its verdict.
+- **`swift.yml` is path-filtered** (the owner's decision 2 on #1): it runs on a pull request or a
+  push to `main` that changes `ports/swift/**`, `packages/authenticator-core/vectors/**`, the
+  workflow itself or `tools/ci/**`, and on demand (`workflow_dispatch`). macOS minutes cost ten
+  times Linux minutes on a private repository.
+- **A matrix value reaches a command only through `env`.** A `js` command is a JSON list in the
+  matrix, split with `jq`, so `run_suite.py` still runs it without a shell.
+- **Hardening** (the review of PR #29, #30): every job has `timeout-minutes`, so a suite whose
+  background process holds its output open cannot hold the runner for six hours, and every
+  checkout sets `persist-credentials: false`. No gating job restores the memo cache.
+
+`tests/test_wiring.py` checks the gate as text, as the lint does:
+- the suites that `ci.yml` and `swift.yml` name (`suite:` matrix keys and literal
+  `run_suite.py <id>` arguments) are exactly the registry's job ids, each once;
+- no `-latest` runner; one exact Foundry version; exact Rust toolchains; `setup-node` reads
+  `.nvmrc`; the Swift job uses `lockfiles.yml`'s Xcode;
+- `fail-fast: false`, `timeout-minutes`, `persist-credentials: false`, no `${{ }}` in a `run:`
+  block, `cargo test --no-fail-fast`, and `ports-kotlin`'s setup identical to `ports-deps`'.
+
+**Adding a suite.** Add its job to `baselines.json` (with `stated` and `source`, as rule 5 of the
+known-gap policy requires), then a matrix entry or a job that runs it through `run_suite.py`.
+`test_wiring.py` fails until both exist. Its first run follows #5's first-run procedure, below.
 
 ## Known-gap policy
 
