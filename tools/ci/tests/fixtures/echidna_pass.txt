@@ -1,56 +1,245 @@
-[2026-11-19 02:44:01.12] Compiling `.`... Done! (31.204s)
+[2026-11-19 14:22:58.36] Compiling `.`... WARNING: slither not found. Echidna uses Slither (https://github.com/crytic/slither) to perform source analysis, which makes fuzzing more effective. You should install it with 'pip3 install slither-analyzer --user'
+Done! (1.650714407s)
 Analyzing contract: /home/runner/work/SecureToken/SecureToken/contracts/test/echidna/EchidnaTwoFactor.sol:EchidnaTwoFactor
-[2026-11-19 02:44:32.40] Running slither on `.`... Done! (4.18s)
-[2026-11-19 02:44:36.61] [Worker 0] New coverage: 3210 instr, 3 contracts, 1 seqs in corpus
-[2026-11-19 02:44:37.02] [Worker 0] Test echidna_reach_backup_veto falsified!
+Loaded 0 transaction sequences from echidna-corpus/reproducers
+Loaded 0 transaction sequences from echidna-corpus/coverage
+[2026-11-19 14:23:00.21] [Worker 0] Starting FuzzerAgent 0
+[2026-11-19 14:23:00.21] [Worker 1] Starting FuzzerAgent 1
+[2026-11-19 14:23:00.27] [Worker 1] Test echidna_reach_wallet_veto_cap falsified!
   Call sequence:
-    EchidnaTwoFactor.guardianPropose(1) from: 0x0000000000000000000000000000000000030000 Time delay: 2 seconds Block delay: 1
-    EchidnaTwoFactor.backupCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 7 seconds Block delay: 2
+EchidnaTwoFactor.backupCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 688733 seconds Block delay: 728
+EchidnaTwoFactor.griefCycle(154) from: 0x0000000000000000000000000000000000020000 Time delay: 903966 seconds Block delay: 910
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 923712 seconds Block delay: 31
+EchidnaTwoFactor.markExecuted() from: 0x0000000000000000000000000000000000010000 Time delay: 391595 seconds Block delay: 910
+EchidnaTwoFactor.guardianPropose(255) from: 0x0000000000000000000000000000000000030000 Time delay: 746156 seconds Block delay: 280
+EchidnaTwoFactor.actorTransfer(119,255,70870038658050212832065090435855212964890473109382844572961196990140615157636) from: 0x0000000000000000000000000000000000020000 Time delay: 1066121 seconds Block delay: 309
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 962735 seconds Block delay: 983
+EchidnaTwoFactor.actorTransfer(255,255,4370001) from: 0x0000000000000000000000000000000000010000 Time delay: 693490 seconds Block delay: 561
+EchidnaTwoFactor.reachRecoveryExecuted() from: 0x0000000000000000000000000000000000010000 Time delay: 883745 seconds Block delay: 470
+EchidnaTwoFactor.guardianA() from: 0x0000000000000000000000000000000000030000 Time delay: 129481 seconds Block delay: 736
+EchidnaTwoFactor.actorTransfer(255,42,14177413074506314635628833556935385887406314275297817658946778632763368594349) from: 0x0000000000000000000000000000000000030000 Time delay: 715870 seconds Block delay: 730
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000030000 Time delay: 626594 seconds Block delay: 91
+EchidnaTwoFactor.markEarly() from: 0x0000000000000000000000000000000000010000 Time delay: 561714 seconds Block delay: 437
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 160029 seconds Block delay: 619
+EchidnaTwoFactor.flagPropose() from: 0x0000000000000000000000000000000000010000 Time delay: 829320 seconds Block delay: 826
+EchidnaTwoFactor.guardianA() from: 0x0000000000000000000000000000000000010000 Time delay: 529975 seconds Block delay: 516
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 122407 seconds Block delay: 252
+EchidnaTwoFactor.griefCycle(255) from: 0x0000000000000000000000000000000000010000 Time delay: 1061293 seconds Block delay: 500
 
-[2026-11-19 02:44:39.61] [status] tests: 1/12, fuzzing: 8034/50000, values: [], cov: 6122, corpus: 11
-[2026-11-19 02:44:40.15] [Worker 0] Test echidna_reach_recovery_executes falsified!
+[2026-11-19 14:23:00.32]  Saved reproducer to echidna-corpus/reproducers-unshrunk/1100084263213123670.txt
+[2026-11-19 14:23:00.33] [Worker 1] Test echidna_reach_recovery_executes falsified!
   Call sequence:
-    EchidnaTwoFactor.guardianPropose(0) from: 0x0000000000000000000000000000000000010000 Time delay: 1 seconds Block delay: 1
-    EchidnaTwoFactor.anyExecute(0) from: 0x0000000000000000000000000000000000020000 Time delay: 172801 seconds Block delay: 33
+EchidnaTwoFactor.backupCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 688733 seconds Block delay: 728
+EchidnaTwoFactor.griefCycle(154) from: 0x0000000000000000000000000000000000020000 Time delay: 903966 seconds Block delay: 910
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 923712 seconds Block delay: 31
+EchidnaTwoFactor.markExecuted() from: 0x0000000000000000000000000000000000010000 Time delay: 391595 seconds Block delay: 910
+EchidnaTwoFactor.guardianPropose(255) from: 0x0000000000000000000000000000000000030000 Time delay: 746156 seconds Block delay: 280
+EchidnaTwoFactor.actorTransfer(119,255,70870038658050212832065090435855212964890473109382844572961196990140615157636) from: 0x0000000000000000000000000000000000020000 Time delay: 1066121 seconds Block delay: 309
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 962735 seconds Block delay: 983
+EchidnaTwoFactor.actorTransfer(255,255,4370001) from: 0x0000000000000000000000000000000000010000 Time delay: 693490 seconds Block delay: 561
+EchidnaTwoFactor.reachRecoveryExecuted() from: 0x0000000000000000000000000000000000010000 Time delay: 883745 seconds Block delay: 470
+EchidnaTwoFactor.guardianA() from: 0x0000000000000000000000000000000000030000 Time delay: 129481 seconds Block delay: 736
+EchidnaTwoFactor.actorTransfer(255,42,14177413074506314635628833556935385887406314275297817658946778632763368594349) from: 0x0000000000000000000000000000000000030000 Time delay: 715870 seconds Block delay: 730
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000030000 Time delay: 626594 seconds Block delay: 91
+EchidnaTwoFactor.markEarly() from: 0x0000000000000000000000000000000000010000 Time delay: 561714 seconds Block delay: 437
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 160029 seconds Block delay: 619
+EchidnaTwoFactor.flagPropose() from: 0x0000000000000000000000000000000000010000 Time delay: 829320 seconds Block delay: 826
+EchidnaTwoFactor.guardianA() from: 0x0000000000000000000000000000000000010000 Time delay: 529975 seconds Block delay: 516
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 122407 seconds Block delay: 252
+EchidnaTwoFactor.griefCycle(255) from: 0x0000000000000000000000000000000000010000 Time delay: 1061293 seconds Block delay: 500
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000020000 Time delay: 1168878 seconds Block delay: 7
+EchidnaTwoFactor.reachRecoveryExecuted() from: 0x0000000000000000000000000000000000010000 Time delay: 741197 seconds Block delay: 45
+EchidnaTwoFactor.markEarly() from: 0x0000000000000000000000000000000000020000 Time delay: 199214 seconds Block delay: 425
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 829320 seconds Block delay: 15
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000030000 Time delay: 561714 seconds Block delay: 644
+EchidnaTwoFactor.flagEarly() from: 0x0000000000000000000000000000000000030000 Time delay: 688733 seconds Block delay: 15
+EchidnaTwoFactor.griefCycle(101) from: 0x0000000000000000000000000000000000010000 Time delay: 209295 seconds Block delay: 652
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000010000 Time delay: 912245 seconds Block delay: 255
+EchidnaTwoFactor.backupA() from: 0x0000000000000000000000000000000000030000 Time delay: 161849 seconds Block delay: 437
+EchidnaTwoFactor.anyExecute(6) from: 0x0000000000000000000000000000000000020000 Time delay: 485409 seconds Block delay: 826
 
-[2026-11-19 02:44:42.61] [status] tests: 2/12, fuzzing: 21877/50000, values: [], cov: 6380, corpus: 13
-[2026-11-19 02:44:44.30] [Worker 0] Test echidna_reach_wallet_veto_cap falsified!
+[2026-11-19 14:23:00.35]  Saved reproducer to echidna-corpus/reproducers-unshrunk/2139919440980107440.txt
+[2026-11-19 14:23:00.40] [Worker 0] New coverage: 9474 instr, 3 contracts, 1 seqs in corpus (reachRecoveryExecuted)
+[2026-11-19 14:23:00.53]  Saved reproducer to echidna-corpus/coverage/4268778827832407884.txt
+[2026-11-19 14:23:00.57] [Worker 1] New coverage: 9474 instr, 3 contracts, 2 seqs in corpus (flagPlain)
+[2026-11-19 14:23:00.69]  Saved reproducer to echidna-corpus/coverage/8193693725379486116.txt
+[2026-11-19 14:23:00.74] [Worker 0] New coverage: 9477 instr, 3 contracts, 3 seqs in corpus (markPropose)
+[2026-11-19 14:23:00.75]  Saved reproducer to echidna-corpus/coverage/3391565740902871307.txt
+[2026-11-19 14:23:00.88] [Worker 0] Test echidna_reach_backup_veto falsified!
   Call sequence:
-    EchidnaTwoFactor.griefCycle(0) from: 0x0000000000000000000000000000000000020000 Time delay: 1 seconds Block delay: 1
-    EchidnaTwoFactor.griefCycle(0) from: 0x0000000000000000000000000000000000010000 Time delay: 1 seconds Block delay: 1
-    EchidnaTwoFactor.griefCycle(2) from: 0x0000000000000000000000000000000000030000 Time delay: 4 seconds Block delay: 1
-    EchidnaTwoFactor.guardianPropose(0) from: 0x0000000000000000000000000000000000010000 Time delay: 9 seconds Block delay: 1
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000010000 Time delay: 614890 seconds Block delay: 624
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 32767 seconds Block delay: 343
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000020000 Time delay: 453041 seconds Block delay: 361
+EchidnaTwoFactor.actorTransfer(255,77,115792089237316195423570985008687907853269984665640564039457584007913129639935) from: 0x0000000000000000000000000000000000030000 Time delay: 780742 seconds Block delay: 980
+EchidnaTwoFactor.attackerA() from: 0x0000000000000000000000000000000000030000 Time delay: 650947 seconds Block delay: 764
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 688733 seconds Block delay: 190
+EchidnaTwoFactor.anyExecute(255) from: 0x0000000000000000000000000000000000030000 Time delay: 454861 seconds Block delay: 288
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 391595 seconds Block delay: 161
+EchidnaTwoFactor.actorTransfer(254,0,105720799174982814795131874429298850028795907522940317562122924630654073923674) from: 0x0000000000000000000000000000000000030000 Time delay: 199214 seconds Block delay: 45
+EchidnaTwoFactor.reachBackupVeto() from: 0x0000000000000000000000000000000000030000 Time delay: 746156 seconds Block delay: 255
+EchidnaTwoFactor.token() from: 0x0000000000000000000000000000000000020000 Time delay: 398429 seconds Block delay: 730
+EchidnaTwoFactor.flagPlain() from: 0x0000000000000000000000000000000000030000 Time delay: 65535 seconds Block delay: 645
+EchidnaTwoFactor.markCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 99271 seconds Block delay: 736
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 419093 seconds Block delay: 45
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000030000 Time delay: 688731 seconds Block delay: 955
+EchidnaTwoFactor.ownerCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 693490 seconds Block delay: 218
+EchidnaTwoFactor.anyExecute(253) from: 0x0000000000000000000000000000000000020000 Time delay: 485409 seconds Block delay: 980
+EchidnaTwoFactor.markCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 24021 seconds Block delay: 243
+EchidnaTwoFactor.anyExecute(255) from: 0x0000000000000000000000000000000000020000 Time delay: 1061293 seconds Block delay: 309
+EchidnaTwoFactor.markPropose() from: 0x0000000000000000000000000000000000030000 Time delay: 1066121 seconds Block delay: 736
+EchidnaTwoFactor.markPlain() from: 0x0000000000000000000000000000000000010000 Time delay: 767006 seconds Block delay: 288
+EchidnaTwoFactor.attackerCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 381760 seconds Block delay: 332
+EchidnaTwoFactor.guardianA() from: 0x0000000000000000000000000000000000030000 Time delay: 181313 seconds Block delay: 735
+EchidnaTwoFactor.attackerA() from: 0x0000000000000000000000000000000000030000 Time delay: 24021 seconds Block delay: 288
+EchidnaTwoFactor.markEarly() from: 0x0000000000000000000000000000000000010000 Time delay: 598332 seconds Block delay: 635
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 773645 seconds Block delay: 463
+EchidnaTwoFactor.reachRecoveryExecuted() from: 0x0000000000000000000000000000000000020000 Time delay: 130323 seconds Block delay: 15
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000010000 Time delay: 688733 seconds Block delay: 864
+EchidnaTwoFactor.backupA() from: 0x0000000000000000000000000000000000030000 Time delay: 1083504 seconds Block delay: 736
+EchidnaTwoFactor.token() from: 0x0000000000000000000000000000000000020000 Time delay: 101626 seconds Block delay: 528
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 1131001 seconds Block delay: 645
+EchidnaTwoFactor.markEarly() from: 0x0000000000000000000000000000000000010000 Time delay: 1068475 seconds Block delay: 983
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 1052402 seconds Block delay: 636
+EchidnaTwoFactor.markExecuted() from: 0x0000000000000000000000000000000000030000 Time delay: 836188 seconds Block delay: 252
+EchidnaTwoFactor.reachBackupVeto() from: 0x0000000000000000000000000000000000010000 Time delay: 12010 seconds Block delay: 528
+EchidnaTwoFactor.attackerCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 970819 seconds Block delay: 652
+EchidnaTwoFactor.reachBackupVeto() from: 0x0000000000000000000000000000000000030000 Time delay: 988303 seconds Block delay: 7
+EchidnaTwoFactor.anyExecute(255) from: 0x0000000000000000000000000000000000030000 Time delay: 533060 seconds Block delay: 516
+EchidnaTwoFactor.reachRecoveryExecuted() from: 0x0000000000000000000000000000000000030000 Time delay: 286042 seconds Block delay: 437
+EchidnaTwoFactor.markExecuted() from: 0x0000000000000000000000000000000000020000 Time delay: 419093 seconds Block delay: 635
+EchidnaTwoFactor.backupCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 740639 seconds Block delay: 619
+EchidnaTwoFactor.attackerA() from: 0x0000000000000000000000000000000000010000 Time delay: 1052402 seconds Block delay: 735
+EchidnaTwoFactor.attackerA() from: 0x0000000000000000000000000000000000020000 Time delay: 740639 seconds Block delay: 826
+EchidnaTwoFactor.ownerTransfer(0x1fffffffe,14037077710368781773068239733414046807975876620945397606317870453076335260674) from: 0x0000000000000000000000000000000000020000 Time delay: 1021274 seconds Block delay: 707
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 12010 seconds Block delay: 288
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 938834 seconds Block delay: 280
+EchidnaTwoFactor.flagPlain() from: 0x0000000000000000000000000000000000010000 Time delay: 767006 seconds Block delay: 707
+EchidnaTwoFactor.ownerCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 741198 seconds Block delay: 161
+EchidnaTwoFactor.flagEarly() from: 0x0000000000000000000000000000000000020000 Time delay: 1066656 seconds Block delay: 619
+EchidnaTwoFactor.token() from: 0x0000000000000000000000000000000000020000 Time delay: 912246 seconds Block delay: 599
+EchidnaTwoFactor.anyExecute(255) from: 0x0000000000000000000000000000000000030000 Time delay: 923712 seconds Block delay: 255
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000030000 Time delay: 289417 seconds Block delay: 343
+EchidnaTwoFactor.guardianA() from: 0x0000000000000000000000000000000000010000 Time delay: 529975 seconds Block delay: 528
+EchidnaTwoFactor.flagOwnerTransfer() from: 0x0000000000000000000000000000000000030000 Time delay: 320059 seconds Block delay: 252
+EchidnaTwoFactor.ownerCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 836188 seconds Block delay: 127
+EchidnaTwoFactor.attackerCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 861756 seconds Block delay: 955
+EchidnaTwoFactor.markPropose() from: 0x0000000000000000000000000000000000010000 Time delay: 995171 seconds Block delay: 280
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000010000 Time delay: 530646 seconds Block delay: 309
+EchidnaTwoFactor.reachRecoveryExecuted() from: 0x0000000000000000000000000000000000010000 Time delay: 741197 seconds Block delay: 652
+EchidnaTwoFactor.token() from: 0x0000000000000000000000000000000000010000 Time delay: 773645 seconds Block delay: 134
+EchidnaTwoFactor.markPlain() from: 0x0000000000000000000000000000000000010000 Time delay: 101626 seconds Block delay: 731
+EchidnaTwoFactor.ownerTransfer(0x2fffffffd,12911053846327713954452749990527897952924811661009159816098400373639824986792) from: 0x0000000000000000000000000000000000020000 Time delay: 1050846 seconds Block delay: 343
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000010000 Time delay: 757835 seconds Block delay: 500
+EchidnaTwoFactor.ownerCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 688731 seconds Block delay: 255
+EchidnaTwoFactor.markPropose() from: 0x0000000000000000000000000000000000020000 Time delay: 741196 seconds Block delay: 826
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000020000 Time delay: 970102 seconds Block delay: 15
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000020000 Time delay: 397406 seconds Block delay: 190
+EchidnaTwoFactor.token() from: 0x0000000000000000000000000000000000010000 Time delay: 673065 seconds Block delay: 729
+EchidnaTwoFactor.guardianPropose(222) from: 0x0000000000000000000000000000000000020000 Time delay: 453041 seconds Block delay: 654
+EchidnaTwoFactor.actorTransfer(255,77,115792089237316195423570985008687907853269984665640564039457584007913129639935) from: 0x0000000000000000000000000000000000020000 Time delay: 65535 seconds Block delay: 635
+EchidnaTwoFactor.markEarly() from: 0x0000000000000000000000000000000000030000 Time delay: 995171 seconds Block delay: 561
+EchidnaTwoFactor.flagEarly() from: 0x0000000000000000000000000000000000010000 Time delay: 161849 seconds Block delay: 491
+EchidnaTwoFactor.flagPlain() from: 0x0000000000000000000000000000000000030000 Time delay: 740987 seconds Block delay: 91
+EchidnaTwoFactor.markExecuted() from: 0x0000000000000000000000000000000000030000 Time delay: 842849 seconds Block delay: 864
+EchidnaTwoFactor.backupA() from: 0x0000000000000000000000000000000000030000 Time delay: 903966 seconds Block delay: 916
+EchidnaTwoFactor.flagPlain() from: 0x0000000000000000000000000000000000020000 Time delay: 756016 seconds Block delay: 728
+EchidnaTwoFactor.ownerCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 740639 seconds Block delay: 127
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000020000 Time delay: 160029 seconds Block delay: 45
+EchidnaTwoFactor.markCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 1050846 seconds Block delay: 255
+EchidnaTwoFactor.backupA() from: 0x0000000000000000000000000000000000020000 Time delay: 101626 seconds Block delay: 227
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000030000 Time delay: 12010 seconds Block delay: 864
+EchidnaTwoFactor.reachWalletVetoCapHit() from: 0x0000000000000000000000000000000000010000 Time delay: 912246 seconds Block delay: 243
+EchidnaTwoFactor.reachBackupVeto() from: 0x0000000000000000000000000000000000010000 Time delay: 970819 seconds Block delay: 499
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000030000 Time delay: 746156 seconds Block delay: 425
+EchidnaTwoFactor.flagCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 397406 seconds Block delay: 735
+EchidnaTwoFactor.flagPropose() from: 0x0000000000000000000000000000000000030000 Time delay: 485409 seconds Block delay: 15
+EchidnaTwoFactor.anyExecute(255) from: 0x0000000000000000000000000000000000010000 Time delay: 970819 seconds Block delay: 764
+EchidnaTwoFactor.flagPropose() from: 0x0000000000000000000000000000000000020000 Time delay: 84244 seconds Block delay: 243
+EchidnaTwoFactor.markExecuted() from: 0x0000000000000000000000000000000000030000 Time delay: 614763 seconds Block delay: 928
+EchidnaTwoFactor.guardianCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 982990 seconds Block delay: 971
+EchidnaTwoFactor.flagVetoCap() from: 0x0000000000000000000000000000000000010000 Time delay: 688731 seconds Block delay: 190
+EchidnaTwoFactor.griefCycle(21) from: 0x0000000000000000000000000000000000010000 Time delay: 962735 seconds Block delay: 252
+EchidnaTwoFactor.ownerTransfer(0x2fffffffd,90304993147120738908185226432137705954990284675088682812483809215694420228062) from: 0x0000000000000000000000000000000000020000 Time delay: 32767 seconds Block delay: 500
+EchidnaTwoFactor.markBackupVeto() from: 0x0000000000000000000000000000000000020000 Time delay: 1050846 seconds Block delay: 161
+EchidnaTwoFactor.attackerPropose(146) from: 0x0000000000000000000000000000000000010000 Time delay: 289417 seconds Block delay: 864
+EchidnaTwoFactor.attackerCancel() from: 0x0000000000000000000000000000000000030000 Time delay: 947070 seconds Block delay: 288
+EchidnaTwoFactor.attackerCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 688733 seconds Block delay: 470
+EchidnaTwoFactor.backupCancel() from: 0x0000000000000000000000000000000000020000 Time delay: 129481 seconds Block delay: 470
 
-[2026-11-19 02:44:45.61] [status] tests: 3/12, fuzzing: 39102/50000, values: [], cov: 6522, corpus: 14
-[2026-11-19 02:44:47.90] [Worker 0] Test limit reached. Stopping.
+[2026-11-19 14:23:00.89] [Worker 0] New coverage: 9559 instr, 3 contracts, 4 seqs in corpus (markExecuted)
+[2026-11-19 14:23:01.01]  Saved reproducer to echidna-corpus/reproducers-unshrunk/3460700375816783394.txt
+[2026-11-19 14:23:01.25]  Saved reproducer to echidna-corpus/coverage/5966193973159777927.txt
+[2026-11-19 14:23:03.23] [status] tests: 3/12, fuzzing: 400/50000, values: [], cov: 9559, corpus: 4, shrinking: W0:380/5000(2) W1:252/5000(4), gas/s: 5207854
+[2026-11-19 14:23:06.25] [status] tests: 3/12, fuzzing: 400/50000, values: [], cov: 9559, corpus: 4, shrinking: W0:2866/5000(2) W1:756/5000(3), gas/s: 0
+[2026-11-19 14:23:09.27] [status] tests: 3/12, fuzzing: 400/50000, values: [], cov: 9559, corpus: 4, shrinking: W0:4890/5000(2) W1:1176/5000(3), gas/s: 0
+[2026-11-19 14:23:09.54] [Worker 0] New coverage: 9559 instr, 3 contracts, 5 seqs in corpus (guardianCancel)
+[2026-11-19 14:23:09.55]  Saved reproducer to echidna-corpus/coverage/3664561825133694135.txt
+[2026-11-19 14:23:09.73] [Worker 0] New coverage: 9625 instr, 3 contracts, 6 seqs in corpus (guardianCancel)
+[2026-11-19 14:23:09.75]  Saved reproducer to echidna-corpus/coverage/6101167692982723157.txt
+[2026-11-19 14:23:11.04] [Worker 0] New coverage: 9639 instr, 3 contracts, 7 seqs in corpus (guardianPropose)
+[2026-11-19 14:23:11.05]  Saved reproducer to echidna-corpus/coverage/2050991686370528812.txt
+[2026-11-19 14:23:12.28] [status] tests: 3/12, fuzzing: 2100/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:1675/5000(3), gas/s: 22341168
+[2026-11-19 14:23:15.31] [status] tests: 3/12, fuzzing: 4100/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:2188/5000(3), gas/s: 25470507
+[2026-11-19 14:23:18.31] [status] tests: 3/12, fuzzing: 5900/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:2673/5000(3), gas/s: 24198137
+[2026-11-19 14:23:21.32] [status] tests: 3/12, fuzzing: 7800/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:3187/5000(3), gas/s: 25303533
+[2026-11-19 14:23:24.32] [status] tests: 3/12, fuzzing: 9700/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:3697/5000(3), gas/s: 25531041
+[2026-11-19 14:23:27.35] [status] tests: 3/12, fuzzing: 11500/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:4193/5000(3), gas/s: 24399368
+[2026-11-19 14:23:30.35] [status] tests: 3/12, fuzzing: 13400/50000, values: [], cov: 9639, corpus: 7, shrinking: W1:4698/5000(3), gas/s: 26942664
+[2026-11-19 14:23:33.36] [status] tests: 3/12, fuzzing: 15900/50000, values: [], cov: 9639, corpus: 7, gas/s: 34346970
+[2026-11-19 14:23:36.36] [status] tests: 3/12, fuzzing: 19800/50000, values: [], cov: 9639, corpus: 7, gas/s: 51527985
+[2026-11-19 14:23:39.37] [status] tests: 3/12, fuzzing: 23700/50000, values: [], cov: 9639, corpus: 7, gas/s: 52648623
+[2026-11-19 14:23:42.39] [status] tests: 3/12, fuzzing: 27600/50000, values: [], cov: 9639, corpus: 7, gas/s: 52875161
+[2026-11-19 14:23:45.39] [status] tests: 3/12, fuzzing: 31500/50000, values: [], cov: 9639, corpus: 7, gas/s: 51624424
+[2026-11-19 14:23:48.39] [status] tests: 3/12, fuzzing: 35400/50000, values: [], cov: 9639, corpus: 7, gas/s: 53015202
+[2026-11-19 14:23:48.67] [Worker 0] Test limit reached. Stopping.
+[2026-11-19 14:23:51.40] [status] tests: 3/12, fuzzing: 38200/50000, values: [], cov: 9639, corpus: 7, gas/s: 36514524
+[2026-11-19 14:23:54.40] [status] tests: 3/12, fuzzing: 40800/50000, values: [], cov: 9639, corpus: 7, gas/s: 35147368
+[2026-11-19 14:23:57.40] [status] tests: 3/12, fuzzing: 43400/50000, values: [], cov: 9639, corpus: 7, gas/s: 35488593
+[2026-11-19 14:24:00.41] [status] tests: 3/12, fuzzing: 45900/50000, values: [], cov: 9639, corpus: 7, gas/s: 33207363
+[2026-11-19 14:24:03.41] [status] tests: 3/12, fuzzing: 48500/50000, values: [], cov: 9639, corpus: 7, gas/s: 36479631
+[2026-11-19 14:24:05.16] [Worker 1] Test limit reached. Stopping.
+[2026-11-19 14:24:05.16] [status] tests: 3/12, fuzzing: 50000/50000, values: [], cov: 9639, corpus: 7, gas/s: 31663708
 echidna_supply_constant: passing
-echidna_reach_recovery_executes: failed!💥  
-  Call sequence:
-    EchidnaTwoFactor.guardianPropose(0) from: 0x0000000000000000000000000000000000010000 Time delay: 1 seconds Block delay: 1
-    EchidnaTwoFactor.anyExecute(0) from: 0x0000000000000000000000000000000000020000 Time delay: 172801 seconds Block delay: 33
-
-echidna_holders_within_supply: passing
-echidna_plain_transfer_disabled: passing
-echidna_reach_backup_veto: failed!💥  
-  Call sequence:
-    EchidnaTwoFactor.guardianPropose(1) from: 0x0000000000000000000000000000000000030000 Time delay: 2 seconds Block delay: 1
-    EchidnaTwoFactor.backupCancel() from: 0x0000000000000000000000000000000000010000 Time delay: 7 seconds Block delay: 2
-
-echidna_only_guardian_proposes: passing
-echidna_only_owner_or_backup_cancels: passing
 echidna_no_early_execution: passing
-echidna_wallet_veto_cap: passing
-echidna_reach_wallet_veto_cap: failed!💥  
+echidna_reach_backup_veto: failed!💥  
+  Reason: ReturnFalse
   Call sequence:
-    EchidnaTwoFactor.griefCycle(0) from: 0x0000000000000000000000000000000000020000 Time delay: 1 seconds Block delay: 1
-    EchidnaTwoFactor.griefCycle(0) from: 0x0000000000000000000000000000000000010000 Time delay: 1 seconds Block delay: 1
-    EchidnaTwoFactor.griefCycle(2) from: 0x0000000000000000000000000000000000030000 Time delay: 4 seconds Block delay: 1
-    EchidnaTwoFactor.guardianPropose(0) from: 0x0000000000000000000000000000000000010000 Time delay: 9 seconds Block delay: 1
+    EchidnaTwoFactor.guardianPropose(0)
+    EchidnaTwoFactor.backupCancel()
 
+Traces: 
+
+echidna_reach_recovery_executes: failed!💥  
+  Reason: ReturnFalse
+  Call sequence:
+    EchidnaTwoFactor.griefCycle(0)
+    *wait* Time delay: 1031801 seconds Block delay: 1
+    EchidnaTwoFactor.anyExecute(0) Time delay: 352830 seconds Block delay: 1
+
+Traces: 
+
+echidna_wallet_veto_cap: passing
 echidna_roles_distinct: passing
 echidna_delay_bounded: passing
+echidna_only_guardian_proposes: passing
+echidna_only_owner_or_backup_cancels: passing
+echidna_holders_within_supply: passing
+echidna_plain_transfer_disabled: passing
+echidna_reach_wallet_veto_cap: failed!💥  
+  Reason: ReturnFalse
+  Call sequence:
+    EchidnaTwoFactor.griefCycle(0)
 
-Unique instructions: 6522
+Traces: 
+
+
+Unique instructions: 9639
 Unique codehashes: 3
-Corpus size: 14
-Seed: 2871540914312640961
+Corpus size: 7
+Seed: 3139975612405956961
+Total calls: 50000
+
+[2026-11-19 14:24:05.16] Saving test reproducers... Done! (0.000745248s)
+[2026-11-19 14:24:05.16] Saving corpus... Done! (0.000268603s)
+[2026-11-19 14:24:05.16] Saving foundry reproducers... Done! (0.000428513s)
+[2026-11-19 14:24:05.16] Saving coverage... Done! (0.319120002s)

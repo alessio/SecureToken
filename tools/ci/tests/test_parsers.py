@@ -9,8 +9,10 @@ from real runs; the test_v5.js, fuzz.js, compile.js, e2e.mjs and VectorCheck.kt 
 their own print statements, except e2e.mjs's passing output, which is real (`npm run e2e`, from
 #5's CI run, #34); forge's passing output is real (forge 1.9.0, from #5's first CI run); forge's
 failing output and XCTest output follow the tools' documented format. S1.3b (#23) adds the
-`echidna` parser (Echidna's text report) and the `mutants` parser (contracts/run_mutants.py's
-print statements).
+`echidna` parser, whose passing output is real (Echidna 2.4.0, from #23's first nightly run) and
+whose failing output follows that real format, and the `mutants` parser, whose failing output is
+real (run_mutants.py on the canonical token, from the same run) and whose passing output replays
+run_mutants.py's print statements.
 """
 import unittest
 from pathlib import Path
@@ -620,18 +622,20 @@ def echidna_report(passing=(), failed=(), seed=7):
         text += (f"{name}: failed!\U0001f4a5  \n  Call sequence:\n"
                  "    EchidnaTwoFactor.guardianPropose(0) from: 0x0000000000000000000000000000000000010000"
                  " Time delay: 1 seconds Block delay: 1\n\n")
-    return text + f"\nUnique instructions: 6522\nUnique codehashes: 3\nCorpus size: 14\nSeed: {seed}\n"
+    return (text + "\nUnique instructions: 9639\nUnique codehashes: 3\nCorpus size: 7\n"
+            f"Seed: {seed}\nTotal calls: 50000\n")
 
 
 class EchidnaTest(unittest.TestCase):
     """#23, test case 1: the `echidna` parser reads the final report's property lines."""
 
     def test_passing_fixture(self):
-        # 9 safety properties pass, and the 3 reach properties fail by design, each with its
-        # call sequence. Echidna exits non-zero because of them, so `exit` is in `info`.
+        # Real Echidna 2.4.0 output (#23's first nightly run): 9 safety properties pass, and the
+        # 3 reach properties fail by design, each with its reason, call sequence and traces.
+        # Echidna exits 1 because of them, so `exit` is in `info`, with the seed and the calls.
         result = parse("echidna", fixture("echidna_pass.txt"), 1)
         self.assertEqual(result.compared, {"passing": SAFETY, "failed": REACH})
-        self.assertEqual(result.info, {"exit": 1, "seed": 2871540914312640961})
+        self.assertEqual(result.info, {"exit": 1, "seed": 3139975612405956961, "calls": 50000})
 
     def test_failing_fixture(self):
         # A safety property falsified, and a reach property never reached.
@@ -641,6 +645,7 @@ class EchidnaTest(unittest.TestCase):
                               | {"echidna_reach_wallet_veto_cap"}),
             "failed": ["echidna_no_early_execution", "echidna_reach_backup_veto",
                        "echidna_reach_recovery_executes"]})
+        self.assertEqual(result.info, {"exit": 1, "seed": 1048576, "calls": 50000})
 
     def test_exit_is_in_info_not_in_compared(self):
         text = echidna_report(SAFETY, REACH)
@@ -685,11 +690,22 @@ class EchidnaTest(unittest.TestCase):
             "  Call sequence:\n", "  Call sequence:\n    echidna_supply_constant: passing\n", 1)
         self.assertEqual(parse("echidna", text, 1).compared, {"passing": SAFETY, "failed": REACH})
 
-    def test_lists_are_sorted_and_the_seed_is_optional(self):
-        text = echidna_report(reversed(SAFETY), reversed(REACH)).replace("Seed: 7\n", "")
+    def test_lists_are_sorted_and_the_seed_and_calls_are_optional(self):
+        text = echidna_report(reversed(SAFETY), reversed(REACH))
+        self.assertEqual(parse("echidna", text, 1).info, {"exit": 1, "seed": 7, "calls": 50000})
+        text = text.replace("Seed: 7\n", "").replace("Total calls: 50000\n", "")
         result = parse("echidna", text, 1)
         self.assertEqual(result.compared, {"passing": SAFETY, "failed": REACH})
         self.assertEqual(result.info, {"exit": 1})
+
+    def test_worker_events_and_their_call_sequences_are_not_the_report(self):
+        # Echidna 2.4 prints each falsification as it happens, with an unindented call sequence.
+        events = ("[2026-11-19 14:23:00.27] [Worker 1] Test echidna_supply_constant falsified!\n"
+                  "  Call sequence:\nEchidnaTwoFactor.griefCycle(154) from: 0x0000000000000000000000"
+                  "000000000000020000 Time delay: 903966 seconds Block delay: 910\n\n")
+        self.assertEqual(parse("echidna", events, 1).compared, unparsed(1))
+        self.assertEqual(parse("echidna", events + echidna_report(SAFETY, REACH), 1).compared,
+                         {"passing": SAFETY, "failed": REACH})
 
 
 MUTANT = {"E1": "E1 enroll without device signature check",
@@ -707,6 +723,16 @@ class MutantsTest(unittest.TestCase):
         self.assertEqual(result.info["killed_by"]["E1"], "test_enrollRejectsWrongDeviceKey")
         self.assertEqual(sorted(result.info["killed_by"]), ["E1", "E2", "E3", "E4", "E5"])
         self.assertEqual(result.info["pattern_counts"], {})
+
+    def test_real_output_on_the_canonical_token(self):
+        # #23's first nightly run: E1's pattern is not in the canonical token, so the runner
+        # skipped it; E2 to E5 were killed, and E6 survived.
+        result = parse("mutants", fixture("mutants_fail.txt"), 0)
+        self.assertEqual(result.compared, {"exit": 0, "killed": ["E2", "E3", "E4", "E5"],
+                                           "survived": ["E6"], "skipped": ["E1"]})
+        self.assertEqual(result.info["pattern_counts"], {"E1": 0})
+        self.assertEqual(result.info["killed_by"]["E2"], "test_enrollRejectsGuardianIsAccount")
+        self.assertEqual(sorted(result.info["killed_by"]), ["E2", "E3", "E4", "E5"])
 
     def test_a_skipped_pattern(self):
         # The runner skips a mutant whose pattern does not occur exactly once in the token.

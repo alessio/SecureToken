@@ -1,0 +1,6 @@
+E1 enroll without device signature check: pattern count 0, skipped
+KILLED   E2 guardian/authenticator collision allowed at enroll by test_enrollRejectsGuardianIsAccount
+KILLED   E3 enroll does not consume its nonce by invariant_noNonceRegression, test_disableReturnsToLocked, test_enrollHappyPath, test_guardianChangeNeedsDeviceSignature, test_lockedAccountCanReceive, test_oldEnrollmentCannotBeReplayed, test_reenroll
+KILLED   E4 enrolled account may re-enroll without a signature from its current device by test_enrollRejectsSecondEnrollment
+KILLED   E5 guardian set without device signature by invariant_noNonceRegression, invariant_noUnauthorizedRoleChange, test_guardianChangeNeedsDeviceSignature, test_lockedAccountCannotSetRoles
+SURVIVED E6 secureTransfer lock check removed (defense in depth: _authorize still reverts) 
