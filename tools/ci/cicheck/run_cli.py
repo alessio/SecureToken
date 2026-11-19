@@ -9,8 +9,8 @@ writes the command's output, byte for byte, to a file as it arrives, so that a j
 without a pipe after `run_suite.py` (#23).
 
 Exit codes: 0 for MEETS or KNOWN_GAP; 1 for MISSED, GAP_CHANGED or GAP_FIXED; 2 for an unknown
-job, an unusable registry, --cwd or --log, or no command. The command never runs after exit 2. A command that cannot start is a result
-(`exit` 127, unparsed), not a crash.
+job, an unusable registry, --cwd or --log, or no command, and then the command never runs. A
+command that cannot start is a result (`exit` 127, unparsed), not a crash.
 """
 import argparse
 import os
