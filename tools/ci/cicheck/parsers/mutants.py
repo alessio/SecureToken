@@ -1,4 +1,5 @@
-"""contracts/run_mutants.py, run unchanged, for the nightly `mutants` job (#23).
+"""contracts/run_mutants.py, run as imported except E1's pattern (S1.3c, #40), for the nightly
+`mutants` job (#23).
 
 Reads the runner's result lines, one per mutant:
 - `KILLED  <id> <description> by <tests>` and `SURVIVED <id> <description>`;
@@ -11,8 +12,10 @@ each skipped pattern's count (`pattern_counts`).
 
 The runner counts a mutant as killed when `FAIL` or `TIMEOUT` appears in forge's output, so a
 mutant that does not compile is reported as SURVIVED (#8). This parser reports what the runner
-prints. The runner prints no forge output, so its log cannot show whether a survivor compiled:
-S1.4 (#6) treats a survival as unconfirmed until S2.4 (#8) hardens the runner (#37).
+prints. The runner prints no forge output, so its log cannot show whether a survivor compiled.
+Until S2.4 (#8) makes a compile failure distinguishable from a survival, a survival rests on a
+static argument that the mutant compiles, as the Adviser's decision on #37 gives for E6, which
+S1.4 (#6) cites.
 
 Unparsed when no result line is found, when a mutant has more than one result, or when a `KILLED`
 or `SURVIVED` line does not name a mutant id.

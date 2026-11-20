@@ -11,8 +11,8 @@ their own print statements, except e2e.mjs's passing output, which is real (`npm
 failing output and XCTest output follow the tools' documented format. S1.3b (#23) adds the
 `echidna` parser, whose passing output is real (Echidna 2.4.0, from #23's first nightly run) and
 whose failing output follows that real format, and the `mutants` parser, whose failing output is
-real (run_mutants.py on the canonical token, from the same run) and whose passing output replays
-run_mutants.py's print statements.
+real (the imported run_mutants.py on the canonical token, from the same run). Its passing output
+is real too: the runner with E1 retargeted, from S1.3c's PR run (#40).
 """
 import unittest
 from pathlib import Path
@@ -720,7 +720,12 @@ class MutantsTest(unittest.TestCase):
         result = parse("mutants", fixture("mutants_pass.txt"), 0)
         self.assertEqual(result.compared, {"exit": 0, "killed": ["E1", "E2", "E3", "E4", "E5"],
                                            "survived": ["E6"], "skipped": []})
-        self.assertEqual(result.info["killed_by"]["E1"], "test_enrollRejectsWrongDeviceKey")
+        # S1.3c's PR run (#40): the retargeted E1 is killed by the enroll tests that reject a
+        # signature from another key, and by the invariant on unauthorized enrollment.
+        self.assertEqual(result.info["killed_by"]["E1"],
+                         "invariant_noUnauthorizedEnrollment, test_coverageReport, "
+                         "test_enrollRejectsChangedRoles, test_enrollRejectsOtherSubmitter, "
+                         "test_enrollRejectsWrongDeviceKey")
         self.assertEqual(sorted(result.info["killed_by"]), ["E1", "E2", "E3", "E4", "E5"])
         self.assertEqual(result.info["pattern_counts"], {})
 
