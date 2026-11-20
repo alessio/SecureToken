@@ -180,7 +180,7 @@ marked `names` ("Parsers", below): `failing`, `echidna`'s `passing` and `failed`
 - `item_changes(job, observed) -> list[tuple[str, str | None, str | None]]` gives
   `(name, expected_list, observed_list)` for each name whose list differs between `job.expect`
   and `observed`, sorted by name. `None` means that the name is in none of those lists on that
-  side. An unparsed `observed` gives `[]`. For example, the #37 gap gave
+  side. An unparsed `observed` gives `[]`. For example, the #37 gap's `observed` gives
   `[("E1", "killed", "skipped")]`.
 - `is_coarse(job, observed)` is true when `item_changes` is empty.
 - No parser puts a name in two lists of one side, but the schema allows it in a hand-written
