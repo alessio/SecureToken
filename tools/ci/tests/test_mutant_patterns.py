@@ -220,6 +220,16 @@ class FunctionBodyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             function_body("interface I {\n    function f() external;\n}\n", "f")
 
+    def test_a_name_that_is_not_an_identifier_is_an_error(self):
+        # Without the check, an empty name would match an unnamed function, such as a
+        # pre-0.6 fallback, and return its body.
+        source = TWO_FUNCTIONS.replace("contract C {\n",
+                                       "contract C {\n    function () external { g(); }\n")
+        for name in ["", " ", "enroll(", "en roll", "1enroll", "enroll.*"]:
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    function_body(source, name)
+
     def test_a_name_in_a_comment_or_string_is_not_a_declaration(self):
         source = ("// function enroll(address) is below\n"
                   "string constant S = \"function enroll(\";\n" + TWO_FUNCTIONS)
