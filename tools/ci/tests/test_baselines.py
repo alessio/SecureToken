@@ -2,11 +2,11 @@
 
 It loads, holds exactly the stated jobs with exactly these `expect` values (`failing: []` wherever
 the parser names failing tests), and exactly the known gaps that are still open: those registered
-on #5's first CI run, less the `console-e2e` gap, which #34 removed as a registry miscount, and
-the `mutants` gap (#37) from #23's first nightly run. S1.3b (#23) adds the seven nightly jobs:
-`echidna`, `mutants` and `fuzz-long-1` to `fuzz-long-5`. Each job's `source` is a file in the
-repository. Every passing fixture parses to its job's `expect`, so
-the parsers and the registry agree on every key.
+on #5's first CI run, less the `console-e2e` gap, which #34 removed as a registry miscount. S1.3b
+(#23) adds the seven nightly jobs: `echidna`, `mutants` and `fuzz-long-1` to `fuzz-long-5`. Its
+first run registered a `mutants` gap (#37), which S1.3c (#40) removed once its retargeted E1 was
+killed. Each job's `source` is a file in the repository. Every passing fixture parses to its job's
+`expect`, so the parsers and the registry agree on every key.
 
 Changing an `expect` or a gap here needs the decision that tools/ci/README.md requires (policy
 rule 5).
@@ -110,13 +110,12 @@ class CommittedRegistryTest(unittest.TestCase):
         # each with its bug: console-e2e (#32) and ports-swift (#33). #34 removed the console-e2e
         # gap: it was a registry miscount (e2e.mjs always prints 7 PASS or FAIL lines once it
         # reaches a PASSED or FAILED verdict), not a suite defect, so the job's expect is now 7.
-        # #23's first nightly run registered one more, observed twice on the same commit:
-        # mutants (#37), whose E1 pattern is absent from the canonical token, so E1 is skipped.
+        # #23's first nightly run registered one more, mutants (#37): E1's pattern was absent
+        # from the canonical token, so E1 was skipped. S1.3c (#40) retargeted E1 to enroll's
+        # device-signature check; its PR's run killed E1 (GAP_FIXED), and it removed the gap.
         gaps = {job: (gap.issue, gap.observed) for job, gap in self.registry.known_gaps.items()}
         self.assertEqual(gaps, {
             "ports-swift": (33, {"exit": 1, "unparsed": True}),
-            "mutants": (37, {"exit": 0, "killed": ["E2", "E3", "E4", "E5"], "skipped": ["E1"],
-                             "survived": ["E6"]}),
         })
 
     def test_the_nightly_jobs_state_their_claims(self):
