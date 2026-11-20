@@ -83,8 +83,8 @@ def function_body(source: str, name: str) -> tuple[int, int]:
 
     `source[start:end]` runs from the `{` that opens the body to its matching `}`. Braces, and
     `function <name>(` itself, count only outside `//` and `/* */` comments and string literals.
-    Raises ValueError when `function <name>(` occurs 0 times or more than once, when the
-    declaration has no body, or when the braces do not balance.
+    Raises ValueError when `name` is not a Solidity identifier, when `function <name>(` occurs 0
+    times or more than once, when the declaration has no body, or when the braces do not balance.
     """
     if not _IDENTIFIER.fullmatch(name):
         raise ValueError(f"{name!r} is not a Solidity identifier")
@@ -112,7 +112,7 @@ def pattern_problems(mutants: Sequence[Mutant], token_source: str,
     occur exactly once in `token_source` (the runner skips that mutant), a replacement equal to
     its pattern, a mutant with no entry in `scopes`, a function in `scopes` that the token does
     not define exactly once, or, when the pattern occurs once, a pattern that does not lie
-    entirely inside that function's body. Every mutant is checked.
+    entirely inside that function's body, strictly between its braces. Every mutant is checked.
     """
     problems = []
     for mutant in mutants:

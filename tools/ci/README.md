@@ -213,8 +213,10 @@ sequence, a seed or the tests that killed a mutant never enter `compared`. `run_
 a mutant killed when `FAIL` or `TIMEOUT` appears in forge's output, so a mutant that does not
 compile is reported as `SURVIVED` (#8). The parser reports what the runner prints. The uploaded
 log holds only the runner's lines, not forge's output, so it cannot show whether a `SURVIVED`
-mutant compiled: until S2.4 (#8) hardens the runner, S1.4 (#6) treats a survival as unconfirmed
-(#37).
+mutant compiled. Until S2.4 (#8) makes a compile failure distinguishable from a survival, a
+survival rests on a static argument that the mutant compiles. For E6, the Adviser's decision on
+#37 gives one (https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516), and
+S1.4 (#6) cites it.
 
 **Invariant campaigns (`forge`).** forge 1.9.0, the pinned version, runs all of a contract's
 invariants together, as one campaign, and its summary counts the campaign as one test. #5's first
@@ -416,16 +418,17 @@ committed runner and token in the `test` job, on every pull request and push.
   not start with an id `E<n>` and a space, or when an id repeats.
 - `function_body(source, name) -> (start, end)`: `source[start:end]` is the body of the Solidity
   function `name`, from its `{` to the matching `}`. Braces, and the declaration itself, count
-  only outside `//` and `/* */` comments and string literals. It raises `ValueError` when
-  `function <name>(` occurs 0 times or more than once, when it has no body, or when the braces do
-  not balance.
+  only outside `//` and `/* */` comments and string literals. It raises `ValueError` when `name`
+  is not a Solidity identifier, when `function <name>(` occurs 0 times or more than once, when it
+  has no body, or when the braces do not balance.
 - `pattern_problems(mutants, token_source, scopes) -> list[str]` returns one line per problem,
   each starting with the mutant's id, or `[]`. `scopes` maps each id to the function it changes.
   The problems are: a pattern that does not occur exactly once (the runner's
   `pattern count N, skipped`), a replacement equal to its pattern, a mutant with no entry in
   `scopes`, a function that the token does not define exactly once, and, when the pattern occurs
-  once, a pattern that does not lie entirely inside that function's body. Every mutant is
-  checked.
+  once, a pattern that does not lie entirely inside that function's body, strictly between its
+  braces (deleting a brace breaks the build, which the runner reports as `SURVIVED`). Every
+  mutant is checked.
 
 The test's table (`SCOPES`):
 
