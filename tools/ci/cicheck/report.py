@@ -4,12 +4,18 @@
   The JSON is the registry's form, so `observed` can be copied into a gap as it is.
 - `annotation`: a GitHub workflow command. `::error title=Baseline missed (<job>)::...` for
   MISSED, GAP_CHANGED and GAP_FIXED; `::warning title=Known gap #<n> (<job>)::...` for KNOWN_GAP,
-  listing the gap's failing ids or saying `coarse`. None for MEETS.
-- `summary_line`: one Markdown line for `$GITHUB_STEP_SUMMARY`, with the job id and the verdict.
+  listing what differs from the baseline or saying `coarse` (policy rule 2, as amended by
+  decision 3 on #37, #41). None for MEETS.
+- `summary_line`: one Markdown line for `$GITHUB_STEP_SUMMARY`, with the job id and the verdict,
+  and for KNOWN_GAP, `coarse`, `precise, <n> failing` or `precise, <n> differing`.
+
+A precise gap's warning keeps `Failing: a; b.` for the names that went from no list into
+`failing`, and reads `Differs from the baseline: E1 (expected killed, observed skipped).` for any
+other change, with `not listed` for a name in no list.
 """
 import json
 
-from cicheck.registry import Registry, is_coarse
+from cicheck.registry import Job, Registry, item_changes
 from cicheck.verdict import Verdict
 
 README = "tools/ci/README.md"
@@ -34,7 +40,8 @@ def annotation(job: str, verdict: Verdict, registry: Registry, observed: dict):
     if verdict is Verdict.KNOWN_GAP:
         return _command("warning", f"Known gap #{gap.issue} ({job})",
                         f"KNOWN_GAP: {job} misses its stated baseline, {claim}, and matches its "
-                        f"registered known gap, tied to #{gap.issue}. {_precision(gap.observed)}")
+                        f"registered known gap, tied to #{gap.issue}. "
+                        f"{_precision(entry, gap.observed)}")
     title = f"Baseline missed ({job})"
     if verdict is Verdict.MISSED:
         message = (f"MISSED: {job} does not meet its stated baseline, {claim}. Expected "
@@ -54,26 +61,54 @@ def annotation(job: str, verdict: Verdict, registry: Registry, observed: dict):
 
 def summary_line(job: str, verdict: Verdict, registry: Registry) -> str:
     gap = registry.known_gaps.get(job)
-    detail = {
-        Verdict.MEETS: "meets its stated baseline",
-        Verdict.MISSED: "does not meet its stated baseline",
-    }.get(verdict)
-    if detail is None:
-        precision = "coarse" if is_coarse(gap.observed) else (
-            f"precise, {len(gap.observed['failing'])} failing")
-        detail = {
-            Verdict.KNOWN_GAP: f"known gap #{gap.issue} ({precision})",
-            Verdict.GAP_FIXED: f"meets its baseline again: remove known gap #{gap.issue}",
-            Verdict.GAP_CHANGED: f"no longer matches known gap #{gap.issue}",
-        }[verdict]
+    if verdict is Verdict.MEETS:
+        detail = "meets its stated baseline"
+    elif verdict is Verdict.MISSED:
+        detail = "does not meet its stated baseline"
+    elif verdict is Verdict.KNOWN_GAP:
+        detail = f"known gap #{gap.issue} ({_precision_label(registry.jobs[job], gap.observed)})"
+    elif verdict is Verdict.GAP_FIXED:
+        detail = f"meets its baseline again: remove known gap #{gap.issue}"
+    else:
+        detail = f"no longer matches known gap #{gap.issue}"
     return f"- `{job}`: **{verdict.value}**, {detail}"
 
 
-def _precision(observed: dict) -> str:
-    if is_coarse(observed):
+def _split(job: Job, observed: dict):
+    """Policy rule 2: (the names that went from no list into `failing`, every other change)."""
+    failing, other = [], []
+    for name, old, new in item_changes(job, observed):
+        if old is None and new == "failing":
+            failing.append(name)
+        else:
+            other.append((name, old, new))
+    return failing, other
+
+
+def _precision_label(job: Job, observed: dict) -> str:
+    failing, other = _split(job, observed)
+    if other:
+        return f"precise, {len(set(failing) | {name for name, _, _ in other})} differing"
+    return f"precise, {len(failing)} failing" if failing else "coarse"
+
+
+def _precision(job: Job, observed: dict) -> str:
+    failing, other = _split(job, observed)
+    if not failing and not other:
         return ("This is a coarse gap: it cannot tell one failure from another with the same "
                 "exit code and counts.")
-    return "Failing: " + "; ".join(observed["failing"]) + "."
+    parts = []
+    if failing:
+        parts.append("Failing: " + "; ".join(failing) + ".")
+    if other:
+        parts.append("Differs from the baseline: "
+                     + "; ".join(f"{name} (expected {_listed(old)}, observed {_listed(new)})"
+                                 for name, old, new in other) + ".")
+    return " ".join(parts)
+
+
+def _listed(key) -> str:
+    return "not listed" if key is None else key
 
 
 def _command(kind: str, title: str, message: str) -> str:

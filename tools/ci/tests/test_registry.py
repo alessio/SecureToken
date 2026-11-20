@@ -502,14 +502,14 @@ class IsCoarseTest(unittest.TestCase):
 
     def test_coarse(self):
         for parser, expect, observed in [
-                ("xctest", SWIFT_EXPECT, coarse_gap()["observed"]),
+                ("xctest", SWIFT_EXPECT, coarse_gap()["observed"]),              # unparsed
                 ("fuzz-json", {"exit": 0, "ok": True, "seed": 32},
-                 {"exit": 1, "ok": False, "seed": 32}),                          # fuzz-json
+                 {"exit": 1, "ok": False, "seed": 32}),
                 ("solc-compile", {"exit": 0, "errors": 0}, {"exit": 0, "errors": 1}),
-                ("exit-only", {"exit": 0}, {"exit": 1}),                        # exit-only
+                ("exit-only", {"exit": 0}, {"exit": 1}),
                 ("e2e-result", E2E_EXPECT,
                  {"exit": 0, "passed": 32, "failed": 0, "failing": []})]:       # a count is off
-            with self.subTest(observed=observed):
+            with self.subTest(parser=parser, observed=observed):
                 self.assertTrue(is_coarse(job(parser, expect), observed))
 
     def test_nightly_gaps_that_name_what_differs_are_precise(self):
