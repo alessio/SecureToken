@@ -14,6 +14,7 @@ change to the token (S2.2, #7).
 5. E1 removes `enroll`'s device-signature check, and nothing else (the Adviser's decision on #37:
    https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516).
 """
+import dataclasses
 import os
 import tempfile
 import unittest
@@ -67,6 +68,11 @@ class LoadMutantsTest(unittest.TestCase):
         [m] = load_mutants(runner(("E7 a mutant", "check();", "")))
         self.assertEqual(m, Mutant(id="E7", name="E7 a mutant", pattern="check();",
                                    replacement=""))
+
+    def test_a_mutant_is_frozen(self):
+        [m] = load_mutants(runner(("E7 a mutant", "check();", "")))
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            m.pattern = "other();"
 
     def test_the_runner_is_read_without_running_it(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -220,6 +226,12 @@ class FunctionBodyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             function_body("interface I {\n    function f() external;\n}\n", "f")
 
+    def test_a_declaration_without_a_body_does_not_take_the_next_body(self):
+        source = ("abstract contract A {\n    function f() external virtual;\n\n"
+                  "    function g() external { h(); }\n}\n")
+        with self.assertRaises(ValueError):
+            function_body(source, "f")
+
     def test_a_name_that_is_not_an_identifier_is_an_error(self):
         # Without the check, an empty name would match an unnamed function, such as a
         # pre-0.6 fallback, and return its body.
@@ -307,6 +319,22 @@ class PatternProblemsTest(unittest.TestCase):
         whole = FIXTURE_TOKEN[FIXTURE_TOKEN.index("function enroll"):FIXTURE_TOKEN.index("\n\n")]
         [problem] = self.problems(mutant("E1", whole))
         self.assertIn("E1", problem)
+
+    def test_a_pattern_that_takes_a_brace_of_the_body_is_not_inside_it(self):
+        # Deleting a brace of the body breaks the build, and the runner reports a mutant that
+        # does not compile as SURVIVED (#8). So the pattern must lie strictly between them.
+        for pattern in ["{\n        check(a);", "mark(a);\n        bump();\n    }"]:
+            with self.subTest(pattern=pattern):
+                self.assertEqual(FIXTURE_TOKEN.count(pattern), 1)
+                [problem] = self.problems(mutant("E1", pattern))
+                self.assertIn("E1", problem)
+                self.assertIn("enroll", problem)
+
+    def test_the_place_is_checked_only_when_the_count_is_1(self):
+        # bump(); occurs in enroll, then in setGuardian (E2's function): the count is the only
+        # problem, even though the first occurrence lies outside setGuardian.
+        [problem] = self.problems(mutant("E2", "bump();"))
+        self.assertIn("pattern count 2", problem)
 
     def test_every_mutant_is_reported(self):
         problems = self.problems(mutant("E1", "missing();"),
