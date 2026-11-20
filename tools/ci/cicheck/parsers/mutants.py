@@ -1,4 +1,5 @@
-"""contracts/run_mutants.py, run unchanged, for the nightly `mutants` job (#23).
+"""contracts/run_mutants.py, run as imported except E1's pattern (S1.3c, #40), for the nightly
+`mutants` job (#23).
 
 Reads the runner's result lines, one per mutant:
 - `KILLED  <id> <description> by <tests>` and `SURVIVED <id> <description>`;

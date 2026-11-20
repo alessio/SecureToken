@@ -1,8 +1,8 @@
 # tools/ci: CI checks
 
-Checks that keep the GitHub Actions workflows safe (#17), and the baseline checker that decides
-whether each CI suite reaches its stated baseline, with a strict registry of known gaps (#22).
-Python standard library only.
+Checks that keep the GitHub Actions workflows safe (#17), the baseline checker that decides
+whether each CI suite reaches its stated baseline, with a strict registry of known gaps (#22), and
+a static check of the mutation runner's patterns (#40). Python standard library only.
 
 ## Usage
 
@@ -12,6 +12,10 @@ PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests
 
 # The workflow lint alone, over the repository's workflows
 PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests -k RepositoryWorkflowsTest
+
+# The mutant pattern check alone, with no Foundry: run it before pushing a change to the token
+# or to contracts/run_mutants.py ("Mutant patterns", below)
+PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests -k test_mutant_patterns
 
 # Run a suite and check its result against its stated baseline in baselines.json
 python3 tools/ci/run_suite.py <job-id> [--cwd DIR] [--registry PATH] [--log PATH] -- <command> [args...]
@@ -168,9 +172,15 @@ flow line), but the table counted 6. (`E2E ERROR` comes with none.) By the Advis
 `expect` to 7 and removed the gap.
 
 S1.3b (#23) added the seven nightly jobs. Their first run registered one gap, observed twice on
-the same commit: `mutants` (#37). `run_mutants.py`'s E1 pattern is the ECDSA-only token's device
-check, which the canonical token does not contain, so the runner skips E1. Rule 2 calls the gap
-coarse, because the `mutants` parser has no `failing` key, but its lists name every mutant.
+the same commit: `mutants` (#37). The imported `run_mutants.py`'s E1 pattern was the ECDSA-only
+token's device check, which the canonical token does not contain, so the runner skipped E1. Rule 2
+called the gap coarse, because the `mutants` parser has no `failing` key, but its lists name every
+mutant. By the Adviser's decision on #37
+(https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516), S1.3c (#40) retargeted
+E1 to the canonical token's device check in `enroll` ("Mutant patterns", below). Its PR's
+`mutants` run killed E1, with E2 to E5, and E6 survived: `GAP_FIXED`
+(https://github.com/alessio/SecureToken/actions/runs/44708444934/job/136193766266). So #40 removed the gap,
+and `main`'s only known gap is `ports-swift` (#33).
 
 ### Parsers (`cicheck.parsers`)
 
@@ -292,8 +302,8 @@ fixture, test-first. If it names failing tests, give it `failing`, and add it to
 | `forge_fail*.txt`, `forge_compile_error.txt`, `xctest_*` | The tools' documented output (forge 1.x, XCTest on macOS), written by hand: neither tool runs here, and no real failing log exists yet |
 | `echidna_pass.txt` | Real `echidna . --format text` output (Echidna 2.4.0, crytic-compile 0.4.2, forge 1.9.0) from #23's first nightly run (https://github.com/alessio/SecureToken/actions/runs/44543025374/job/135626126003). It meets its job's baseline. |
 | `echidna_fail.txt` | Written by hand in that real format: one safety property falsified, one reach property never reached. No real failing log exists yet. |
-| `mutants_fail.txt` | Real `run_mutants.py` output on the canonical token from the same run (https://github.com/alessio/SecureToken/actions/runs/44543025374/job/135626126585): E1 skipped (#37) |
-| `mutants_pass.txt` | `run_mutants.py`'s print statements, with the real mutant names |
+| `mutants_fail.txt` | Real output of the imported `run_mutants.py` on the canonical token from the same run (https://github.com/alessio/SecureToken/actions/runs/44543025374/job/135626126585): E1 skipped (#37) |
+| `mutants_pass.txt` | Real `run_mutants.py` output on the canonical token, with E1 retargeted, from S1.3c's PR run (https://github.com/alessio/SecureToken/actions/runs/44708444934/job/136193766266): the runner's lines from the job log, without their timestamps (#40). It meets its job's baseline. |
 
 Paths are rewritten to `/home/runner/work/SecureToken/SecureToken/...`. If a pinned tool prints
 something else, #5 updates the parser and its fixture from the real log, test-first.
@@ -357,7 +367,7 @@ runs on Linux only (`ubuntu-24.04`), because macOS minutes cost ten times as muc
 |---|---|---|---|
 | `echidna` | `echidna` | Echidna 2.4.0 (the release archive, checked by SHA-256), crytic-compile 0.4.2 from PyPI, Foundry v1.9.0, `npm ci` for the remappings | `echidna . --contract EchidnaTwoFactor --config echidna.yaml --test-limit 50000 --format text --crytic-args=--foundry-compile-all`, in `contracts` |
 | `fuzz-long` (matrix) | `fuzz-long-1` to `fuzz-long-5` | Node from `.nvmrc`, `npm ci` | `node fuzz.js run <seed> 500`, in `packages/e2e-js` (`npm run fuzz:long`, one job per seed) |
-| `mutants` | `mutants` | Foundry v1.9.0, `npm ci`, Python 3.12 | `python3 run_mutants.py`, unchanged, in `contracts`, after a `forge build` |
+| `mutants` | `mutants` | Foundry v1.9.0, `npm ci`, Python 3.12 | `python3 run_mutants.py`, as imported except E1's pattern (#40), in `contracts`, after a `forge build` |
 | `report` | none | `gh` and `jq`, preinstalled | opens or updates the issue `[Bug] Nightly baseline failed` |
 
 - **Triggers.** Daily at 02:43 UTC (`schedule`, before the 03:17 memo-cache reset); by hand
@@ -370,7 +380,8 @@ runs on Linux only (`ubuntu-24.04`), because macOS minutes cost ten times as muc
   the stated run. The archive is checked by `sha256sum --check` before it is unpacked. The pins
   were recorded from the job's first run, where the download also matched GitHub's SHA-256 digest
   of the release asset. Slither is not installed; Echidna warns and runs without it.
-- **The mutation runner** runs unchanged, as a report (S2.4, #8, hardens it). `forge build`
+- **The mutation runner** runs as imported, except E1's pattern (S1.3c, #40), as a report (S2.4,
+  #8, hardens it). `forge build`
   first compiles everything once, so a broken build fails there, not as six survivals, and
   solc's download does not count against the first mutant's 200-second limit. After the suite,
   even when it misses its baseline: `git diff --exit-code -- contracts/src/TwoFactorToken.sol`
@@ -387,6 +398,50 @@ runs on Linux only (`ubuntu-24.04`), because macOS minutes cost ten times as muc
   script with bash against a stub `gh`.
 - **No memo cache.** The lint allows `nightly.yml` to restore it (CLAUDE.md §4: expensive,
   non-gating jobs only), but nothing is memoized yet. S3.4 (#12) may add per-seed fuzz results.
+
+## Mutant patterns (S1.3c, #40)
+
+`contracts/run_mutants.py` applies a mutant by replacing its pattern in the token, and skips a
+mutant whose pattern does not occur exactly once. The nightly job sees a skip only once it runs,
+and it cannot tell a mutant that moved to another function from the intended one: a mutant of the
+shared helper `_checkAuthenticatorSignature` is killed too. `cicheck.mutant_patterns` checks the
+runner's table statically, with no Foundry, and `tests/test_mutant_patterns.py` applies it to the
+committed runner and token in the `test` job, on every pull request and push.
+
+- `load_mutants(runner_source) -> tuple[Mutant, ...]` reads the single top-level
+  `MUTANTS = [...]` with `ast.parse` and `ast.literal_eval`. It never imports or runs the runner,
+  which starts forge as soon as it is loaded. A `Mutant` has `id` (`E1`), `name` (the whole first
+  string), `pattern` and `replacement`. It raises `ValueError` when there is no such assignment
+  or more than one, when the value is not a literal list of 3-tuples of strings, when a name does
+  not start with an id `E<n>` and a space, or when an id repeats.
+- `function_body(source, name) -> (start, end)`: `source[start:end]` is the body of the Solidity
+  function `name`, from its `{` to the matching `}`. Braces, and the declaration itself, count
+  only outside `//` and `/* */` comments and string literals. It raises `ValueError` when
+  `function <name>(` occurs 0 times or more than once, when it has no body, or when the braces do
+  not balance.
+- `pattern_problems(mutants, token_source, scopes) -> list[str]` returns one line per problem,
+  each starting with the mutant's id, or `[]`. `scopes` maps each id to the function it changes.
+  The problems are: a pattern that does not occur exactly once (the runner's
+  `pattern count N, skipped`), a replacement equal to its pattern, a mutant with no entry in
+  `scopes`, a function that the token does not define exactly once, and, when the pattern occurs
+  once, a pattern that does not lie entirely inside that function's body. Every mutant is
+  checked.
+
+The test's table (`SCOPES`):
+
+| Mutant | Function |
+|---|---|
+| E1, E2, E3, E4 | `enroll` |
+| E5 | `setGuardian` |
+| E6 | `secureTransfer` |
+
+- **A new mutant** fails the test until its function is added to the table.
+- **E1 stays in `enroll`.** It deletes `enroll`'s call
+  `_checkAuthenticatorSignature(authenticator_, _hashTypedDataV4(structHash), deviceSig);`, never
+  the shared helper, which `_authorize` also calls (the decision on #37). The test also checks
+  that applying E1 removes the only such call from `enroll`'s body and leaves the rest of the
+  token byte for byte. If S2.2 (#7) changes that call, the same PR retargets E1 and keeps this
+  test green, with an `S2.2 (#7): …` reason in the manifest.
 
 ## Known-gap policy
 
