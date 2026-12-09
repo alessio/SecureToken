@@ -1,13 +1,14 @@
 # tools/deps: dependency pins
 
 Checks that the JS and Solidity dependencies (S1.2, #4) and the Kotlin, Swift and Rust port
-dependencies (S1.2b, #21) are pinned. Python 3.11 or later (for `tomllib`), standard library only.
+dependencies (S1.2b, #21) are pinned, and that the npm overrides for transitive security fixes are
+exact and scoped (S1.2c, #52). Python 3.11 or later (for `tomllib`), standard library only.
 
 ## Layout
 
 | File | Pins |
 |---|---|
-| `package.json` (root) | npm workspaces: `packages/authenticator-core`, `packages/e2e-js`, `apps/console`, `research/pending-enroll`. OpenZeppelin 5.0.2 is also a dependency of the root itself. |
+| `package.json` (root) | npm workspaces: `packages/authenticator-core`, `packages/e2e-js`, `apps/console`, `research/pending-enroll`. OpenZeppelin 5.0.2 is also a dependency of the root itself. Its `overrides` pin two transitive packages (see "Overrides"). |
 | `package-lock.json` (root) | Every JS and Solidity package, with an integrity hash. The only lockfile in the repository. The Lockfiles workflow generates it. |
 | `.npmrc` | `save-exact=true` (new dependencies are saved as exact versions) and `install-strategy=hoisted` (one copy of each package, at the root). |
 | `.nvmrc` | The Node.js version CI uses (`actions/setup-node`'s `node-version-file`). |
@@ -96,7 +97,8 @@ Only files that git tracks count. A local `node_modules` or an uncommitted lockf
 | One version | A dependency has the same spec in every `package.json`. |
 | Workspaces | Every tracked `package.json` is the root or one of its workspaces, so the lockfile pins it. |
 | One lockfile | The root `package-lock.json` is committed, and there is no other `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. |
-| Lockfile | `lockfileVersion` is 3, and `packages[""].workspaces` equals the root's `workspaces`. Each direct dependency of the root and of each workspace has one entry, `node_modules/<name>`, whose `version` is its spec, and no nested copy anywhere. Every other entry has a `resolved` URL under `https://registry.npmjs.org/` and an `integrity` value, except the workspace directories and their links (`"link": true`). |
+| Overrides | Only the root `package.json` has `overrides`; a workspace's is reported. Each override is `{"<parent>": {"<package>": "<exact version>"}}`: two bare package names, without an `@version` selector, and an exact version. A global override, a `"."` key, a `$` reference, deeper nesting and an empty parent object are reported. `<package>` is not a direct dependency of the root or of a workspace. See "Overrides". |
+| Lockfile | `lockfileVersion` is 3, and `packages[""].workspaces` equals the root's `workspaces`. Each direct dependency of the root and of each workspace has one entry, `node_modules/<name>`, whose `version` is its spec, and no nested copy anywhere. Every other entry has a `resolved` URL under `https://registry.npmjs.org/` and an `integrity` value, except the workspace directories and their links (`"link": true`). For each override, every copy of the parent lists the package in its `dependencies` or `optionalDependencies`, and the copy of the package that Node resolves from it has the override's version. |
 | Foundry | Every tracked `foundry.toml` sets, in `[profile.default]`, `solc_version = "0.8.24"`, `remappings = ["@openzeppelin/=<up>/node_modules/@openzeppelin/"]` and `allow_paths = ["<up>/node_modules"]`, where `<up>` is `..` once per component of the project directory. |
 | Kotlin packages | `ports/kotlin/apt-packages.txt` is committed and lists exactly the eight packages above. Each line is `name=version`: a Debian package name and one exact Debian version, with no range, wildcard, release or whitespace. There are no blank or comment lines, no repeated names, and the lines are sorted by name. |
 | Kotlin jar | `ports/kotlin/maven-jars.txt` is committed and lists exactly the json-lib 2.4 `jdk15` jar. Each line is a SHA-256 in 64 lower-case hex digits, two spaces, and a relative path in the Maven repository layout, `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`, whose file name matches its artifact and version directories. An absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range (`[`, `(`, `,`) or floating (`LATEST`, `RELEASE`) version, blank and comment lines, a repeated path and unsorted lines are reported. The checker cannot know the hash; CI's `sha256sum --check --strict` checks it against the jar. It does reject a placeholder, one hex digit 64 times (such as 64 zeros), which no real SHA-256 is. |
@@ -146,7 +148,54 @@ resolves from that lockfile, prunes those entries, and commits again. This happe
 PR #25 bootstrapped the lockfile.
 
 To change a dependency, edit the `package.json` with an exact version, push, and pull the bot's
-lockfile commit. Review the lockfile diff like any other change.
+lockfile commit. Review the lockfile diff like any other change. To take a security fix in a
+transitive package, see "Overrides".
+
+## Overrides
+
+An npm `overrides` entry in the root `package.json` takes a security fix in a transitive package
+when its parent, the package that depends on it, cannot move (S1.2c, #52; Adviser decision on #42).
+The Lockfiles workflow never bumps a transitive version that is already locked, so without an
+override such a fix has no path. The rules:
+
+1. **Only the root `package.json` has `overrides`.** npm ignores a workspace's `overrides`.
+   `check_pins.py` reports one anyway, so that nobody believes it applies.
+2. **Each override names one parent and one package:**
+   `"overrides": {"<parent>": {"<package>": "<exact version>"}}`. Both are bare package names,
+   without an `@version` selector, and the version is exact (`is_exact_version`). These are not
+   allowed: a global override such as `{"tmp": "0.2.6"}`, which would silently retarget every
+   other dependent of tmp; a `"."` key; a `$` reference; deeper nesting; an empty parent object.
+3. **`<package>` is not a direct dependency** of the root or of a workspace. A direct dependency
+   is pinned in its own `package.json`.
+4. **The lockfile resolves it.** In `package-lock.json`, every copy of `<parent>` lists
+   `<package>` in its `dependencies` or `optionalDependencies`, and the copy of `<package>` that
+   Node resolves from that parent has the override's version. Node looks in
+   `<parent key>/node_modules/<package>` first, then in each enclosing `node_modules`, up to
+   `node_modules/<package>`. The parent's own entry keeps its spec: solc's still lists
+   `"tmp": "0.0.33"`.
+5. **Every override has a row in the table below**, with its advisories and issue, why the parent
+   is not moved instead, and when to remove it. `tests/test_tree.py` checks that the table and the
+   root `overrides` list the same parents, packages and versions.
+6. **Use an override only to take a security fix in a transitive package**, at the lowest version
+   that fixes every open advisory on that package. Remove it in the PR that moves the parent to a
+   version whose own dependency is fixed, or that removes the parent.
+
+`check_pins.py` checks rules 1 to 4, so the Lockfiles `commit` job applies rule 4 to a generated
+lockfile before it commits it. To add or remove an override, change the root `package.json` and
+this table in one PR, push, and pull the bot's lockfile commit.
+
+| Parent | Package | Version | Fixes | Why not move the parent | Remove when |
+|---|---|---|---|---|---|
+| `ethers` | `ws` | `8.23.0` | GHSA-37g9-w4hg-h9qr, fixed in 8.23.0: the copy of ws under ethers in Dependabot alert 17. #42 | ethers 6.17.0 pins ws at exactly 8.21.0. A newer ethers, if one even pins a fixed ws, would change the library that every JS suite and the console's browser bundle run. | ethers moves to a version that pins ws 8.23.0 or later, or ethers is removed |
+| `solc` | `tmp` | `0.2.6` | Dependabot alert 9 (GHSA-52f5-9888-hmc6, fixed in 0.2.4) and alert 15 (GHSA-ph9p-34f9-6g65, fixed in 0.2.6). #42 | solc 0.8.24 pins tmp at exactly 0.0.33, and solc's version is the compiler version, which the token pins. | solc moves to a version that needs a fixed tmp, or solc is removed |
+
+Neither copy is reachable from the repository's code (#42). solc-js uses tmp only in its
+SMT-solver helper, which none of the `solc.compile` callers enables. Nothing uses ethers'
+`WebSocketProvider` or `ws`, and the console's browser bundle is ethers' `dist/ethers.js`, which has
+no Node imports. tmp 0.2.6 still has `tmp.fileSync({ postfix })`, which solc-js calls, and needs
+Node 14.14 or later (CI runs the version in `.nvmrc`). ws 8.23.0 is a minor release within ethers'
+own major version 8. ganache's own copy of ws (8.13.0, also under alert 17) is not overridden: it is
+accepted until S1.5a to S1.5d replace ganache (#42).
 
 ## Pinning the ports' toolchains and packages
 
@@ -177,8 +226,16 @@ the `forge --version` step of that run, then pin `version: vX.Y.Z`.
 ## Public interface
 
 - `depcheck.npm`: `floating_specs(package_json)`, `version_conflicts(packages)` and
-  `lockfile_problems(lock, root, workspaces)`, plus `is_exact_version`, `dependency_specs` and
-  `declarations`.
+  `lockfile_problems(lock, root, workspaces)`, which also applies rule 4 of "Overrides" to
+  `override_entries(root)`; plus `is_exact_version`, `dependency_specs` and `declarations`.
+- `depcheck.npm`, overrides (S1.2c, #52):
+  - `override_entries(package_json)`: the sorted `(parent, package, version)` triples of the
+    well-formed two-level entries in `overrides` (rule 2's form), and `[]` when there is no
+    `overrides`. It raises `InputError` when `overrides` is not a JSON object, and leaves every
+    other shape to `override_problems`.
+  - `override_problems(root, workspaces)`: rules 1 to 3, where `root` is the root `package.json`
+    and `workspaces` maps each workspace directory to its `package.json`. Each problem names its
+    file.
 - `depcheck.foundry`: `config_problems(config, project_dir)` (with `config` from `tomllib`),
   `root_from(project_dir)` and `SOLC_VERSION`.
 - `depcheck.ports`: `apt_pin_problems(text)`, `apt_names(text)` and `KOTLIN_APT_PACKAGES`;
@@ -187,7 +244,8 @@ the `forge --version` step of that run, then pin `version: vX.Y.Z`.
   plus `swift_pin_problems(package_swift, resolved)`; and `swift_dependencies(package_swift)` and
   `package_identity(url)`.
 - `depcheck.tree`: `check_tree(root, lockfile=None, swift_resolved=None)`, the committed-tree check
-  that `check_pins.py` runs, which returns a `TreeReport`.
+  that `check_pins.py` runs, which returns a `TreeReport`. It reports `override_problems` with the
+  other `package.json` problems.
 - `depcheck.InputError`: input that cannot be checked.
 
 Every check returns a list of problems. An empty list means it passed.
