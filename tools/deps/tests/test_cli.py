@@ -3,6 +3,9 @@
 Exit codes: 0 when clean, 1 when it prints problems (one per line), 2 for unusable input.
 By default it checks the committed tree; `--lockfile PATH` checks another lockfile instead, and
 `--swift-resolved PATH` another Package.resolved.
+
+Overrides (S1.2c, #52), test case 4: `check_tree` and `check_pins.py` report the override rules
+with the other package.json problems, and the lockfile rule with the other lockfile problems.
 """
 import io
 import json
@@ -14,10 +17,12 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from depcheck.cli import main
+from depcheck.tree import check_tree
 from fixture import (
-    JAR_SHA256, JSON_LIB_JAR, KOTLIN_APT, KOTLIN_JARS, KOTLIN_MAVEN, KOTLIN_PACKAGES, SWIFT_MANIFEST,
+    JAR_SHA256, JSON_LIB_JAR, KOTLIN_APT, KOTLIN_JARS, KOTLIN_MAVEN, KOTLIN_PACKAGES, OVERRIDES, SWIFT_MANIFEST,
     SWIFT_PACKAGES, SWIFT_RESOLVED, WORKSPACE_DIR, apt_packages_text, git_tree, good_lock, good_tree,
-    maven_jars_text, package_resolved, package_swift, workspace_package, write_tree,
+    maven_jars_text, overridden_lock, overridden_root_package, package_resolved, package_swift,
+    registry_entry, workspace_package, write_tree,
 )
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -356,6 +361,71 @@ class CliTest(unittest.TestCase):
         result = subprocess.run([sys.executable, script, "--root", self.root],
                                 capture_output=True, text=True, cwd=self.etc)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+    # Overrides (S1.2c, #52), test case 4
+
+    def overridden_tree(self, root=None, lock=None, **changes):
+        """The good tree with the root's `OVERRIDES` and a lockfile that applies them, then `changes`."""
+        root = overridden_root_package() if root is None else root
+        lock = overridden_lock() if lock is None else lock
+        self.tree(**{"package.json": json.dumps(root), "package-lock.json": json.dumps(lock), **changes})
+
+    def test_check_tree_passes_good_overrides(self):
+        self.overridden_tree()
+        self.assertEqual(check_tree(self.root).problems, [])
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0, out)
+
+    def test_check_tree_reports_overrides_in_a_workspace(self):
+        package = workspace_package()
+        package["overrides"] = OVERRIDES
+        self.overridden_tree(**{WORKSPACE_DIR + "/package.json": json.dumps(package)})
+        problems = check_tree(self.root).problems
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith(WORKSPACE_DIR + "/package.json: "), problems)
+        self.assertIn("overrides", problems[0])
+
+    def test_check_pins_exits_one_and_prints_a_ranged_override(self):
+        root = overridden_root_package()
+        root["overrides"]["solc"]["tmp"] = "^0.2.6"
+        self.overridden_tree(root=root)
+        script = os.path.join(TOOL_DIR, "check_pins.py")
+        result = subprocess.run([sys.executable, script, "--root", self.root],
+                                capture_output=True, text=True, cwd=self.etc)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        [line] = [x for x in result.stdout.splitlines() if "^0.2.6" in x]
+        self.assertTrue(line.startswith("package.json: "), line)
+        self.assertIn("overrides.solc.tmp", line)
+
+    def test_check_tree_reports_an_override_the_lockfile_does_not_apply(self):
+        lock = overridden_lock()
+        lock["packages"]["node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.overridden_tree(lock=lock)
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if "0.0.33" in x]
+        self.assertTrue(line.startswith("package-lock.json: node_modules/tmp: "), line)
+
+    def test_lockfile_option_applies_the_overrides_to_that_file(self):
+        # What the Lockfiles commit job runs on the generated lockfile before it commits it.
+        self.overridden_tree()
+        lock = overridden_lock()
+        lock["packages"]["node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        path = self.other_lockfile(lock)
+        code, out, _ = self.run_cli("--lockfile", path)
+        self.assertEqual(code, 1)
+        [line] = [x for x in out.splitlines() if "0.0.33" in x]
+        self.assertTrue(line.startswith(path + ": node_modules/tmp: "), line)
+
+    def test_root_overrides_that_are_not_an_object_are_unusable(self):
+        root = overridden_root_package()
+        root["overrides"] = []
+        self.overridden_tree(root=root)
+        code, _, err = self.run_cli()
+        self.assertEqual(code, 2)
+        self.assertIn("package.json", err)
+        self.assertIn("overrides", err)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,10 @@
 8. The four Foundry projects pass `config_problems`.
 
 Test case 7 stays red until the Lockfiles workflow commits package-lock.json.
+
+Overrides (S1.2c, #52), test case 5: the root package.json has exactly the two overrides, the
+README's "Overrides" table lists exactly them, and the committed lockfile resolves solc's tmp to
+0.2.6 and ethers' ws to 8.23.0. The lockfile part stays red until the Lockfiles workflow commits it.
 """
 import json
 import posixpath
@@ -16,7 +20,7 @@ import unittest
 from pathlib import Path
 
 from depcheck.foundry import config_problems
-from depcheck.npm import floating_specs, lockfile_problems, version_conflicts
+from depcheck.npm import floating_specs, lockfile_problems, override_entries, override_problems, version_conflicts
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -28,7 +32,12 @@ ROOT_PACKAGE = {
                    "projects. package-lock.json pins every version.",
     "workspaces": WORKSPACES,
     "dependencies": {"@openzeppelin/contracts": "5.0.2"},
+    "overrides": {"ethers": {"ws": "8.23.0"}, "solc": {"tmp": "0.2.6"}},
 }
+OVERRIDES = [("ethers", "ws", "8.23.0"), ("solc", "tmp", "0.2.6")]
+README = "tools/deps/README.md"
+OVERRIDES_HEADING = "## Overrides"
+OVERRIDES_COLUMNS = ["Parent", "Package", "Version", "Fixes", "Why not move the parent", "Remove when"]
 NPMRC = ["save-exact=true", "install-strategy=hoisted"]
 NODE_MAJOR = 22
 PINS = {"ethers": "6.17.0", "ganache": "7.9.2", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
@@ -56,6 +65,29 @@ def read_text(rel):
 
 def read_json(rel):
     return json.loads(read_text(rel))
+
+
+def overrides_table(text):
+    """The header and the rows of the first table in the README section `OVERRIDES_HEADING`, each a
+    list of cells with surrounding whitespace and backticks removed."""
+    lines = text.splitlines()
+    if lines.count(OVERRIDES_HEADING) != 1:
+        raise AssertionError(f"{README} needs exactly one {OVERRIDES_HEADING!r} heading")
+    section = []
+    for line in lines[lines.index(OVERRIDES_HEADING) + 1:]:
+        if line.startswith("## "):
+            break
+        section.append(line)
+    table = []
+    for line in section:
+        if line.startswith("|"):
+            table.append(line)
+        elif table:
+            break  # the end of the first table
+    if len(table) < 2:
+        raise AssertionError(f"no table under {OVERRIDES_HEADING!r} in {README}")
+    cells = [[c.strip().strip("`") for c in row.strip().strip("|").split("|")] for row in table]
+    return cells[0], cells[2:]
 
 
 class RootFilesTest(unittest.TestCase):
@@ -124,6 +156,51 @@ class LockfileTest(unittest.TestCase):
         root = read_json("package.json")
         workspaces = {w: read_json(w + "/package.json") for w in root["workspaces"]}
         self.assertEqual(lockfile_problems(read_json("package-lock.json"), root, workspaces), [])
+
+
+class OverridesTest(unittest.TestCase):
+    """S1.2c test case 5 (the lockfile part is red until the Lockfiles workflow commits it)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = read_json("package.json")
+        cls.workspaces = {w: read_json(w + "/package.json") for w in cls.root["workspaces"]}
+
+    def test_root_has_exactly_the_two_overrides(self):
+        self.assertEqual(override_entries(self.root), OVERRIDES)
+
+    def test_overrides_follow_the_rule(self):
+        self.assertEqual(override_problems(self.root, self.workspaces), [])
+
+    def test_readme_table_lists_exactly_the_root_overrides(self):
+        header, rows = overrides_table(read_text(README))
+        self.assertEqual(header, OVERRIDES_COLUMNS)
+        self.assertEqual(sorted(tuple(row[:3]) for row in rows), override_entries(self.root))
+
+    def test_each_readme_row_gives_advisories_issue_reason_and_removal(self):
+        _, rows = overrides_table(read_text(README))
+        for row in rows:
+            with self.subTest(row=row[:3]):
+                self.assertEqual(len(row), len(OVERRIDES_COLUMNS), row)
+                self.assertTrue(all(row), f"every cell is filled: {row}")
+                self.assertRegex(row[3], r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", "the advisories it fixes")
+                self.assertRegex(row[3], r"#\d+", "the issue")
+
+    def test_committed_lockfile_resolves_the_overrides(self):
+        packages = read_json("package-lock.json")["packages"]
+        for parent, package, version in OVERRIDES:
+            with self.subTest(parent=parent, package=package):
+                copies = sorted(k for k in packages if k == f"node_modules/{parent}"
+                                or k.endswith(f"/node_modules/{parent}"))
+                self.assertEqual(copies, [f"node_modules/{parent}"], "one copy, at the root")
+                entry = packages[f"node_modules/{parent}"]
+                depends = {**entry.get("dependencies", {}), **entry.get("optionalDependencies", {})}
+                self.assertIn(package, depends, f"{parent} depends on {package}")
+                # Node looks in the parent's own node_modules first, then in the root's.
+                nested = f"node_modules/{parent}/node_modules/{package}"
+                resolved = nested if nested in packages else f"node_modules/{package}"
+                self.assertIn(resolved, packages)
+                self.assertEqual(packages[resolved]["version"], version, resolved)
 
 
 class FoundryConfigTest(unittest.TestCase):

@@ -63,6 +63,28 @@ def good_lock():
     }
 
 
+# One exact, scoped override (S1.2c, #52): solc's tmp at 0.2.6.
+OVERRIDES = {"solc": {"tmp": "0.2.6"}}
+
+
+def overridden_root_package():
+    """`root_package()` with `OVERRIDES`."""
+    root = root_package()
+    root["overrides"] = copy.deepcopy(OVERRIDES)
+    return root
+
+
+def overridden_lock():
+    """`good_lock()` plus solc, which depends on tmp at exactly 0.0.33, and tmp at 0.2.6: how npm locks
+    `OVERRIDES`. The dependent keeps its own spec, and the copy it resolves has the override's version."""
+    lock = good_lock()
+    solc = registry_entry("solc", "0.8.24")
+    solc["dependencies"] = {"tmp": "0.0.33"}
+    lock["packages"]["node_modules/solc"] = solc
+    lock["packages"]["node_modules/tmp"] = registry_entry("tmp", "0.2.6")
+    return lock
+
+
 def foundry_config(up):
     """A good `tomllib` config for a project `up` levels below the root (`up` is "..", "../..")."""
     return {
