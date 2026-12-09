@@ -20,15 +20,21 @@ Flow: **proposal → plan → research/specs → implementation PR → review �
 Each PR closes exactly one `type:spec` issue (`Closes #N`).
 
 ## 2. Roles (threads)
-Each role runs as its own Claude Code session ("thread"), and is also defined as a subagent in `.claude/agents/`.
+Each role runs as its own Claude Code session ("thread"). Its instructions are the skill `skills/<role>/SKILL.md`, and its log of rules and decisions is `skills/<role>/tasks.md`. The table below is the authority for each role's model and effort.
 
-| Role | Agent | Model / effort | Does |
+| Role | Skill | Model / effort | Does |
 |---|---|---|---|
 | **Adviser** | `adviser` | Opus, xhigh | Solves hard problems for any thread, posts proposals, plans and suggestions to issues, delegates to other roles |
 | ↳ Helper | `helper` | Opus, max | Simpler tasks the Adviser delegates (triage, summaries, lookups) |
 | **Researcher** | `researcher` | Opus, max | Solves specific problems and turns plans into `type:spec` issues |
 | **Implementer** | `implementer` | Opus, xhigh | Writes code, tests and docs from specs, opens PRs |
 | **Reviewer** | `reviewer` | Opus, max | Reviews PRs critically and merges them (separate thread from the implementer) |
+
+### Skills (`skills/`)
+`skills/` is the single source for every skill. `.claude/skills` is a symlink to it, so Claude Code discovers them. Each skill has a `SKILL.md` (instructions) and a `tasks.md` (an append-only log: new entries go at the top of Open, nothing is deleted).
+
+- **Role skills:** `adviser`, `helper`, `researcher`, `implementer`, `reviewer`. A thread loads its role skill first.
+- **Domain skills:** `business-logic` (the product rules), `coding-standards-and-testing`, `best-practice`. Load the ones a task touches.
 
 Any thread that hits a hard problem consults the Adviser by commenting on the issue with `` `@adviser` `` written inside backticks (a bare `@adviser` is a real GitHub mention), adding the `role:adviser` label, and, where possible, messaging the Adviser session.
 
