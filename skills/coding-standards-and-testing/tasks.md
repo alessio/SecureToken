@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### T-012 [decision] Repo layout and CI after Phase 1
+- Source: plan #1, PRs #18 to #43 (2026-11), skills update 2026-12-09
+- Detail: The ZIP layout (`foundry/`, `js/`, two contract copies) is gone. The canonical token is `contracts/src/`, the JS tooling lives in `packages/` and `apps/`, and every suite runs in CI against `tools/ci/baselines.json`. Mutant E1 was retargeted to the canonical token (#40). E6's survival is accepted (#37, decision 2); making a compile failure distinguishable from a survival is #8. T-001 and T-004 are tracked by #8.
+- Status: open
+
 ### T-011 [rule] Exploit scenarios are regression tests
 - Source: Attack vector analysis 2026-12-04, poc_attacks.js
 - Detail: Keep poc_attacks.js (and its v6 port) in js/. Each fixed scenario must report NOT CONFIRMED (blocked). Run it with npm test.
@@ -51,22 +56,22 @@ Entry format:
 - Status: open
 
 ### T-001 [gap] Enrollment tests assert only that a call reverts
-- Source: `foundry/test/EnrollmentTest.t.sol` (for example `test_enrollRejectsOtherSubmitter`), README "Limits"
+- Source: `contracts/test/EnrollmentTest.t.sol` (for example `test_enrollRejectsOtherSubmitter`), README "Limits"
 - Detail: The rejection tests check that a call reverts, not which custom error fires. Change them to expect the specific error selector, so a wrong rejection reason fails the test.
 - Status: open
 
 ### T-002 [gap] Mutant E6 survives
-- Source: README "Results", `foundry/run_mutants.py`
+- Source: README "Results", `contracts/run_mutants.py`
 - Detail: Removing the `Locked` check in `secureTransfer` is not caught, because `_authorize` still rejects a Locked account. Decide one of two things: keep the explicit check and add a test that expects the `Locked` selector on that path, or remove the redundant check. Record the choice as a decision.
 - Status: open
 
 ### T-003 [gap] Echidna harness does not exercise production enrollment
-- Source: README "Echidna", `foundry/test/echidna/TokenUnderTest.sol`
+- Source: README "Echidna", `contracts/test/echidna/TokenUnderTest.sol`
 - Detail: `TokenUnderTest` sets enrollment state directly because Echidna cannot produce EIP-712 signatures. Production enrollment is covered only by Foundry and the Node tests. Keep that stated wherever Echidna results are reported.
 - Status: open
 
 ### T-004 [gap] Mutant list is small for the safety checks in the contract
-- Source: `foundry/run_mutants.py`
+- Source: `contracts/run_mutants.py`
 - Detail: Only E1 to E6 exist. Add a mutant for each of these checks: `secureTransfer` deadline, nonce consume in `_authorize`, `cancelRecovery` veto cap, `executeRecovery` delay, and `setBackup` collision check.
 - Status: open
 
@@ -76,7 +81,7 @@ Entry format:
 - Status: open
 
 ### T-006 [gap] The mutant runner skips silently on pattern mismatch
-- Source: `foundry/run_mutants.py`
+- Source: `contracts/run_mutants.py`
 - Detail: A mutant whose search text does not match exactly once is printed as skipped and does not fail the run. Make the runner exit non-zero when any mutant is skipped, so a stale pattern cannot hide a gap.
 - Status: open
 

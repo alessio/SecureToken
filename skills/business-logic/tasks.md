@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### B-017 [gap] EIP-7702-delegated device keys
+- Source: plan #1 findings, #7 (2026-11), skills update 2026-12-09
+- Detail: The canonical token chooses ECDSA or ERC-1271 by the authenticator's code at check time. An EOA device that gains an EIP-7702 delegation is then judged by the delegate. #7 records the authenticator kind at set time and rejects delegated EOAs. Rules R3, R6 and R7 depend on it.
+- Status: open
+
 ### B-016 [lesson] Recovery wait under a wallet-key thief
 - Source: Attack vector analysis 2026-12-04, L-7
 - Detail: With the device lost and no backup, three wallet vetoes stretch recovery to 15 times the delay (30 days at the 2-day minimum). Keep this bound documented and tested.
@@ -85,11 +90,6 @@ Entry format:
 - Detail: Recovery needs an enrolled account, so tokens stay Locked forever if the device is lost before enrollment. An issuer rescue path would need a trusted party. Decide whether one is in scope.
 - Status: open
 
-### B-003 [gap] Contract wallets cannot be the authenticator
-- Source: README "Limits"
-- Detail: The authenticator must be an EOA. Supporting contract wallets needs an ERC-1271 validation path, which is absent. Decide whether it is in scope.
-- Status: open
-
 ### B-004 [question] Does a role change cancelling a pending recovery match intent?
 - Source: `setGuardian`, `setBackup`, `setAuthenticator`
 - Detail: A device-signed change to the guardian or backup deletes a pending recovery without spending a veto. The authenticator change also resets the veto count. Confirm this is intended, because the owner can cancel a recovery without using a veto.
@@ -107,4 +107,8 @@ Entry format:
 
 ## Closed
 
-(none yet)
+### B-003 [gap] Contract wallets cannot be the authenticator
+- Source: README "Limits"
+- Detail: The authenticator must be an EOA. Supporting contract wallets needs an ERC-1271 validation path, which is absent. Decide whether it is in scope.
+- Resolution: The canonical token kept in Phase 1 (plan #1, decision 2) has an ERC-1271 path, so contract wallets can be the authenticator. The EIP-7702 flaw in that path is tracked by #7 and B-017.
+- Status: superseded

@@ -5,7 +5,7 @@ description: Business rules of the TwoFactorToken design: Locked by default, dev
 
 # Business logic
 
-These are the product rules. The README "Rules" and "Limits" sections state them for people. The contract states them for the machine. Both must agree.
+These are the product rules. The README (`docs/secure-erc20-README.md`) "Rules" and "Limits" sections state them for people. The contract states them for the machine. Both must agree.
 
 Read `tasks.md` in this folder first. Open decisions there may change a rule.
 
@@ -38,7 +38,7 @@ Tests and mutants check behaviour, not these numbers. When you change a rule, up
 
 ## Invariants the rules must keep
 
-These are the Foundry invariants in `foundry/test/TwoFactorInvariants.t.sol`. If you change a rule, update its invariant first.
+These are the Foundry invariants in `contracts/test/TwoFactorInvariants.t.sol`. If you change a rule, update its invariant first.
 
 | Invariant | What it keeps true | Rules |
 |---|---|---|
@@ -69,7 +69,7 @@ The README states these. They are not bugs. Changing one is a product decision, 
 - A thief who holds the wallet key before enrollment can enroll their own device and guardian.
 - A lost device before enrollment leaves the tokens Locked permanently. There is no issuer rescue path.
 - Plain transfers are disabled for everyone. Every spend needs a device signature.
-- The authenticator must be an EOA. A contract wallet cannot validate as the device, because there is no ERC-1271 path.
+- The canonical token (`contracts/src/TwoFactorToken.sol`) accepts a contract authenticator through ERC-1271 (`_checkAuthenticatorSignature`), for example the enterprise M-of-N policy. Its known flaw is that an EOA device that later gains an EIP-7702 delegation is judged by the delegate's `isValidSignature`; the fix is #7. Until #7 lands, treat EIP-7702-delegated device keys as unsafe.
 - Recovery needs an enrolled account with a guardian. A Locked account cannot recover.
 
 ## Procedure for a rule change
