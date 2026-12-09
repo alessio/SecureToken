@@ -3,7 +3,12 @@
 `load(path)` returns a Registry, or raises RegistryError on any schema problem: run_suite.py and
 audit_gaps.py then exit 2. A job holds its parser, its stated baseline (`expect`), the claim and
 the file that states it. A known gap holds the open `type:bug` issue, the exact `observed` result
-and the reason. `is_coarse(observed)` is false only when `observed` names failing tests.
+and the reason.
+
+Policy rule 2, as amended by decision 3 on #37 (#41): `item_changes(job, observed)` lists each
+test, property or mutant whose list of names differs between the job's `expect` and `observed`,
+and `is_coarse(job, observed)` is true when there is none: when `observed` is unparsed, or its
+parser names nothing, or only a count or the exit code is off.
 
 S1.3b (#23) adds the nightly parsers: `echidna`, whose `compared` has no `exit`, so neither has its
 `expect`, and `mutants`. Both are contract parsers, so an unparsed gap on either is rejected.
@@ -15,7 +20,7 @@ import tempfile
 import unittest
 
 from cicheck.registry import (
-    CONTRACT_PARSERS, Gap, Job, Registry, RegistryError, is_coarse, load, loads)
+    CONTRACT_PARSERS, Gap, Job, Registry, RegistryError, is_coarse, item_changes, load, loads)
 
 FORGE_EXPECT = {"exit": 0, "passed": 42, "failed": 0, "skipped": 0, "invariant_runs": [256],
                 "failing": []}
@@ -374,20 +379,157 @@ class NightlyParsersTest(unittest.TestCase):
         self.assertRejected(data, "exit")
 
 
+def job(parser, expect):
+    """A Job with `parser` and `expect`, as the registry loads it."""
+    return Job(parser, copy.deepcopy(expect), "stated", "docs/secure-erc20-README.md")
+
+
+# The committed `mutants` expect, and the #37 gap's `observed`: E1's pattern did not occur in the
+# canonical token, so the runner skipped E1. #40 removed that gap (df518dd has it).
+MUTANTS_37_EXPECT = {"exit": 0, "killed": ["E1", "E2", "E3", "E4", "E5"], "survived": ["E6"],
+                     "skipped": []}
+MUTANTS_37_OBSERVED = {"exit": 0, "killed": ["E2", "E3", "E4", "E5"], "survived": ["E6"],
+                       "skipped": ["E1"]}
+MUTANTS_JOB = job("mutants", MUTANTS_37_EXPECT)
+ECHIDNA_JOB = job("echidna", ECHIDNA_EXPECT)
+# echidna_supply_constant is falsified.
+ECHIDNA_SUPPLY_FAILED = {"passing": ["echidna_delay_bounded"],
+                         "failed": ["echidna_reach_backup_veto", "echidna_supply_constant"]}
+
+
+class ItemChangesTest(unittest.TestCase):
+    """#41, test case 2: `item_changes(job, observed)` lists each name whose list differs.
+
+    Each change is `(name, expected_list, observed_list)`, sorted by name; None means that the
+    name is in none of the parser's lists of names on that side.
+    """
+
+    def test_the_37_gap(self):
+        self.assertEqual(item_changes(MUTANTS_JOB, MUTANTS_37_OBSERVED),
+                         [("E1", "killed", "skipped")])
+
+    def test_an_echidna_property_that_failed(self):
+        self.assertEqual(item_changes(ECHIDNA_JOB, ECHIDNA_SUPPLY_FAILED),
+                         [("echidna_supply_constant", "passing", "failed")])
+
+    def test_a_new_mutant_and_a_missing_one(self):
+        new = dict(MUTANTS_37_EXPECT, survived=["E6", "E7"])
+        self.assertEqual(item_changes(MUTANTS_JOB, new), [("E7", None, "survived")])
+        missing = dict(MUTANTS_37_EXPECT, killed=["E1", "E2", "E4", "E5"])
+        self.assertEqual(item_changes(MUTANTS_JOB, missing), [("E3", "killed", None)])
+        both = dict(MUTANTS_37_EXPECT, killed=["E1", "E2", "E4", "E5"], survived=["E6", "E7"])
+        self.assertEqual(item_changes(MUTANTS_JOB, both),
+                         [("E3", "killed", None), ("E7", None, "survived")])
+
+    def test_a_failing_parser_names_each_failing_test(self):
+        self.assertEqual(item_changes(job("e2e-result", E2E_EXPECT), precise_gap()["observed"]),
+                         [("a signature from a different key is rejected (succeeded)", None,
+                           "failing")])
+        observed = dict(FORGE_EXPECT, exit=1, passed=40, failed=2,
+                        failing=["test/A.t.sol:A::test_a()", "test/B.t.sol:B::test_b()"])
+        self.assertEqual(item_changes(job("forge", FORGE_EXPECT), observed),
+                         [("test/A.t.sol:A::test_a()", None, "failing"),
+                          ("test/B.t.sol:B::test_b()", None, "failing")])
+
+    def test_an_unparsed_observed_has_no_changes(self):
+        unparsed = coarse_gap()["observed"]
+        for parser, expect in [("xctest", SWIFT_EXPECT), ("mutants", MUTANTS_37_EXPECT),
+                               ("echidna", ECHIDNA_EXPECT), ("forge", FORGE_EXPECT)]:
+            with self.subTest(parser=parser):
+                self.assertEqual(item_changes(job(parser, expect), unparsed), [])
+
+    def test_a_result_that_differs_only_in_exit_has_no_changes(self):
+        self.assertEqual(item_changes(MUTANTS_JOB, dict(MUTANTS_37_EXPECT, exit=1)), [])
+
+    def test_counts_and_other_values_are_not_names(self):
+        # forge's invariant_runs lists run counts, not names (SORTED_COUNTS).
+        for parser, expect, observed in [
+                ("forge", FORGE_EXPECT, dict(FORGE_EXPECT, invariant_runs=[128])),
+                ("e2e-result", E2E_EXPECT, dict(E2E_EXPECT, passed=32)),
+                ("fuzz-json", {"exit": 0, "ok": True, "seed": 32},
+                 {"exit": 1, "ok": False, "seed": 32}),
+                ("exit-only", {"exit": 0}, {"exit": 1})]:
+            with self.subTest(parser=parser):
+                self.assertEqual(item_changes(job(parser, expect), observed), [])
+
+    def test_sorted_by_name(self):
+        observed = {"exit": 0, "killed": ["E1", "E5"], "survived": ["E10", "E6"],
+                    "skipped": ["E2", "E4"]}
+        changes = item_changes(MUTANTS_JOB, observed)
+        self.assertEqual(changes, [("E10", None, "survived"), ("E2", "killed", "skipped"),
+                                   ("E3", "killed", None), ("E4", "killed", "skipped")])
+        self.assertEqual([name for name, _, _ in changes], sorted(n for n, _, _ in changes))
+        moved_both_ways = {"passing": ["echidna_delay_bounded", "echidna_reach_backup_veto"],
+                           "failed": ["echidna_supply_constant"]}
+        self.assertEqual(item_changes(ECHIDNA_JOB, moved_both_ways),
+                         [("echidna_reach_backup_veto", "failed", "passing"),
+                          ("echidna_supply_constant", "passing", "failed")])
+
+    def test_the_same_result_has_no_changes(self):
+        self.assertEqual(item_changes(MUTANTS_JOB, MUTANTS_37_EXPECT), [])
+        self.assertEqual(item_changes(ECHIDNA_JOB, ECHIDNA_EXPECT), [])
+
+    def test_a_name_in_two_lists_pairs_the_lists_it_left_with_those_it_joined(self):
+        # No parser prints this, but the registry's schema allows it: is_coarse still agrees
+        # with rule 2, because a list of names differs. The lists it left are paired with the
+        # lists it joined, in schema order, one change per pair; None marks a list with no
+        # partner, even when the name is in another list on that side.
+        observed = dict(MUTANTS_37_EXPECT, skipped=["E1"])
+        self.assertEqual(item_changes(MUTANTS_JOB, observed), [("E1", None, "skipped")])
+        job_with_e1_twice = job("mutants", observed)
+        self.assertEqual(item_changes(job_with_e1_twice, MUTANTS_37_OBSERVED),
+                         [("E1", "killed", None)])
+        moved = dict(MUTANTS_37_EXPECT, killed=["E2", "E3", "E4", "E5"], survived=["E1", "E6"],
+                     skipped=["E1"])
+        self.assertEqual(item_changes(MUTANTS_JOB, moved),
+                         [("E1", "killed", "survived"), ("E1", None, "skipped")])
+        # Left killed and skipped, joined survived: two changes for three lists (the README's
+        # example).
+        e1_survived = dict(MUTANTS_37_EXPECT, killed=["E2", "E3", "E4", "E5"],
+                           survived=["E1", "E6"])
+        self.assertEqual(item_changes(job_with_e1_twice, e1_survived),
+                         [("E1", "killed", "survived"), ("E1", "skipped", None)])
+
+    def test_inputs_are_not_changed(self):
+        expect = copy.deepcopy(MUTANTS_JOB.expect)
+        observed = copy.deepcopy(MUTANTS_37_OBSERVED)
+        item_changes(MUTANTS_JOB, observed)
+        self.assertEqual(MUTANTS_JOB.expect, expect)
+        self.assertEqual(observed, MUTANTS_37_OBSERVED)
+
+
 class IsCoarseTest(unittest.TestCase):
-    """Policy rule 2: a gap is precise only when its `observed` has a non-empty `failing`."""
+    """Policy rule 2, as amended by decision 3 on #37 (#41).
+
+    A gap is precise when its `observed` is parsed and at least one of its lists of names differs
+    from the job's `expect`: `is_coarse(job, observed)` is true when `item_changes` is empty.
+    """
 
     def test_precise(self):
-        self.assertFalse(is_coarse(precise_gap()["observed"]))
+        self.assertFalse(is_coarse(job("e2e-result", E2E_EXPECT), precise_gap()["observed"]))
 
     def test_coarse(self):
-        for observed in [coarse_gap()["observed"],
-                         {"exit": 1, "ok": False, "seed": 32},                   # fuzz-json
-                         {"exit": 0, "errors": 1},                               # solc-compile
-                         {"exit": 1},                                            # exit-only
-                         {"exit": 0, "passed": 32, "failed": 0, "failing": []}]:  # a count is off
-            with self.subTest(observed=observed):
-                self.assertTrue(is_coarse(observed))
+        for parser, expect, observed in [
+                ("xctest", SWIFT_EXPECT, coarse_gap()["observed"]),              # unparsed
+                ("fuzz-json", {"exit": 0, "ok": True, "seed": 32},
+                 {"exit": 1, "ok": False, "seed": 32}),
+                ("solc-compile", {"exit": 0, "errors": 0}, {"exit": 0, "errors": 1}),
+                ("exit-only", {"exit": 0}, {"exit": 1}),
+                ("e2e-result", E2E_EXPECT,
+                 {"exit": 0, "passed": 32, "failed": 0, "failing": []})]:       # a count is off
+            with self.subTest(parser=parser, observed=observed):
+                self.assertTrue(is_coarse(job(parser, expect), observed))
+
+    def test_nightly_gaps_that_name_what_differs_are_precise(self):
+        self.assertFalse(is_coarse(MUTANTS_JOB, MUTANTS_37_OBSERVED))
+        self.assertFalse(is_coarse(ECHIDNA_JOB, ECHIDNA_SUPPLY_FAILED))
+
+    def test_a_mutants_gap_that_differs_only_in_exit_is_coarse(self):
+        self.assertTrue(is_coarse(MUTANTS_JOB, dict(MUTANTS_37_EXPECT, exit=1)))
+
+    def test_a_forge_gap_that_differs_only_in_invariant_runs_is_coarse(self):
+        self.assertTrue(is_coarse(job("forge", FORGE_EXPECT),
+                                  dict(FORGE_EXPECT, invariant_runs=[128])))
 
 
 if __name__ == "__main__":

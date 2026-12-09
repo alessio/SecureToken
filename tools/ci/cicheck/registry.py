@@ -12,12 +12,18 @@
   `{"exit": <int>, "unparsed": true}`. An unparsed gap on a contract job is rejected.
 
 Unknown keys, duplicate keys, and values that no parser could produce raise RegistryError.
+
+Policy rule 2, as amended by decision 3 on #37 (#41): `item_changes(job, observed)` lists each
+test, property or mutant whose list of names differs between `job.expect` and `observed`, and a
+gap is coarse (`is_coarse(job, observed)`) when there is none. A parser's lists of names are the
+fields of its schema marked `names`. Precision only labels a gap; the verdict never reads it.
 """
 import json
 import re
 from dataclasses import dataclass
+from itertools import zip_longest
 from types import MappingProxyType
-from typing import Mapping, Optional
+from typing import List, Mapping, Optional, Tuple
 
 from cicheck import parsers
 
@@ -87,9 +93,41 @@ def is_unparsed(observed: dict) -> bool:
             and observed["unparsed"] is True and type(observed["exit"]) is int)
 
 
-def is_coarse(observed: dict) -> bool:
-    """False only when `observed` names failing tests (a non-empty `failing`): policy rule 2."""
-    return not observed.get("failing")
+def item_changes(job: Job, observed: dict) -> List[Tuple[str, Optional[str], Optional[str]]]:
+    """`(name, expected_list, observed_list)` for each name whose list of names differs.
+
+    The lists of names are the fields of the job's parser marked `names`: `failing`, `echidna`'s
+    `passing` and `failed`, and `mutants`' `killed`, `survived` and `skipped`. None means that the
+    name is in none of them on that side. The changes are sorted by name, and an unparsed
+    `observed` has none.
+
+    No parser prints a name in two lists of one side, but a hand-written entry may. The lists that
+    such a name left are paired, in schema order, with the lists it joined, one change per pair,
+    so that a change in any list of names is listed. A list with no partner gets None, even when
+    the name is in another list on that side.
+    """
+    if is_unparsed(observed):
+        return []
+    lists = [key for key, field in parsers.schema(job.parser).items() if field.names]
+    names = {name for side in (job.expect, observed) for key in lists for name in side[key]}
+    changes = []
+    for name in sorted(names):
+        before = [key for key in lists if name in job.expect[key]]
+        after = [key for key in lists if name in observed[key]]
+        left = [key for key in before if key not in after]
+        joined = [key for key in after if key not in before]
+        changes.extend((name, old, new) for old, new in zip_longest(left, joined))
+    return changes
+
+
+def is_coarse(job: Job, observed: dict) -> bool:
+    """Policy rule 2 (#41): true unless `observed` names what differs from `job.expect`.
+
+    A gap is precise when its `observed` is parsed and a list of names differs from the job's
+    `expect`. It is coarse when it is unparsed, or its parser names nothing, or only a count or the
+    exit code is off.
+    """
+    return not item_changes(job, observed)
 
 
 def _no_duplicates(pairs):

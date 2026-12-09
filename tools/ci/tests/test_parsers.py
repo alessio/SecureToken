@@ -17,7 +17,9 @@ is real too: the runner with E1 retargeted, from S1.3c's PR run (#40).
 import unittest
 from pathlib import Path
 
-from cicheck.parsers import NAMES, Result, parse, strip_ansi
+from cicheck.parsers import NAMES, Field, Result, parse, schema, strip_ansi
+from cicheck.parsers._common import (COUNT, EXIT, FAILING, FLAG, INT, SORTED_COUNTS, one_of,
+                                     sorted_names)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -63,6 +65,49 @@ class ParserNamesTest(unittest.TestCase):
         self.assertIsInstance(result, Result)
         self.assertEqual(result.compared, {"exit": 3})
         self.assertEqual(result.info, {})
+
+
+class NameListsTest(unittest.TestCase):
+    """#41, test case 1: `Field.names` marks the lists of names in each parser's `SCHEMA`.
+
+    Policy rule 2 reads these lists (decision 3 on #37): `failing`, `echidna`'s `passing` and
+    `failed`, and `mutants`' `killed`, `survived` and `skipped`.
+    """
+
+    def test_failing_and_every_nightly_list_are_lists_of_names(self):
+        self.assertIs(FAILING.names, True)
+        self.assertIs(sorted_names("things", r"\w+").names, True)
+        for parser, keys in {"echidna": ["failed", "passing"],
+                             "mutants": ["killed", "skipped", "survived"]}.items():
+            for key in keys:
+                with self.subTest(parser=parser, key=key):
+                    self.assertIs(schema(parser)[key].names, True)
+
+    def test_other_values_are_not_lists_of_names(self):
+        # SORTED_COUNTS (forge's invariant_runs) lists run counts, not names.
+        for name, field in {"EXIT": EXIT, "INT": INT, "COUNT": COUNT, "FLAG": FLAG,
+                            "SORTED_COUNTS": SORTED_COUNTS, "one_of": one_of("A", "B")}.items():
+            with self.subTest(field=name):
+                self.assertIs(field.names, False)
+        self.assertIs(schema("forge")["invariant_runs"].names, False)
+        self.assertIs(schema("mutants")["exit"].names, False)
+
+    def test_a_field_is_not_a_list_of_names_by_default(self):
+        self.assertIs(Field("anything", lambda value: True).names, False)
+
+    def test_the_lists_of_names_of_every_parser(self):
+        lists = {name: sorted(k for k, f in schema(name).items() if f.names) for name in NAMES}
+        self.assertEqual(lists, {
+            "forge": ["failing"], "node-test": ["failing"], "e2e-result": ["failing"],
+            "cargo": ["failing"], "kotlin": ["failing"], "xctest": ["failing"],
+            "console-e2e": ["failing"], "echidna": ["failed", "passing"],
+            "mutants": ["killed", "skipped", "survived"],
+            "fuzz-json": [], "solc-compile": [], "exit-only": []})
+
+    def test_the_parsers_with_a_list_of_names(self):
+        self.assertEqual({name for name in NAMES if any(f.names for f in schema(name).values())},
+                         {"forge", "node-test", "e2e-result", "cargo", "kotlin", "xctest",
+                          "console-e2e", "echidna", "mutants"})
 
 
 class AnsiTest(unittest.TestCase):

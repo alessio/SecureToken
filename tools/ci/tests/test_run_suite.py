@@ -18,10 +18,15 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "run_suite.py"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PY = sys.executable
 
 E2E_EXPECT = {"exit": 0, "passed": 2, "failed": 0, "failing": []}
 SWIFT_EXPECT = {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0, "failing": []}
+# The committed `mutants` expect, and the #37 gap's `observed` (#40 removed it): E1 skipped.
+MUTANTS_EXPECT = {"exit": 0, "killed": ["E1", "E2", "E3", "E4", "E5"], "survived": ["E6"],
+                  "skipped": []}
+MUTANTS_37 = {"exit": 0, "killed": ["E2", "E3", "E4", "E5"], "survived": ["E6"], "skipped": ["E1"]}
 
 
 def print_command(*lines, exit_code=0):
@@ -101,6 +106,30 @@ class RunSuiteCliTest(unittest.TestCase):
         warning = [l for l in proc.stdout.splitlines() if l.startswith("::warning")][0]
         self.assertIn("#28", warning)
         self.assertIn("coarse", warning)
+
+    def test_a_registered_mutants_gap_like_37_names_the_mutant_and_is_not_coarse(self):
+        # #41, test case 5: policy rule 2, as amended by decision 3 on #37.
+        self.registry_data["jobs"]["mutants"] = {
+            "parser": "mutants", "expect": MUTANTS_EXPECT, "stated": "E1-E5 killed. E6 survives",
+            "source": "docs/secure-erc20-README.md"}
+        self.registry_data["known_gaps"]["mutants"] = {
+            "issue": 37, "reason": "E1's pattern does not occur in the token, so it is skipped",
+            "observed": MUTANTS_37}
+        # The runner's six lines from #23's first nightly run: E1 skipped.
+        lines = (FIXTURES / "mutants_fail.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 6)
+        summary = self.dir / "summary.md"
+        proc = self.run_cli("mutants", "--registry", self.registry(), "--",
+                            *print_command(*lines), env={"GITHUB_STEP_SUMMARY": str(summary)})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("BASELINE mutants: KNOWN_GAP", proc.stdout)
+        warnings = [l for l in proc.stdout.splitlines() if l.startswith("::warning")]
+        self.assertEqual(len(warnings), 1, proc.stdout)
+        self.assertTrue(warnings[0].startswith("::warning title=Known gap #37 (mutants)::"),
+                        warnings[0])
+        self.assertIn("E1 (expected killed, observed skipped)", warnings[0])
+        self.assertNotIn("coarse", warnings[0])
+        self.assertIn("precise, 1 differing", summary.read_text(encoding="utf-8"))
 
     def test_a_fixed_gap_exits_1(self):
         self.registry_data["known_gaps"]["e2e-js"] = {

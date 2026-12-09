@@ -16,10 +16,15 @@ class Result:
 
 @dataclass(frozen=True)
 class Field:
-    """One key of a parser's `compared`: what its value must be, and a check for it."""
+    """One key of a parser's `compared`: what its value must be, and a check for it.
+
+    `names` is true for a list of names (tests, properties or mutants), the lists that policy
+    rule 2 reads to tell a precise gap from a coarse one (decision 3 on #37, #41).
+    """
 
     description: str
     check: object  # callable(value) -> bool
+    names: bool = False
 
     def accepts(self, value) -> bool:
         return bool(self.check(value))
@@ -33,21 +38,22 @@ INT = Field("an int", _is_int)
 EXIT = INT
 COUNT = Field("an int of 0 or more", lambda v: _is_int(v) and v >= 0)
 FLAG = Field("true or false", lambda v: isinstance(v, bool))
+# Run counts, not names (forge's `invariant_runs`).
 SORTED_COUNTS = Field("a sorted list of distinct ints of 0 or more",
                       lambda v: isinstance(v, list) and all(_is_int(x) and x >= 0 for x in v)
                       and v == sorted(set(v)))
 FAILING = Field("a sorted list of distinct test ids (strings)",
                 lambda v: isinstance(v, list) and all(isinstance(x, str) for x in v)
-                and v == sorted(set(v)))
+                and v == sorted(set(v)), names=True)
 
 
 def sorted_names(what: str, pattern: str) -> Field:
-    """A sorted list of distinct strings, each matching `pattern` in full."""
+    """A list of names: sorted, distinct strings, each matching `pattern` in full."""
     name = re.compile(pattern)
     return Field(f"a sorted list of distinct {what}",
                  lambda v: isinstance(v, list)
                  and all(isinstance(x, str) and name.fullmatch(x) for x in v)
-                 and v == sorted(set(v)))
+                 and v == sorted(set(v)), names=True)
 
 
 def one_of(*choices) -> Field:

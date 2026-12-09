@@ -93,18 +93,31 @@ BASELINE <job>: <VERDICT> | expected <json> | observed <json> | info <json>
 
 `observed` is printed in the registry's JSON form, so a gap's `observed` is copied from it as
 it is. When `$GITHUB_STEP_SUMMARY` is set, it also appends one line with the job id and the
-verdict.
+verdict, and for `KNOWN_GAP` the gap's precision ("A known gap's warning", below).
 
 | Verdict | When | Annotation | Exit code |
 |---|---|---|---|
 | `MEETS` | no gap, and the result equals `expect` | none | 0 |
 | `MISSED` | no gap, and the result differs from `expect` | `::error` | 1 |
-| `KNOWN_GAP` | the result equals the gap's `observed` | `::warning` naming the issue, with the failing ids or `coarse` | 0 |
+| `KNOWN_GAP` | the result equals the gap's `observed` | `::warning` naming the issue, with what differs, or `coarse` | 0 |
 | `GAP_FIXED` | there is a gap, but the result equals `expect` | `::error`: remove the gap, and close or update the issue | 1 |
 | `GAP_CHANGED` | there is a gap, and the result equals neither, including the same counts with other failing tests | `::error` | 1 |
 
 Exit code 2: an unknown job, an unusable registry, a `--cwd` that is not a directory, a `--log`
 that cannot be written, or no command after `--`. Comparison is type-exact (`true` never equals `1`).
+
+**A known gap's warning** says what differs from the baseline, by policy rule 2 ("Known-gap
+policy", below), from `cicheck.registry.item_changes`:
+- names that went from no list into `failing`: `Failing: a; b.`;
+- any other change: `Differs from the baseline: E1 (expected killed, observed skipped).`, with
+  several changes separated by `; `, and `not listed` where `item_changes` gives `None`
+  ("Precision", below);
+- a coarse gap: `This is a coarse gap: it cannot tell one failure from another with the same
+  exit code and counts.`
+
+The summary line says `precise, <n> failing` when only `failing` changed, `precise, <n>
+differing` for any other precise gap, and `coarse` otherwise, where `<n>` counts each name once.
+Precision only labels a gap: the verdict and the exit code never depend on it.
 
 ### `audit_gaps.py`
 
@@ -162,6 +175,22 @@ produce, with a `RegistryError` (exit code 2 in both CLIs).
   on a contract job (`forge`, `echidna` or `mutants`: `CONTRACT_PARSERS`) is rejected. Several
   gaps may name the same issue when they share a cause.
 
+**Precision** (policy rule 2, #41). The lists of names are the fields of a parser's `SCHEMA`
+marked `names` ("Parsers", below): `failing`, `echidna`'s `passing` and `failed`, and `mutants`'
+`killed`, `survived` and `skipped`.
+- `item_changes(job, observed) -> list[tuple[str, str | None, str | None]]` gives
+  `(name, expected_list, observed_list)` for each name whose list differs between `job.expect`
+  and `observed`, sorted by name. `None` means that the name is in none of those lists on that
+  side, except in the last case below. An unparsed `observed` gives `[]`. For example, the #37
+  gap's `observed` gives `[("E1", "killed", "skipped")]`.
+- `is_coarse(job, observed)` is true when `item_changes` is empty.
+- No parser puts a name in two lists of one side, but the schema allows it in a hand-written
+  entry. The lists that such a name left are paired, in schema order, with the lists it joined,
+  one change per pair, so a gap is precise whenever one of its lists of names differs from
+  `expect`. A list with no partner gets `None`, even when the name is in another list on that
+  side. For example, an `expect` with E1 in `killed` and `skipped`, against E1 `survived`, gives
+  `[("E1", "killed", "survived"), ("E1", "skipped", None)]`.
+
 The initial jobs are the stated baselines of #22's table, which the Researcher checked
 statically against the test sources (see #5). #5's first CI run registered two gaps, each
 observed twice on the same commit, both coarse: `console-e2e` (#32) and `ports-swift` (#33).
@@ -173,9 +202,10 @@ flow line), but the table counted 6. (`E2E ERROR` comes with none.) By the Advis
 
 S1.3b (#23) added the seven nightly jobs. Their first run registered one gap, observed twice on
 the same commit: `mutants` (#37). The imported `run_mutants.py`'s E1 pattern was the ECDSA-only
-token's device check, which the canonical token does not contain, so the runner skipped E1. Rule 2
-called the gap coarse, because the `mutants` parser has no `failing` key, but its lists name every
-mutant. By the Adviser's decision on #37
+token's device check, which the canonical token does not contain, so the runner skipped E1. The
+gap was labelled coarse then, because the `mutants` parser has no `failing` key. Decision 3 on #37
+amended rule 2, so a gap like it is now precise, and its warning names E1 (#41). By the Adviser's
+decision on #37
 (https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516), S1.3c (#40) retargeted
 E1 to the canonical token's device check in `enroll` ("Mutant patterns", below). Its PR's
 `mutants` run killed E1, with E2 to E5, and E6 survived: `GAP_FIXED`
@@ -207,16 +237,18 @@ parser never guesses.
 **The nightly parsers (#23).** `echidna` keeps `exit` in `info`, because Echidna exits non-zero by
 design here: the three `echidna_reach_*` properties fail to show that their states were reached.
 Its unparsed form still holds `exit`. Neither parser has `failing`: each names every property or
-mutant in its own lists, so a gap on either pins which ones failed, and any change is
-`GAP_CHANGED`. Policy rule 2 still calls such a gap coarse, because it has no `failing`. A call
-sequence, a seed or the tests that killed a mutant never enter `compared`. `run_mutants.py` calls
-a mutant killed when `FAIL` or `TIMEOUT` appears in forge's output, so a mutant that does not
-compile is reported as `SURVIVED` (#8). The parser reports what the runner prints. The uploaded
-log holds only the runner's lines, not forge's output, so it cannot show whether a `SURVIVED`
-mutant compiled. Until S2.4 (#8) makes a compile failure distinguishable from a survival, a
-survival rests on a static argument that the mutant compiles. For E6, the Adviser's decision on
-#37 gives one (https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516), and
-S1.4 (#6) cites it.
+mutant in its own lists of names, so a gap on either pins which ones differ, and any change is
+`GAP_CHANGED`. By policy rule 2, such a gap is precise when one of those lists differs from
+`expect`, and its warning lists each difference. A gap on `mutants` that differs only in `exit`
+is coarse. A call sequence, a seed or the tests that killed a mutant never enter `compared`.
+`run_mutants.py` calls a mutant killed when `FAIL` or `TIMEOUT` appears in forge's output, so a
+mutant that does not compile is reported as `SURVIVED` (#8). The parser reports what the runner
+prints. The uploaded log holds only the runner's lines, not forge's output, so it cannot show
+whether a `SURVIVED` mutant compiled. Until S2.4 (#8) makes a compile failure distinguishable
+from a survival, a survival rests on a static argument that the mutant compiles. For E6, the
+Adviser's decision on #37 gives one
+(https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516), and S1.4 (#6) cites
+it.
 
 **Invariant campaigns (`forge`).** forge 1.9.0, the pinned version, runs all of a contract's
 invariants together, as one campaign, and its summary counts the campaign as one test. #5's first
@@ -288,6 +320,12 @@ Adding a parser: add a module to `cicheck/parsers/` with `SCHEMA` (its `compared
 `parse(lines, exit_code)`, register it in `parsers/__init__.py`, and add a passing and a failing
 fixture, test-first. If it names failing tests, give it `failing`, and add it to
 `CONTRACT_PARSERS` in `registry.py` if it runs the contracts.
+
+**Lists of names.** A `Field` (`cicheck.parsers._common`) has `names`, false by default. It is
+true for a list of names of tests, properties or mutants: `FAILING` and every `sorted_names(...)`
+field set it, and `SORTED_COUNTS` (forge's `invariant_runs`), which lists run counts, does not.
+Policy rule 2 reads only these lists, so a new parser's lists of names come from its `SCHEMA`,
+with no other table to keep in step.
 
 ### Fixtures
 
@@ -457,12 +495,16 @@ so:
 1. **A gap pins which tests fail, not only how many.** For each parser that names failing tests,
    `compared` holds `failing`. If another test fails with the same counts, the verdict is
    `GAP_CHANGED`.
-2. **Precise and coarse gaps.** A gap is *precise* when its `observed` has a non-empty
-   `failing`. Any other gap is *coarse*: it is `unparsed`, or its parser names no tests
-   (`fuzz-json`, `solc-compile`, `exit-only`), or nothing failed but a count is off. A coarse gap
-   cannot tell one failure from another with the same exit code and counts, so its warning says
-   `coarse`. The registry rejects an `unparsed` gap on a contract job: `forge`, `echidna` and
-   `mutants`.
+2. **Precise and coarse gaps.** A gap is *precise* when it names the tests, properties or
+   mutants whose outcome differs from the baseline: its `observed` is parsed, and at least one of
+   its lists of names differs from the job's `expect`. The lists of names are `failing` (every
+   parser that has it), `passing` and `failed` (`echidna`), and `killed`, `survived` and
+   `skipped` (`mutants`). Any other gap is *coarse*: it is `unparsed`, or its parser names nothing
+   (`fuzz-json`, `solc-compile`, `exit-only`), or only a count or the exit code is off. A coarse
+   gap cannot tell one failure from another with the same exit code and counts, so its warning
+   says `coarse`. A precise gap's warning lists what differs. The registry rejects an `unparsed`
+   gap on a contract job: `forge`, `echidna` and `mutants`. (Amended by the Adviser's decision 3
+   on #37, https://github.com/alessio/SecureToken/issues/37#issuecomment-7020607516, in #41.)
 3. **The bug stays open while its gap exists.** `audit_gaps.py` runs in the `test` job on every
    pull request and push. It fails when a gap's issue does not exist, is a pull request, is
    closed, or lacks the `type:bug` label. Close a bug only after the PR that removes its gap has

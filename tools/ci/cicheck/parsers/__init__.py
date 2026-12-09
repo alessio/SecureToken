@@ -9,7 +9,9 @@ parsers (#23) name every property or mutant in their own sorted lists instead, a
 keeps `exit` in `info`.
 
 `schema(name)` gives each key of a parser's `compared` with the values it may hold; the registry
-checks `expect` and `observed` against it. tools/ci/README.md documents every parser.
+checks `expect` and `observed` against it. A Field with `names` set is a list of names (`failing`,
+and the nightly parsers' lists), which policy rule 2 reads to tell a precise gap from a coarse one
+(#41). tools/ci/README.md documents every parser.
 """
 from types import MappingProxyType
 
