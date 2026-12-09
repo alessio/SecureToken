@@ -99,9 +99,12 @@ def item_changes(job: Job, observed: dict) -> List[Tuple[str, Optional[str], Opt
     The lists of names are the fields of the job's parser marked `names`: `failing`, `echidna`'s
     `passing` and `failed`, and `mutants`' `killed`, `survived` and `skipped`. None means that the
     name is in none of them on that side. The changes are sorted by name, and an unparsed
-    `observed` has none. A name that a hand-written entry puts in two lists of one side, which no
-    parser prints, gives one change for each list it left or joined, so that a change in any list
-    of names is listed.
+    `observed` has none.
+
+    No parser prints a name in two lists of one side, but a hand-written entry may. The lists that
+    such a name left are paired, in schema order, with the lists it joined, one change per pair,
+    so that a change in any list of names is listed. A list with no partner gets None, even when
+    the name is in another list on that side.
     """
     if is_unparsed(observed):
         return []

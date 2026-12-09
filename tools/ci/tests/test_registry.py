@@ -473,7 +473,7 @@ class ItemChangesTest(unittest.TestCase):
         # No parser prints this, but the registry's schema allows it: is_coarse still agrees
         # with rule 2, because a list of names differs. The lists it left are paired with the
         # lists it joined, in schema order, one change per pair; None marks a list with no
-        # partner, although the name is in another list on that side.
+        # partner, even when the name is in another list on that side.
         observed = dict(MUTANTS_37_EXPECT, skipped=["E1"])
         self.assertEqual(item_changes(MUTANTS_JOB, observed), [("E1", None, "skipped")])
         job_with_e1_twice = job("mutants", observed)

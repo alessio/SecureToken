@@ -110,13 +110,14 @@ that cannot be written, or no command after `--`. Comparison is type-exact (`tru
 policy", below), from `cicheck.registry.item_changes`:
 - names that went from no list into `failing`: `Failing: a; b.`;
 - any other change: `Differs from the baseline: E1 (expected killed, observed skipped).`, with
-  several changes separated by `; `, and `not listed` for a name in no list on that side;
+  several changes separated by `; `, and `not listed` where `item_changes` gives `None`
+  ("Precision", below);
 - a coarse gap: `This is a coarse gap: it cannot tell one failure from another with the same
   exit code and counts.`
 
 The summary line says `precise, <n> failing` when only `failing` changed, `precise, <n>
-differing` for any other precise gap, and `coarse` otherwise. Precision only labels a gap: the
-verdict and the exit code never depend on it.
+differing` for any other precise gap, and `coarse` otherwise, where `<n>` counts each name once.
+Precision only labels a gap: the verdict and the exit code never depend on it.
 
 ### `audit_gaps.py`
 
@@ -180,12 +181,15 @@ marked `names` ("Parsers", below): `failing`, `echidna`'s `passing` and `failed`
 - `item_changes(job, observed) -> list[tuple[str, str | None, str | None]]` gives
   `(name, expected_list, observed_list)` for each name whose list differs between `job.expect`
   and `observed`, sorted by name. `None` means that the name is in none of those lists on that
-  side. An unparsed `observed` gives `[]`. For example, the #37 gap's `observed` gives
-  `[("E1", "killed", "skipped")]`.
+  side, except in the last case below. An unparsed `observed` gives `[]`. For example, the #37
+  gap's `observed` gives `[("E1", "killed", "skipped")]`.
 - `is_coarse(job, observed)` is true when `item_changes` is empty.
 - No parser puts a name in two lists of one side, but the schema allows it in a hand-written
-  entry. Such a name gives one change for each list it left or joined, so a gap is precise
-  whenever one of its lists of names differs from `expect`.
+  entry. The lists that such a name left are paired, in schema order, with the lists it joined,
+  one change per pair, so a gap is precise whenever one of its lists of names differs from
+  `expect`. A list with no partner gets `None`, even when the name is in another list on that
+  side. For example, an `expect` with E1 in `killed` and `skipped`, against E1 `survived`, gives
+  `[("E1", "killed", "survived"), ("E1", "skipped", None)]`.
 
 The initial jobs are the stated baselines of #22's table, which the Researcher checked
 statically against the test sources (see #5). #5's first CI run registered two gaps, each

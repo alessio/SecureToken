@@ -7,11 +7,12 @@
   listing what differs from the baseline or saying `coarse` (policy rule 2, as amended by
   decision 3 on #37, #41). None for MEETS.
 - `summary_line`: one Markdown line for `$GITHUB_STEP_SUMMARY`, with the job id and the verdict,
-  and for KNOWN_GAP, `coarse`, `precise, <n> failing` or `precise, <n> differing`.
+  and for KNOWN_GAP, `coarse`, `precise, <n> failing` or `precise, <n> differing`, where `<n>`
+  counts each name once.
 
 A precise gap's warning keeps `Failing: a; b.` for the names that went from no list into
 `failing`, and reads `Differs from the baseline: E1 (expected killed, observed skipped).` for any
-other change, with `not listed` for a name in no list.
+other change, with `not listed` where `item_changes` gives None.
 """
 import json
 
