@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### P-013 [decision] Dependabot alerts are triaged on #42
+- Source: #42 (2026-11-20), skills update 2026-12-09
+- Detail: 16 alerts, all in test and dev tooling (14 through ganache 7.9.2, 2 through solc's tmp). None reaches a production or browser path. The response (accept with a reason, replace ganache with anvil, or pin tmp with an override) is the Adviser's decision on #42. Do not merge Dependabot PRs directly.
+- Status: open
+
 ### P-012 [decision] Compiler and library review result
 - Source: Attack vector analysis 2026-12-04
 - Detail: OpenZeppelin 5.0.2 is the release that fixed CVE-2024-27094 (Base64, unused here). Eight known solc 0.8.24 bugs exist; none is triggered by this code. Moving to a current 0.8.x release is still recommended.
@@ -60,21 +65,6 @@ Entry format:
 - Detail: The project is research code. Do not deploy it with real value until an independent audit is complete and its findings are closed.
 - Status: open
 
-### P-002 [gap] Two copies of the contract
-- Source: `contracts/TwoFactorToken.sol`, `foundry/src/TwoFactorToken.sol`
-- Detail: The two files were identical at packaging, but nothing keeps them in step. Choose one source and make the other a copy step or a symlink.
-- Status: open
-
-### P-003 [gap] Dependencies use caret ranges
-- Source: `js/package.json`
-- Detail: `ethers` is `^6.13.0` and `ganache` is `^7.9.2`. Pin the exact versions, or commit a lockfile and record it. Also record the Foundry and solc versions used for the last green run.
-- Status: open
-
-### P-004 [gap] The results table is a snapshot
-- Source: README "Results (at packaging)"
-- Detail: The counts (33 Node checks, 42 Foundry tests, 19 invariants, and so on) will go stale when tests change. Re-run and update, or label the table as stale.
-- Status: open
-
 ### P-005 [decision] Deployment values are not set in the repo
 - Source: README "Limits" and `constructor`
 - Detail: `recoveryDelay` is chosen at deployment and must be at least 2 days. The initial supply holder must enroll before distributing tokens. Record these values for each environment.
@@ -87,4 +77,20 @@ Entry format:
 
 ## Closed
 
-(none yet)
+### P-002 [gap] Two copies of the contract
+- Source: `contracts/TwoFactorToken.sol`, `foundry/src/TwoFactorToken.sol`
+- Detail: The two files were identical at packaging, but nothing keeps them in step. Choose one source and make the other a copy step or a symlink.
+- Resolution: Phase 1 kept one canonical token at `contracts/src/TwoFactorToken.sol` (PR #18). The remaining copies in `enterprise/` and `migration/` are removed by #14.
+- Status: done
+
+### P-003 [gap] Dependencies use caret ranges
+- Source: `js/package.json`
+- Detail: `ethers` is `^6.13.0` and `ganache` is `^7.9.2`. Pin the exact versions, or commit a lockfile and record it. Also record the Foundry and solc versions used for the last green run.
+- Resolution: PR #25 pinned every JS dependency exactly with one root lockfile, and PR #27 pinned the ports. Foundry v1.9.0, solc 0.8.24 and Node 22.23.4 are recorded and checked by `tools/deps/check_pins.py`.
+- Status: done
+
+### P-004 [gap] The results table is a snapshot
+- Source: README "Results (at packaging)"
+- Detail: The counts (33 Node checks, 42 Foundry tests, 19 invariants, and so on) will go stale when tests change. Re-run and update, or label the table as stale.
+- Resolution: Every stated count is pinned in `tools/ci/baselines.json` and checked in CI (PRs #29, #31, #36). The README table stays a historical snapshot; S1.4 (#6) reports stated against actual.
+- Status: done

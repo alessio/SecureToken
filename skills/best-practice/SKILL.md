@@ -32,15 +32,15 @@ Read `tasks.md` in this folder before starting. Its open items belong to the rel
 
 ## Dependencies and build
 
-- Pin exact versions. `@openzeppelin/contracts` is pinned at 5.0.2. `ethers` (`^6.13.0`) and `ganache` (`^7.9.2`) use caret ranges. Pin them, or commit a lockfile and record it.
-- Record the versions used for each green run: solc 0.8.24, Foundry, and Node.
+- Pin exact versions. Every JS dependency is exact (`.npmrc` has `save-exact=true`) and the root `package-lock.json` is committed. `@openzeppelin/contracts` is 5.0.2, `ethers` 6.17.0, `ganache` 7.9.2. `python3 tools/deps/check_pins.py` fails CI on any floating version. Lockfiles are regenerated only by the Lockfiles workflow.
+- The toolchain is pinned: solc 0.8.24 in each `foundry.toml`, Foundry v1.9.0, Node 22.23.4 (`.nvmrc`), Echidna 2.4.0 by SHA-256, and every GitHub Action by commit SHA.
 - Do not commit `node_modules`, `out/`, `cache/` or `echidna-corpus/`.
-- The Foundry remapping reads OpenZeppelin from `js/node_modules`, so run `npm install` in `js/` first. Keep that step explicit in any setup change.
+- The Foundry remappings read OpenZeppelin from the root `node_modules`, so run `npm ci` at the repository root first. Keep that step explicit in any setup change.
 
 ## Repo hygiene and documentation
 
-- One source for the contract. `contracts/` and `foundry/src/` must match. Prefer a sync step or a symlink over two copies edited by hand.
-- The README results table is a snapshot "at packaging". Re-run the suites and update it, or mark it stale.
+- One source for the contract: `contracts/src/TwoFactorToken.sol`. The copies in `enterprise/src/` and `migration/src/` are removed by S5.1 (#14). Imported files are pinned by `tools/import/manifest.json`.
+- The README results table (`docs/secure-erc20-README.md`) is a snapshot "at packaging". The live results are the baselines in `tools/ci/baselines.json`, checked on every PR. S1.4 (#6) reports stated against actual.
 - Diagrams: the SVG is the source and the PNG is derived. Regenerate each PNG after its SVG changes.
 - Keep the README "Limits" section accurate. When a new limit is found, add it there and in `tasks.md`.
 - Keep the image credit for `assets/` with the image.
