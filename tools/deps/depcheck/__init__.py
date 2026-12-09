@@ -1,10 +1,11 @@
-"""Check that the JS, Solidity and port dependencies are pinned (S1.2, #4; S1.2b, #21).
+"""Check that the JS, Solidity and port dependencies are pinned (S1.2, #4; S1.2b, #21; S1.2c, #52).
 Standard library only.
 
 Public interface:
 - `depcheck.npm`: `floating_specs(package_json)`, `version_conflicts(packages)`,
-  `lockfile_problems(lock, root, workspaces)`, and the helpers `is_exact_version`,
-  `dependency_specs` and `declarations`
+  `lockfile_problems(lock, root, workspaces)`, the overrides (S1.2c, #52)
+  `override_entries(package_json)` and `override_problems(root, workspaces)`, and the helpers
+  `is_exact_version`, `dependency_specs` and `declarations`
 - `depcheck.foundry`: `config_problems(config, project_dir)`, `root_from(project_dir)`, `SOLC_VERSION`
 - `depcheck.ports`: `apt_pin_problems(text)`, `apt_names(text)`, `KOTLIN_APT_PACKAGES`,
   `maven_pin_problems(text)`, `maven_paths(text)`, `KOTLIN_MAVEN_JARS`,

@@ -3,5 +3,6 @@
   "private": true,
   "description": "npm workspaces: every JS package, plus the Solidity dependencies of the Foundry projects. package-lock.json pins every version.",
   "workspaces": ["packages/authenticator-core", "packages/e2e-js", "apps/console", "research/pending-enroll"],
-  "dependencies": { "@openzeppelin/contracts": "5.0.2" }
+  "dependencies": { "@openzeppelin/contracts": "5.0.2" },
+  "overrides": { "ethers": { "ws": "8.23.0" }, "solc": { "tmp": "0.2.6" } }
 }

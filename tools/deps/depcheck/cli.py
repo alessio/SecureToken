@@ -16,8 +16,10 @@ DEFAULT_ROOT = os.path.dirname(os.path.dirname(_TOOL_DIR))
 def _parser():
     p = argparse.ArgumentParser(
         prog="check_pins.py",
-        description="Check that every tracked package.json uses exact versions, that the root "
-                    f"{LOCKFILE} is the only lockfile and pins them all with integrity hashes, "
+        description="Check that every tracked package.json uses exact versions, that only the root "
+                    "package.json has overrides and each is exact and scoped to one parent, that the root "
+                    f"{LOCKFILE} is the only lockfile and pins them all with integrity hashes and "
+                    "resolves every override, "
                     "that every foundry.toml pins solc and reads the repository-root node_modules, "
                     f"that {KOTLIN_APT} pins the Kotlin port's Ubuntu packages and {KOTLIN_MAVEN} "
                     "its Maven Central jar, and that the Swift port requires exact versions, "
