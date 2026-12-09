@@ -1,5 +1,5 @@
 """npm pin checks (S1.2, #4): test cases 1 to 3, on fixtures. Overrides (S1.2c, #52): its test
-cases 1 to 3.
+cases 1 to 3 and 8.
 
 1. `floating_specs`: only exact versions pass, in every checked section.
 2. `version_conflicts`: one spec per dependency across package.json files.
@@ -12,11 +12,15 @@ S1.2c:
    version>"}}` with bare names; and `<package>` is not a direct dependency.
 3. `lockfile_problems` with overrides: every copy of the parent depends on the package, and the
    copy Node resolves from it has the override's version.
+8. `unapplied_overrides`: the overrides a lockfile does not apply, which re-resolving the package
+   by name can apply (Adviser decision 1 on #52).
 """
 import unittest
 
 from depcheck import InputError
-from depcheck.npm import floating_specs, lockfile_problems, override_entries, override_problems, version_conflicts
+from depcheck.npm import (
+    floating_specs, lockfile_problems, override_entries, override_problems, unapplied_overrides, version_conflicts,
+)
 from fixture import (
     INTEGRITY, OVERRIDES, OZ, REGISTRY, WORKSPACE_DIR, good_lock, overridden_lock, overridden_root_package,
     registry_entry, root_package, workspaces,
@@ -493,6 +497,99 @@ class LockfileOverridesTest(unittest.TestCase):
         del self.root["overrides"]
         del self.entries["node_modules/solc"]
         self.assertEqual(self.problems(), [])
+
+
+class UnappliedOverridesTest(unittest.TestCase):
+    """S1.2c test case 8: `unapplied_overrides` with `{"solc": {"tmp": "0.2.6"}}` unless stated."""
+
+    TMP = ("solc", "tmp", "0.2.6")
+    WS = ("ethers", "ws", "8.23.0")
+
+    def setUp(self):
+        self.lock = overridden_lock()
+        self.root = overridden_root_package()
+
+    @property
+    def entries(self):
+        return self.lock["packages"]
+
+    def unapplied(self):
+        return unapplied_overrides(self.lock, self.root)
+
+    def add_ethers(self, ws_version):
+        """Both overrides: ethers depends on ws at exactly 8.21.0, and node_modules/ws is `ws_version`."""
+        self.root["overrides"]["ethers"] = {"ws": "8.23.0"}
+        ethers = registry_entry("ethers", "6.17.0")
+        ethers["dependencies"] = {"ws": "8.21.0"}
+        self.entries["node_modules/ethers"] = ethers
+        self.entries["node_modules/ws"] = registry_entry("ws", ws_version)
+
+    def test_an_applied_override_is_not_listed(self):
+        self.assertEqual(self.unapplied(), [])
+
+    def test_no_overrides_list_nothing(self):
+        del self.root["overrides"]
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_an_override_that_was_not_applied_is_listed(self):
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_a_nested_copy_that_shadows_the_root_copy_is_listed(self):
+        self.entries["node_modules/solc/node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_a_parent_that_resolves_no_copy_is_listed(self):
+        del self.entries["node_modules/tmp"]
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_no_copy_of_the_parent_is_not_listed(self):
+        # Re-resolving tmp cannot apply it; lockfile_problems reports it instead.
+        del self.entries["node_modules/solc"]
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_a_parent_that_does_not_depend_on_the_package_is_not_listed(self):
+        self.entries["node_modules/solc"]["dependencies"] = {"semver": "5.7.2"}
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_optional_dependencies_count(self):
+        solc = self.entries["node_modules/solc"]
+        solc["optionalDependencies"] = solc.pop("dependencies")
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_one_unapplied_copy_of_the_parent_is_enough(self):
+        self.entries["node_modules/x"] = registry_entry("x", "1.0.0")
+        self.entries["node_modules/x/node_modules/solc"] = dict(self.entries["node_modules/solc"])
+        self.entries["node_modules/x/node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_only_the_unapplied_one_of_two_overrides_is_listed(self):
+        self.add_ethers("8.23.0")
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_two_unapplied_overrides_come_back_sorted(self):
+        self.add_ethers("8.21.0")
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.WS, self.TMP])
+
+    def test_malformed_overrides_are_left_to_override_problems(self):
+        self.root["overrides"] = {"tmp": "0.2.6", "solc": {"tmp": "^0.2.6"}}
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_unusable_input_raises_as_lockfile_problems_does(self):
+        for lock, overrides in (([], OVERRIDES), (overridden_lock(), [])):
+            with self.subTest(lock=type(lock).__name__, overrides=overrides):
+                self.root["overrides"] = overrides
+                with self.assertRaises(InputError):
+                    unapplied_overrides(lock, self.root)
+                with self.assertRaises(InputError):
+                    lockfile_problems(lock, self.root, workspaces())
 
 
 if __name__ == "__main__":
