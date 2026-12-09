@@ -469,9 +469,11 @@ class ItemChangesTest(unittest.TestCase):
         self.assertEqual(item_changes(MUTANTS_JOB, MUTANTS_37_EXPECT), [])
         self.assertEqual(item_changes(ECHIDNA_JOB, ECHIDNA_EXPECT), [])
 
-    def test_a_name_in_two_lists_gives_one_change_per_list_it_left_or_joined(self):
+    def test_a_name_in_two_lists_pairs_the_lists_it_left_with_those_it_joined(self):
         # No parser prints this, but the registry's schema allows it: is_coarse still agrees
-        # with rule 2, because a list of names differs.
+        # with rule 2, because a list of names differs. The lists it left are paired with the
+        # lists it joined, in schema order, one change per pair; None marks a list with no
+        # partner, although the name is in another list on that side.
         observed = dict(MUTANTS_37_EXPECT, skipped=["E1"])
         self.assertEqual(item_changes(MUTANTS_JOB, observed), [("E1", None, "skipped")])
         job_with_e1_twice = job("mutants", observed)
@@ -481,6 +483,12 @@ class ItemChangesTest(unittest.TestCase):
                      skipped=["E1"])
         self.assertEqual(item_changes(MUTANTS_JOB, moved),
                          [("E1", "killed", "survived"), ("E1", None, "skipped")])
+        # Left killed and skipped, joined survived: two changes for three lists (the README's
+        # example).
+        e1_survived = dict(MUTANTS_37_EXPECT, killed=["E2", "E3", "E4", "E5"],
+                           survived=["E1", "E6"])
+        self.assertEqual(item_changes(job_with_e1_twice, e1_survived),
+                         [("E1", "killed", "survived"), ("E1", "skipped", None)])
 
     def test_inputs_are_not_changed(self):
         expect = copy.deepcopy(MUTANTS_JOB.expect)

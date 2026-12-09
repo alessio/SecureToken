@@ -156,6 +156,23 @@ class PreciseNightlyGapTest(unittest.TestCase):
             "E7 (expected not listed, observed survived)."), text)
         self.assertIn("precise, 2 differing", summary_line("mutants", Verdict.KNOWN_GAP, registry))
 
+    def test_a_name_in_two_lists_is_counted_once(self):
+        # No parser prints a name in two lists, but a hand-written `expect` may (README,
+        # "Precision"): E1 left killed and skipped and joined survived, which gives two changes.
+        expect = dict(MUTANTS_EXPECT, skipped=["E1"])
+        observed = dict(MUTANTS_EXPECT, killed=["E2", "E3", "E4", "E5"], survived=["E1", "E6"])
+        registry = loads(json.dumps({
+            "version": 1,
+            "jobs": {"mutants": {"parser": "mutants", "expect": expect, "stated": "s",
+                                 "source": "x.md"}},
+            "known_gaps": {"mutants": {"issue": 904, "observed": observed, "reason": "r"}}}))
+        text = annotation("mutants", Verdict.KNOWN_GAP, registry, observed)
+        self.assertTrue(text.endswith(
+            "Differs from the baseline: E1 (expected killed, observed survived); "
+            "E1 (expected skipped, observed not listed)."), text)
+        self.assertEqual(summary_line("mutants", Verdict.KNOWN_GAP, registry),
+                         "- `mutants`: **KNOWN_GAP**, known gap #904 (precise, 1 differing)")
+
     def test_a_mutants_gap_that_differs_only_in_exit_says_coarse(self):
         text = annotation("mutants-exit", Verdict.KNOWN_GAP, REGISTRY, MUTANTS_EXIT_ONLY)
         self.assertTrue(text.startswith("::warning title=Known gap #901 (mutants-exit)::"), text)
