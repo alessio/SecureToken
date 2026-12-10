@@ -115,6 +115,24 @@ def override_problems(root: dict, workspaces: dict) -> list:
     return problems
 
 
+def unapplied_overrides(lock: dict, root: dict) -> list:
+    """The sorted triples of `override_entries(root)` that the lockfile `lock` does not apply, and
+    that re-resolving the package by name can apply (Adviser decision 1 on #52).
+
+    A triple is included when some copy of the parent lists the package in its `dependencies` or
+    `optionalDependencies`, and the copy that Node resolves from it has another version, or no copy
+    resolves. It is left out when the parent has no copy, or does not depend on the package:
+    `lockfile_problems` reports those. Raises `InputError` on the same inputs as `lockfile_problems`.
+    """
+    if not isinstance(lock, dict):
+        raise InputError("a lockfile must be a JSON object")
+    packages = lock.get("packages")
+    packages = packages if isinstance(packages, dict) else {}
+    return [(parent, package, version) for parent, package, version in override_entries(root)
+            if any(depends and (found is None or _locked_version(packages, found) != version)
+                   for _, depends, found in _resolutions(packages, parent, package))]
+
+
 def lockfile_problems(lock: dict, root: dict, workspaces: dict) -> list:
     """Why `lock` does not pin the root package.json `root` and its `workspaces` (path -> package.json).
 
@@ -281,26 +299,40 @@ def _resolution_order(key, package):
     return order
 
 
+def _resolutions(packages, parent, package):
+    """Rule 4's view of the lockfile `packages` for an override of `package` under `parent`: one
+    (copy key, depends, resolved key) for each copy of `parent`, sorted. `depends` says whether the
+    copy lists `package` in `RESOLVED_SECTIONS`. The resolved key is the copy of `package` that Node
+    resolves from it, or None when it does not depend on `package` or no copy resolves."""
+    copies = sorted(k for k, entry in packages.items()
+                    if _installed_name(k) == parent and isinstance(entry, dict) and entry.get("link") is not True)
+    for key in copies:
+        entry = packages[key]
+        depends = any(isinstance(entry.get(s), dict) and package in entry[s] for s in RESOLVED_SECTIONS)
+        found = next((k for k in _resolution_order(key, package) if k in packages), None) if depends else None
+        yield key, depends, found
+
+
+def _locked_version(packages, key):
+    entry = packages.get(key)
+    return entry.get("version") if isinstance(entry, dict) else None
+
+
 def _override_resolution_problems(packages, entries):
     """Rule 4: the lockfile `packages` resolve each (parent, package, version) of `entries`."""
     problems = []
     for parent, package, version in entries:
         override = f"the override of {package} under {parent} ({version!r})"
-        copies = sorted(k for k, entry in packages.items()
-                        if _installed_name(k) == parent and isinstance(entry, dict) and entry.get("link") is not True)
-        if not copies:
+        resolutions = list(_resolutions(packages, parent, package))
+        if not resolutions:
             problems.append(f"{NODE_MODULES}/{parent}: missing; {override} has no parent to apply to")
-        for key in copies:
-            entry = packages[key]
-            if not any(isinstance(entry.get(s), dict) and package in entry[s] for s in RESOLVED_SECTIONS):
+        for key, depends, found in resolutions:
+            if not depends:
                 problems.append(f"{key}: does not depend on {package}, so {override} does not apply to it")
-                continue
-            found = next((k for k in _resolution_order(key, package) if k in packages), None)
-            if found is None:
+            elif found is None:
                 problems.append(f"{key}: depends on {package}, but no copy of {package} resolves from it; "
                                 f"{override} expects one")
-                continue
-            got = packages[found].get("version") if isinstance(packages[found], dict) else None
-            if got != version:
-                problems.append(f"{found}: version {got!r} is not {override}; {key} resolves this copy")
+            elif _locked_version(packages, found) != version:
+                problems.append(f"{found}: version {_locked_version(packages, found)!r} is not {override}; "
+                                f"{key} resolves this copy")
     return problems
