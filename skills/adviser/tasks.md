@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### AD-005 [decision] Role models: Opus for Adviser and Researcher, Sonnet for Helper and Implementer
+- Source: owner request in the session chat (2026-12-10)
+- Detail: Adviser and Researcher run on Opus, Helper and Implementer on Sonnet, all at default effort. The Reviewer stays on Opus at max. Supersedes AD-001. The authoritative setting is the role table in CLAUDE.md §2.
+- Status: open
+
 ### AD-004 [rule] Phase 2 entry conditions for #7
 - Source: #22 decision, #37 decision, #7 comments (2026-11)
 - Detail: #7 (the EIP-7702 fix) starts only when S1.4 (#6) is done, no `forge` or `echidna` known gap is on `main`, and `mutants` meets its baseline on `main`. While a contract gap exists, no Solidity PR may merge except that gap's fix.
@@ -40,11 +45,9 @@ Entry format:
 - Detail: A missed baseline is green only as a registered gap tied to an open `type:bug`. Every gap on a JS job or `mutants` needs an Adviser decision. Lowering a `forge` or `echidna` baseline needs the owner.
 - Status: open
 
+## Closed
+
 ### AD-001 [decision] The Adviser runs on Opus at xhigh
 - Source: owner decision 8 on #1 (2026-11-19)
 - Detail: Replaces Fable at max. The authoritative setting is the role table in CLAUDE.md §2.
-- Status: open
-
-## Closed
-
-(none yet)
+- Status: superseded by AD-005

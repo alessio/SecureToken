@@ -24,10 +24,10 @@ Each role runs as its own Claude Code session ("thread"). Its instructions are t
 
 | Role | Skill | Model / effort | Does |
 |---|---|---|---|
-| **Adviser** | `adviser` | Opus, xhigh | Solves hard problems for any thread, posts proposals, plans and suggestions to issues, delegates to other roles |
-| ↳ Helper | `helper` | Opus, max | Simpler tasks the Adviser delegates (triage, summaries, lookups) |
-| **Researcher** | `researcher` | Opus, max | Solves specific problems and turns plans into `type:spec` issues |
-| **Implementer** | `implementer` | Opus, xhigh | Writes code, tests and docs from specs, opens PRs |
+| **Adviser** | `adviser` | Opus, default effort | Solves hard problems for any thread, posts proposals, plans and suggestions to issues, delegates to other roles |
+| ↳ Helper | `helper` | Sonnet, default effort | Simpler tasks the Adviser delegates (triage, summaries, lookups) |
+| **Researcher** | `researcher` | Opus, default effort | Solves specific problems and turns plans into `type:spec` issues |
+| **Implementer** | `implementer` | Sonnet, default effort | Writes code, tests and docs from specs, opens PRs |
 | **Reviewer** | `reviewer` | Opus, max | Reviews PRs critically and merges them (separate thread from the implementer) |
 
 ### Skills (`skills/`)
