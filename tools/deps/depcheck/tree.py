@@ -1,6 +1,6 @@
-"""Check the committed tree: every tracked package.json, the root lockfile, every foundry.toml,
-and the port pin files (ports/kotlin/apt-packages.txt and maven-jars.txt, ports/swift/Package.swift
-and Package.resolved).
+"""Check the committed tree: every tracked package.json and the root's overrides, the root lockfile,
+every foundry.toml, and the port pin files (ports/kotlin/apt-packages.txt and maven-jars.txt,
+ports/swift/Package.swift and Package.resolved).
 
 Only files that git tracks count, so a local node_modules or an uncommitted lockfile is ignored.
 """
@@ -13,7 +13,9 @@ from dataclasses import dataclass
 
 from depcheck.errors import InputError
 from depcheck.foundry import config_problems
-from depcheck.npm import declarations, dependency_specs, is_exact_version, lockfile_problems, version_conflicts
+from depcheck.npm import (
+    declarations, dependency_specs, is_exact_version, lockfile_problems, override_problems, version_conflicts,
+)
 from depcheck.ports import (
     KOTLIN_APT_PACKAGES, KOTLIN_MAVEN_JARS, apt_names, apt_pin_problems, maven_paths, maven_pin_problems,
     swift_pin_problems, swift_requirement_problems,
@@ -101,6 +103,10 @@ def check_tree(root, lockfile=None, swift_resolved=None) -> TreeReport:
     package_files = _named(tracked, PACKAGE_JSON)
     packages = {rel: load_json(_path(root, rel), rel) for rel in package_files}
     problems = _package_problems(packages, {PACKAGE_JSON} | {f"{d}/{PACKAGE_JSON}" for d in workspace_dirs})
+    try:
+        problems += override_problems(root_package, workspaces)  # each problem names its file
+    except InputError as exc:
+        raise InputError(f"{PACKAGE_JSON}: {exc}") from exc
 
     problems += [f"{rel}: only the root {LOCKFILE} may exist; npm workspaces use one lockfile"
                  for rel in tracked if posixpath.basename(rel) in LOCKFILE_NAMES and rel != LOCKFILE]

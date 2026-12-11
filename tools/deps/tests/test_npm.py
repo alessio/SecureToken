@@ -1,16 +1,29 @@
-"""npm pin checks (S1.2, #4): test cases 1 to 3, on fixtures.
+"""npm pin checks (S1.2, #4): test cases 1 to 3, on fixtures. Overrides (S1.2c, #52): its test
+cases 1 to 3 and 8.
 
 1. `floating_specs`: only exact versions pass, in every checked section.
 2. `version_conflicts`: one spec per dependency across package.json files.
 3. `lockfile_problems`: lockfile v3, the root's workspaces, one root copy of each direct
    dependency at its spec, and a registry URL and an integrity hash for every package.
+
+S1.2c:
+1. `override_entries`: the sorted (parent, package, version) triples of the root's overrides.
+2. `override_problems`: only the root has overrides; each is `{"<parent>": {"<package>": "<exact
+   version>"}}` with bare names; and `<package>` is not a direct dependency.
+3. `lockfile_problems` with overrides: every copy of the parent depends on the package, and the
+   copy Node resolves from it has the override's version.
+8. `unapplied_overrides`: the overrides a lockfile does not apply, which re-resolving the package
+   by name can apply (Adviser decision 1 on #52).
 """
 import unittest
 
 from depcheck import InputError
-from depcheck.npm import floating_specs, lockfile_problems, version_conflicts
+from depcheck.npm import (
+    floating_specs, lockfile_problems, override_entries, override_problems, unapplied_overrides, version_conflicts,
+)
 from fixture import (
-    INTEGRITY, OZ, REGISTRY, WORKSPACE_DIR, good_lock, registry_entry, root_package, workspaces,
+    INTEGRITY, OVERRIDES, OZ, REGISTRY, WORKSPACE_DIR, good_lock, overridden_lock, overridden_root_package,
+    registry_entry, root_package, workspaces,
 )
 
 EXACT = ("5.0.2", "0.8.24", "1.0.0-rc.1")
@@ -223,6 +236,360 @@ class LockfileProblemsTest(unittest.TestCase):
         # npm writes sha512 (or sha1 for very old packages); the hash itself is npm ci's to verify.
         self.entries["node_modules/" + OZ]["integrity"] = "sha1-" + INTEGRITY[7:35]
         self.assertEqual(self.problems(), [])
+
+
+
+# Overrides (S1.2c, #52)
+
+class OverrideEntriesTest(unittest.TestCase):
+    """S1.2c test case 1."""
+
+    def test_one_scoped_override(self):
+        self.assertEqual(override_entries({"overrides": {"solc": {"tmp": "0.2.6"}}}), [("solc", "tmp", "0.2.6")])
+
+    def test_no_overrides_give_an_empty_list(self):
+        self.assertEqual(override_entries(root_package()), [])
+
+    def test_two_parents_come_back_sorted(self):
+        package = {"overrides": {"solc": {"tmp": "0.2.6"}, "ethers": {"ws": "8.23.0"}}}
+        self.assertEqual(override_entries(package), [("ethers", "ws", "8.23.0"), ("solc", "tmp", "0.2.6")])
+
+    def test_two_packages_under_one_parent_come_back_sorted(self):
+        package = {"overrides": {"solc": {"tmp": "0.2.6", "semver": "5.7.2"}}}
+        self.assertEqual(override_entries(package), [("solc", "semver", "5.7.2"), ("solc", "tmp", "0.2.6")])
+
+    def test_scoped_names(self):
+        package = {"overrides": {"@scope/parent": {"@scope/child": "1.0.0"}}}
+        self.assertEqual(override_entries(package), [("@scope/parent", "@scope/child", "1.0.0")])
+
+    def test_overrides_that_are_not_an_object_are_unusable(self):
+        for overrides in ([], "tmp", 1, None):
+            with self.subTest(overrides=overrides):
+                with self.assertRaises(InputError):
+                    override_entries({"overrides": overrides})
+
+    def test_package_json_that_is_not_an_object_is_unusable(self):
+        with self.assertRaises(InputError):
+            override_entries([])
+
+    def test_other_shapes_are_left_to_override_problems(self):
+        package = {"overrides": {
+            "tmp": "0.2.6",                                   # global
+            ".": "1.0.0",                                     # the root itself
+            "solc@0.8.24": {"tmp": "0.2.6"},                  # a parent with a selector
+            "solc": {".": "0.8.24", "tmp": "^0.2.6", "os-tmpdir": {"x": "1.0.0"}, "semver": "$semver"},
+            "ganache": {},                                    # empty
+            "qr-creator": ["1.0.0"],                          # not an object
+            "ethers": {"ws": "8.23.0"},                       # the only well-formed one
+        }}
+        self.assertEqual(override_entries(package), [("ethers", "ws", "8.23.0")])
+
+
+class OverrideProblemsTest(unittest.TestCase):
+    """S1.2c test case 2."""
+
+    def setUp(self):
+        self.root = overridden_root_package()
+        self.root["overrides"]["ethers"] = {"ws": "8.23.0"}
+        self.workspaces = workspaces()
+        self.workspaces[WORKSPACE_DIR]["dependencies"].update({"ethers": "6.17.0", "solc": "0.8.24"})
+
+    def problems(self):
+        return override_problems(self.root, self.workspaces)
+
+    def set_overrides(self, overrides):
+        self.root["overrides"] = overrides
+
+    def assert_one_problem_about(self, *words):
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        for word in words:
+            self.assertIn(word, problems[0])
+        return problems[0]
+
+    def test_good_overrides_pass(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_no_overrides_pass(self):
+        del self.root["overrides"]
+        self.assertEqual(self.problems(), [])
+
+    def test_scoped_names_pass(self):
+        self.set_overrides({"@scope/parent": {"@scope/child": "1.0.0"}})
+        self.assertEqual(self.problems(), [])
+
+    def test_root_problems_name_the_root_package_json(self):
+        self.set_overrides({"tmp": "0.2.6"})
+        problem = self.assert_one_problem_about("tmp")
+        self.assertTrue(problem.startswith("package.json: "), problem)
+
+    def test_a_global_override_is_reported(self):
+        self.set_overrides({"tmp": "0.2.6"})
+        self.assert_one_problem_about("overrides.tmp", "global")
+
+    def test_inexact_versions_are_reported(self):
+        for version in ("^0.2.6", "~0.2.6", ">=0.2.6", "latest", "$tmp", "", "npm:tmp@0.2.6", None):
+            with self.subTest(version=version):
+                self.set_overrides({"solc": {"tmp": version}})
+                self.assert_one_problem_about("overrides.solc.tmp", repr(version))
+
+    def test_a_dot_key_is_reported(self):
+        self.set_overrides({"solc": {".": "0.8.24"}})
+        self.assert_one_problem_about('overrides.solc."."')
+
+    def test_a_dot_key_at_the_top_is_reported(self):
+        self.set_overrides({".": "1.0.0"})
+        self.assert_one_problem_about('overrides."."')
+
+    def test_deeper_nesting_is_reported(self):
+        self.set_overrides({"solc": {"tmp": {"os-tmpdir": "1.0.2"}}})
+        self.assert_one_problem_about("overrides.solc.tmp", "nest")
+
+    def test_an_empty_parent_is_reported(self):
+        self.set_overrides({"solc": {}})
+        self.assert_one_problem_about("overrides.solc", "empty")
+
+    def test_a_parent_that_is_not_an_object_or_a_version_is_reported(self):
+        for value in (["0.2.6"], 1, None):
+            with self.subTest(value=value):
+                self.set_overrides({"solc": value})
+                self.assert_one_problem_about("overrides.solc")
+
+    def test_a_parent_with_a_selector_is_reported(self):
+        for parent in ("solc@0.8.24", "@scope/parent@1.0.0", "solc@^0.8.0"):
+            with self.subTest(parent=parent):
+                self.set_overrides({parent: {"tmp": "0.2.6"}})
+                self.assert_one_problem_about(f'overrides."{parent}"', "selector")
+
+    def test_a_package_with_a_selector_is_reported(self):
+        self.set_overrides({"solc": {"tmp@0.0.33": "0.2.6"}})
+        self.assert_one_problem_about('overrides.solc."tmp@0.0.33"', "selector")
+
+    def test_an_override_of_a_workspace_direct_dependency_is_reported(self):
+        for section in ("dependencies", "devDependencies", "optionalDependencies"):
+            with self.subTest(section=section):
+                self.setUp()
+                self.workspaces[WORKSPACE_DIR]["dependencies"].pop("ethers")
+                self.workspaces[WORKSPACE_DIR].setdefault(section, {})["ethers"] = "6.17.0"
+                self.set_overrides({"solc": {"ethers": "6.17.0"}})
+                self.assert_one_problem_about("overrides.solc.ethers", "direct dependency",
+                                              f"{WORKSPACE_DIR}/package.json")
+
+    def test_an_override_of_a_root_direct_dependency_is_reported(self):
+        self.set_overrides({"solc": {OZ: "5.0.2"}})
+        self.assert_one_problem_about(f"overrides.solc.{OZ}", "direct dependency", "package.json")
+
+    def test_overrides_in_a_workspace_are_reported(self):
+        for overrides in (OVERRIDES, {}):
+            with self.subTest(overrides=overrides):
+                self.setUp()
+                self.workspaces[WORKSPACE_DIR]["overrides"] = overrides
+                problem = self.assert_one_problem_about("overrides", "ignore")
+                self.assertTrue(problem.startswith(f"{WORKSPACE_DIR}/package.json: "), problem)
+
+    def test_each_problem_is_reported(self):
+        self.set_overrides({"tmp": "0.2.6", "solc": {"tmp": "^0.2.6", ".": "0.8.24"}, "ganache": {}})
+        self.workspaces[WORKSPACE_DIR]["overrides"] = OVERRIDES
+        self.assertEqual(len(self.problems()), 5, self.problems())
+
+    def test_root_overrides_that_are_not_an_object_are_unusable(self):
+        for overrides in ([], "tmp", None):
+            with self.subTest(overrides=overrides):
+                self.set_overrides(overrides)
+                with self.assertRaises(InputError):
+                    self.problems()
+
+
+class LockfileOverridesTest(unittest.TestCase):
+    """S1.2c test case 3: `lockfile_problems` with `{"solc": {"tmp": "0.2.6"}}`."""
+
+    def setUp(self):
+        self.lock = overridden_lock()
+        self.root = overridden_root_package()
+        self.workspaces = workspaces()
+
+    @property
+    def entries(self):
+        return self.lock["packages"]
+
+    def problems(self):
+        return lockfile_problems(self.lock, self.root, self.workspaces)
+
+    def assert_one_problem_about(self, *words):
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        for word in words:
+            self.assertIn(word, problems[0])
+        return problems[0]
+
+    def test_an_applied_override_passes(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_an_override_that_was_not_applied_is_reported(self):
+        self.entries["node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        problem = self.assert_one_problem_about("node_modules/tmp", "0.0.33", "0.2.6")
+        self.assertTrue(problem.startswith("node_modules/tmp: "), problem)
+
+    def test_a_nested_copy_is_what_node_resolves(self):
+        nested = "node_modules/solc/node_modules/tmp"
+        self.entries[nested] = registry_entry("tmp", "0.0.33")
+        problem = self.assert_one_problem_about(nested, "0.0.33", "0.2.6")
+        self.assertTrue(problem.startswith(nested + ": "), problem)
+
+    def test_a_nested_copy_at_the_override_passes(self):
+        self.entries["node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.entries["node_modules/solc/node_modules/tmp"] = registry_entry("tmp", "0.2.6")
+        self.assertEqual(self.problems(), [])
+
+    def test_no_copy_of_the_parent_is_reported(self):
+        del self.entries["node_modules/solc"]
+        self.assert_one_problem_about("node_modules/solc", "tmp")
+
+    def test_a_parent_that_does_not_depend_on_the_package_is_reported(self):
+        self.entries["node_modules/solc"]["dependencies"] = {"semver": "5.7.2"}
+        problem = self.assert_one_problem_about("node_modules/solc", "tmp")
+        self.assertTrue(problem.startswith("node_modules/solc: "), problem)
+
+    def test_a_parent_without_dependencies_is_reported(self):
+        del self.entries["node_modules/solc"]["dependencies"]
+        self.assert_one_problem_about("node_modules/solc", "tmp")
+
+    def test_optional_dependencies_count(self):
+        solc = self.entries["node_modules/solc"]
+        solc["optionalDependencies"] = solc.pop("dependencies")
+        self.assertEqual(self.problems(), [])
+
+    def test_no_copy_of_the_package_is_reported(self):
+        del self.entries["node_modules/tmp"]
+        self.assert_one_problem_about("node_modules/solc", "tmp", "0.2.6")
+
+    def test_every_copy_of_the_parent_is_checked(self):
+        # A second solc under another package resolves its own nested tmp first.
+        self.entries["node_modules/x"] = registry_entry("x", "1.0.0")
+        self.entries["node_modules/x/node_modules/solc"] = dict(self.entries["node_modules/solc"])
+        self.entries["node_modules/x/node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.assert_one_problem_about("node_modules/x/node_modules/tmp", "node_modules/x/node_modules/solc")
+
+    def test_resolution_walks_up_each_enclosing_node_modules(self):
+        # node_modules/x/node_modules/solc has no tmp of its own, nor does x, so it resolves the root's.
+        self.entries["node_modules/x"] = registry_entry("x", "1.0.0")
+        self.entries["node_modules/x/node_modules/solc"] = dict(self.entries["node_modules/solc"])
+        self.assertEqual(self.problems(), [])
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(len(self.problems()), 2, self.problems())  # one for each copy of solc
+
+    def test_scoped_parent_and_package(self):
+        self.root["overrides"] = {"@scope/parent": {"@scope/child": "1.0.0"}}
+        parent = registry_entry("@scope/parent", "2.0.0")
+        parent["dependencies"] = {"@scope/child": "0.9.0"}
+        self.entries["node_modules/@scope/parent"] = parent
+        self.entries["node_modules/@scope/child"] = registry_entry("@scope/child", "1.0.0")
+        self.assertEqual(self.problems(), [])
+        self.entries["node_modules/@scope/child"]["version"] = "0.9.0"
+        self.assert_one_problem_about("node_modules/@scope/child", "0.9.0", "1.0.0")
+
+    def test_malformed_overrides_are_left_to_override_problems(self):
+        self.root["overrides"] = {"tmp": "0.2.6", "solc": {"tmp": "^0.2.6"}}
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.problems(), [])
+
+    def test_no_overrides_need_no_parent(self):
+        del self.root["overrides"]
+        del self.entries["node_modules/solc"]
+        self.assertEqual(self.problems(), [])
+
+
+class UnappliedOverridesTest(unittest.TestCase):
+    """S1.2c test case 8: `unapplied_overrides` with `{"solc": {"tmp": "0.2.6"}}` unless stated."""
+
+    TMP = ("solc", "tmp", "0.2.6")
+    WS = ("ethers", "ws", "8.23.0")
+
+    def setUp(self):
+        self.lock = overridden_lock()
+        self.root = overridden_root_package()
+
+    @property
+    def entries(self):
+        return self.lock["packages"]
+
+    def unapplied(self):
+        return unapplied_overrides(self.lock, self.root)
+
+    def add_ethers(self, ws_version):
+        """Both overrides: ethers depends on ws at exactly 8.21.0, and node_modules/ws is `ws_version`."""
+        self.root["overrides"]["ethers"] = {"ws": "8.23.0"}
+        ethers = registry_entry("ethers", "6.17.0")
+        ethers["dependencies"] = {"ws": "8.21.0"}
+        self.entries["node_modules/ethers"] = ethers
+        self.entries["node_modules/ws"] = registry_entry("ws", ws_version)
+
+    def test_an_applied_override_is_not_listed(self):
+        self.assertEqual(self.unapplied(), [])
+
+    def test_no_overrides_list_nothing(self):
+        del self.root["overrides"]
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_an_override_that_was_not_applied_is_listed(self):
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_a_nested_copy_that_shadows_the_root_copy_is_listed(self):
+        self.entries["node_modules/solc/node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_a_parent_that_resolves_no_copy_is_listed(self):
+        del self.entries["node_modules/tmp"]
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_no_copy_of_the_parent_is_not_listed(self):
+        # Re-resolving tmp cannot apply it; lockfile_problems reports it instead.
+        del self.entries["node_modules/solc"]
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_a_parent_that_does_not_depend_on_the_package_is_not_listed(self):
+        self.entries["node_modules/solc"]["dependencies"] = {"semver": "5.7.2"}
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_optional_dependencies_count(self):
+        solc = self.entries["node_modules/solc"]
+        solc["optionalDependencies"] = solc.pop("dependencies")
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_one_unapplied_copy_of_the_parent_is_enough(self):
+        self.entries["node_modules/x"] = registry_entry("x", "1.0.0")
+        self.entries["node_modules/x/node_modules/solc"] = dict(self.entries["node_modules/solc"])
+        self.entries["node_modules/x/node_modules/tmp"] = registry_entry("tmp", "0.0.33")
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_only_the_unapplied_one_of_two_overrides_is_listed(self):
+        self.add_ethers("8.23.0")
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.TMP])
+
+    def test_two_unapplied_overrides_come_back_sorted(self):
+        self.add_ethers("8.21.0")
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [self.WS, self.TMP])
+
+    def test_malformed_overrides_are_left_to_override_problems(self):
+        self.root["overrides"] = {"tmp": "0.2.6", "solc": {"tmp": "^0.2.6"}}
+        self.entries["node_modules/tmp"]["version"] = "0.0.33"
+        self.assertEqual(self.unapplied(), [])
+
+    def test_unusable_input_raises_as_lockfile_problems_does(self):
+        for lock, overrides in (([], OVERRIDES), (overridden_lock(), [])):
+            with self.subTest(lock=type(lock).__name__, overrides=overrides):
+                self.root["overrides"] = overrides
+                with self.assertRaises(InputError):
+                    unapplied_overrides(lock, self.root)
+                with self.assertRaises(InputError):
+                    lockfile_problems(lock, self.root, workspaces())
 
 
 if __name__ == "__main__":
