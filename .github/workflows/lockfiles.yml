@@ -20,6 +20,18 @@ jobs:
       # Resolves from registry metadata only: nothing is installed, and no package code runs.
       - name: Resolve package-lock.json
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      # npm does not apply a new or changed root override to a package below a workspace: it looks
+      # for invalid edges from the root, and that walk stops at the workspace links (#52). So each
+      # package whose override the resolved lockfile does not apply is re-resolved by name. When
+      # every override is applied, as on main, the script prints nothing and npm does not run.
+      - name: Apply the root overrides
+        run: |
+          packages=$(python3 tools/deps/unapplied_overrides.py)
+          if [ -n "$packages" ]; then
+            echo "Re-resolving to apply the root overrides: $packages"
+            # shellcheck disable=SC2086 # one package name per word
+            npm update --package-lock-only --ignore-scripts --no-audit --no-fund -- $packages
+          fi
       - name: Compare with the committed package-lock.json
         id: compare
         run: |
