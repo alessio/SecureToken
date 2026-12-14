@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### RE-004 [lesson] Check the advisory database for the exact pinned version
+- Source: PR #53 review and Dependabot alert 18 on tmp 0.2.6 (2026-12-11), owner approval (2026-12-14)
+- Detail: When a spec pins a dependency version, check that exact version against the advisory database (for example GitHub's global advisories, GHSA, for the package) before setting the spec ready, not only the repo's open Dependabot alerts. Dependabot scans only `main`, so an advisory against the new version shows up only after the merge. The override in #52 moved tmp to 0.2.6, which already had a published high advisory (GHSA-7c78-jf6q-g5cm, fixed in 0.2.7).
+- Status: open
+
 ### RE-003 [lesson] Check stated counts against the sources
 - Source: #6, #32 (2026-11)
 - Detail: Counting tests from prose has been wrong (authenticator-core 35 against 36, console-e2e 6 against 7). Count from the test sources and the real CI output, and cite both.
