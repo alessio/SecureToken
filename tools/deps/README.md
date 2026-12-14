@@ -207,12 +207,13 @@ this table in one PR, push, and pull the bot's lockfile commit.
 | Parent | Package | Version | Fixes | Why not move the parent | Remove when |
 |---|---|---|---|---|---|
 | `ethers` | `ws` | `8.23.0` | GHSA-37g9-w4hg-h9qr, fixed in 8.23.0: the copy of ws under ethers in Dependabot alert 17. #42 | ethers 6.17.0 pins ws at exactly 8.21.0. A newer ethers, if one even pins a fixed ws, would change the library that every JS suite and the console's browser bundle run. | ethers moves to a version that pins ws 8.23.0 or later, or ethers is removed |
-| `solc` | `tmp` | `0.2.6` | Dependabot alert 9 (GHSA-52f5-9888-hmc6, fixed in 0.2.4) and alert 15 (GHSA-ph9p-34f9-6g65, fixed in 0.2.6). #42 | solc 0.8.24 pins tmp at exactly 0.0.33, and solc's version is the compiler version, which the token pins. | solc moves to a version that needs a fixed tmp, or solc is removed |
+| `solc` | `tmp` | `0.2.7` | Dependabot alert 9 (GHSA-52f5-9888-hmc6, fixed in 0.2.4), alert 15 (GHSA-ph9p-34f9-6g65, fixed in 0.2.6) and alert 18 (GHSA-7c78-jf6q-g5cm, fixed in 0.2.7). #42, #52, #56 | solc 0.8.24 pins tmp at exactly 0.0.33, and solc's version is the compiler version, which the token pins. | solc moves to a version that needs a fixed tmp, or solc is removed |
 
 Neither copy is reachable from the repository's code (#42). solc-js uses tmp only in its
-SMT-solver helper, which none of the `solc.compile` callers enables. Nothing uses ethers'
+SMT-solver helper, which only its `solcjs` command-line tool loads; the `solc.compile` callers
+`require('solc')`, which does not load it, and nothing runs `solcjs`. Nothing uses ethers'
 `WebSocketProvider` or `ws`, and the console's browser bundle is ethers' `dist/ethers.js`, which has
-no Node imports. tmp 0.2.6 still has `tmp.fileSync({ postfix })`, which solc-js calls, and needs
+no Node imports. tmp 0.2.7 still has `tmp.fileSync({ postfix })`, which solc-js calls with a string, and needs
 Node 14.14 or later (CI runs the version in `.nvmrc`). ws 8.23.0 is a minor release within ethers'
 own major version 8. ganache's own copy of ws (8.13.0, also under alert 17) is not overridden: it is
 accepted until S1.5a to S1.5d replace ganache (#42).
