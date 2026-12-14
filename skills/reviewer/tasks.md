@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### RV-006 [lesson] Check the advisory database for the exact pinned version
+- Source: PR #53 review and Dependabot alert 18 on tmp 0.2.6 (2026-12-11), owner approval (2026-12-14)
+- Detail: When a PR pins or bumps a dependency, check the exact new version against the advisory database (for example GitHub's global advisories, GHSA) before approving. Dependabot scans only `main`, so it cannot flag the PR's version before the merge. The override in #52 moved tmp to 0.2.6, which already had a published high advisory (GHSA-7c78-jf6q-g5cm, fixed in 0.2.7).
+- Status: open
+
 ### RV-005 [lesson] The Maven Central download in ports-deps is flaky
 - Source: #44 (2026-11-19)
 - Detail: The json-lib jar has returned intermittent 404s. Re-run that job once. If it passes, note it on #44. Never merge on red, and never loosen the download or hash checks.
