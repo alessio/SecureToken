@@ -19,3 +19,6 @@ apps/console/web/vendor/
 .DS_Store
 ._*
 __MACOSX/
+
+# graphify knowledge graph (generated, never committed)
+graphify-out/
