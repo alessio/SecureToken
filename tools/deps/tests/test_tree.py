@@ -9,7 +9,7 @@ Test case 7 stays red until the Lockfiles workflow commits package-lock.json.
 
 Overrides (S1.2c, #52), test case 5: the root package.json has exactly the two overrides, the
 README's "Overrides" table lists exactly them, and the committed lockfile resolves solc's tmp to
-0.2.6 and ethers' ws to 8.23.0. The lockfile part stays red until the Lockfiles workflow commits it.
+0.2.7 and ethers' ws to 8.23.0. The lockfile part stays red until the Lockfiles workflow commits it.
 """
 import json
 import posixpath
@@ -32,9 +32,9 @@ ROOT_PACKAGE = {
                    "projects. package-lock.json pins every version.",
     "workspaces": WORKSPACES,
     "dependencies": {"@openzeppelin/contracts": "5.0.2"},
-    "overrides": {"ethers": {"ws": "8.23.0"}, "solc": {"tmp": "0.2.6"}},
+    "overrides": {"ethers": {"ws": "8.23.0"}, "solc": {"tmp": "0.2.7"}},
 }
-OVERRIDES = [("ethers", "ws", "8.23.0"), ("solc", "tmp", "0.2.6")]
+OVERRIDES = [("ethers", "ws", "8.23.0"), ("solc", "tmp", "0.2.7")]
 README = "tools/deps/README.md"
 OVERRIDES_HEADING = "## Overrides"
 OVERRIDES_COLUMNS = ["Parent", "Package", "Version", "Fixes", "Why not move the parent", "Remove when"]
@@ -185,6 +185,14 @@ class OverridesTest(unittest.TestCase):
                 self.assertTrue(all(row), f"every cell is filled: {row}")
                 self.assertRegex(row[3], r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", "the advisories it fixes")
                 self.assertRegex(row[3], r"#\d+", "the issue")
+
+    def test_tmp_row_names_every_tmp_advisory(self):
+        """S1.2d (#56) test 2: alerts 9, 15 and 18."""
+        _, rows = overrides_table(read_text(README))
+        (row,) = [r for r in rows if tuple(r[:2]) == ("solc", "tmp")]
+        for ghsa in ("GHSA-52f5-9888-hmc6", "GHSA-ph9p-34f9-6g65", "GHSA-7c78-jf6q-g5cm"):
+            with self.subTest(ghsa=ghsa):
+                self.assertIn(ghsa, row[3])
 
     def test_committed_lockfile_resolves_the_overrides(self):
         packages = read_json("package-lock.json")["packages"]
