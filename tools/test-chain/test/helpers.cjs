@@ -7,9 +7,13 @@ const FAKE = path.join(__dirname, '..', 'fixtures', 'fake-anvil.cjs');
 const INDEX = path.join(__dirname, '..', 'index.cjs');
 const BASE = { chainId: 1337, hardfork: 'shanghai' };
 
+const tmpDirs = [];
 function pidFile() {
-  return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-anvil-')), 'pid');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-anvil-'));
+  tmpDirs.push(dir);
+  return path.join(dir, 'pid');
 }
+process.on('exit', () => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true }); });
 function readPid(file) {
   return Number(fs.readFileSync(file, 'utf8'));
 }

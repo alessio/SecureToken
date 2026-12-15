@@ -1,6 +1,8 @@
 'use strict';
 // Unit tests for startAnvil against a fake anvil (S1.5a, #48). Cases 1 to 10.
-const test = require('node:test');
+const nodeTest = require('node:test');
+const T = 15000; // a lifecycle bug fails the test instead of hanging the suite
+const test = (name, fn) => nodeTest(name, { timeout: T }, fn);
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
@@ -55,6 +57,8 @@ test('2 validation: bad options throw TypeError and start nothing', async () => 
     for (const [name, opts] of bad) {
       await assert.rejects(startAnvil({ bin: FAKE, ...opts }), TypeError, name);
     }
+    await assert.rejects(startAnvil({ bin: FAKE, ...BASE, chainid: 1 }), /"chainid"/, 'names the bad key');
+    await assert.rejects(startAnvil({ bin: FAKE, ...BASE, port: 70000 }), /"port"/, 'names the bad option');
     await assert.rejects(startAnvil(undefined), TypeError, 'no options');
   });
   assert.equal(require('node:fs').existsSync(pf), false, 'nothing was started');
@@ -71,13 +75,17 @@ test('3 ready: rpcUrl and port come from the Listening line', async () => {
 });
 
 test('3 ready: another server on the port is not taken for the chain', async () => {
-  // The fake never prints the line, but a server already listens on a port: must time out.
-  const net = require('node:net');
-  const squatter = net.createServer().listen(0, '127.0.0.1');
+  // A squatter answers eth_chainId with 0x539. The fake never prints its line, so only a
+  // launcher that waits for its own Listening line rejects (the fake exits on EADDRINUSE, as anvil does).
+  const http = require('node:http');
+  const squatter = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: '0x539' })));
+  }).listen(0, '127.0.0.1');
   await new Promise((r) => squatter.once('listening', r));
   try {
     await withEnv({ FAKE_MODE: 'noline' }, () =>
-      assert.rejects(start({ port: squatter.address().port, readyTimeoutMs: 500 }), /ready|timeout|timed out/i));
+      assert.rejects(start({ port: squatter.address().port, readyTimeoutMs: 500 }), /ready/));
   } finally { squatter.close(); }
 });
 
@@ -94,9 +102,27 @@ for (const [name, env, pattern, opts] of [
   test(`4 start failures: fake ${name}, no process left`, async () => {
     const pf = pidFile();
     await withEnv({ ...env, FAKE_PIDFILE: pf }, () => assert.rejects(start(opts), pattern));
-    assert.ok(await waitGone(readPid(pf)), 'fake anvil is gone');
+    assert.equal(alive(readPid(pf)), false, 'fake anvil is gone when the promise rejects');
   });
 }
+
+test('4 start failures: line printed but eth_chainId never answered, rejects within readyTimeoutMs', async () => {
+  const pf = pidFile();
+  const t0 = Date.now();
+  await withEnv({ FAKE_MODE: 'nochainid', FAKE_PIDFILE: pf }, () =>
+    assert.rejects(start({ readyTimeoutMs: 500 }), /not ready within 500 ms/));
+  assert.ok(Date.now() - t0 < 5000);
+  assert.equal(alive(readPid(pf)), false, 'fake anvil is gone');
+});
+
+test('5 redaction: only the last 20 lines are kept', async () => {
+  let err;
+  await withEnv({ FAKE_MODE: 'manylines' }, async () => { try { await start(); } catch (e) { err = e; } });
+  assert.ok(err);
+  assert.match(err.message, /line-30\b/);
+  assert.match(err.message, /line-11\b/);
+  assert.doesNotMatch(err.message, /line-10\b/);
+});
 
 test('5 redaction: error has no key-shaped text and shows 0x<redacted>', async () => {
   let err;
@@ -144,8 +170,9 @@ test('7 request: result, default params, rpc error, http error, garbage', async 
       return true;
     });
     await assert.rejects(chain.request({ method: 'nope' }), (e) => e.code === -32601 && !('data' in e));
-    await assert.rejects(chain.request({ method: 'fake_http500' }), /500/);
+    await assert.rejects(chain.request({ method: 'fake_http500' }), /HTTP 500/);
     await assert.rejects(chain.request({ method: 'fake_garbage' }));
+    await assert.rejects(chain.request({ method: 'fake_notrpc' }), /not a JSON-RPC response/);
   } finally { await chain.stop(); }
 });
 
@@ -178,7 +205,7 @@ test('9 no leak: a caller that forgets stop() exits, and anvil is killed', () =>
     const { startAnvil } = require(${JSON.stringify(INDEX)});
     startAnvil({ chainId: 1337, hardfork: 'shanghai', bin: ${JSON.stringify(FAKE)} })
       .then((c) => c.request({ method: 'eth_chainId' }));
-  `], { encoding: 'utf8', timeout: 5000, env: { ...process.env, FAKE_PIDFILE: pf } });
+  `], { encoding: 'utf8', timeout: 5000, env: { ...process.env, FAKE_PIDFILE: pf, FAKE_MODE: 'ignoreterm' } });
   assert.equal(r.error, undefined, 'child exited by itself');
   assert.equal(r.status, 0, r.stderr);
   assert.ok(Date.now() - t0 < 5000);

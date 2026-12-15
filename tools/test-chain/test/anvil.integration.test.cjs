@@ -7,20 +7,22 @@ const { spawnSync } = require('node:child_process');
 const { startAnvil } = require('../index.cjs');
 
 const haveAnvil = spawnSync('anvil', ['--version'], { encoding: 'utf8' }).status === 0;
-const opts = { skip: haveAnvil ? false : 'anvil is not on PATH' };
+const opts = { skip: haveAnvil ? false : 'anvil is not on PATH', timeout: 60000 };
 const ETHER = 10n ** 18n;
 const FORKS = { chainId: 1337, hardfork: 'shanghai', accounts: 6, balance: 1000 };
 
+// Sends the creation code and polls for the receipt: anvil can return the hash before the block
+// is committed. A send error surfaces as a rejection.
 async function deploy(chain, n) {
   const [from] = await chain.request({ method: 'eth_accounts' });
   const code = '0x61' + n.toString(16).padStart(4, '0') + '6000f3';
-  let hash;
-  try {
-    hash = await chain.request({ method: 'eth_sendTransaction', params: [{ from, data: code, gas: '0x989680' }] });
-  } catch { return null; }
-  const receipt = await chain.request({ method: 'eth_getTransactionReceipt', params: [hash] });
-  if (!receipt || receipt.status !== '0x1') return null;
-  return receipt.contractAddress;
+  const hash = await chain.request({ method: 'eth_sendTransaction', params: [{ from, data: code, gas: '0x989680' }] });
+  for (let i = 0; i < 100; i++) {
+    const receipt = await chain.request({ method: 'eth_getTransactionReceipt', params: [hash] });
+    if (receipt) return receipt;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('no receipt after 5 s');
 }
 
 test('11 the chain: id, accounts, balances, time travel', opts, async () => {
@@ -45,9 +47,16 @@ test('12 EIP-170 is enforced', opts, async () => {
   const chain = await startAnvil(FORKS);
   try {
     const ok = await deploy(chain, 24576);
-    assert.ok(ok, '24576 bytes deploys');
-    assert.notEqual(await chain.request({ method: 'eth_getCode', params: [ok, 'latest'] }), '0x');
-    assert.equal(await deploy(chain, 24577), null, '24577 bytes does not deploy');
+    assert.equal(ok.status, '0x1', '24576 bytes deploys');
+    assert.notEqual(await chain.request({ method: 'eth_getCode', params: [ok.contractAddress, 'latest'] }), '0x');
+    // 24577 bytes: the send may be rejected, or mined with status 0 and no code.
+    let big;
+    try { big = await deploy(chain, 24577); } catch (e) { if (e.message === 'no receipt after 5 s') throw e; }
+    if (big) {
+      assert.equal(big.status, '0x0', '24577 bytes fails');
+      const addr = big.contractAddress;
+      if (addr) assert.equal(await chain.request({ method: 'eth_getCode', params: [addr, 'latest'] }), '0x');
+    }
   } finally { await chain.stop(); }
 });
 
@@ -57,7 +66,11 @@ async function mcopyRuns(chain) {
   try {
     await chain.request({ method: 'eth_call', params: [{ to, data: '0x' }, 'latest', { [to]: { code: '0x5f5f5f5e00' } }] });
     return true;
-  } catch { return false; }
+  } catch (e) {
+    // Only anvil's NotActivated error counts as "invalid opcode"; anything else is a failure.
+    if (e.code === -32003 && /NotActivated/.test(e.message)) return false;
+    throw e;
+  }
 }
 
 test('13 the hardfork is honoured', opts, async () => {

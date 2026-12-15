@@ -2,7 +2,8 @@
 'use strict';
 // A fake anvil for the launcher's unit tests (S1.5a, #48). It is not a test file.
 // FAKE_MODE: exit1 (exit at once), noline (never print the Listening line),
-//            ignoreterm (ignore SIGTERM). FAKE_CHAIN_ID: the id eth_chainId reports.
+//            ignoreterm (ignore SIGTERM), nochainid (print the line, never answer),
+//            manylines (print 30 numbered lines, then exit 1). FAKE_CHAIN_ID: the id eth_chainId reports.
 // FAKE_PIDFILE: a file that receives this process's PID.
 const http = require('node:http');
 const fs = require('node:fs');
@@ -20,6 +21,10 @@ if (mode === 'exit1') {
   process.stderr.write('fake anvil failing on purpose\n');
   process.exit(1);
 }
+if (mode === 'manylines') {
+  for (let i = 1; i <= 30; i++) process.stdout.write('line-' + i + '\n');
+  process.exit(1);
+}
 if (mode === 'ignoreterm') process.on('SIGTERM', () => {});
 
 const chainId = process.env.FAKE_CHAIN_ID ? Number(process.env.FAKE_CHAIN_ID) : Number(flag('--chain-id'));
@@ -28,6 +33,7 @@ const server = http.createServer((req, res) => {
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
     const msg = JSON.parse(body);
+    if (mode === 'nochainid') return;
     const reply = (obj) => {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...obj }));
@@ -39,6 +45,7 @@ const server = http.createServer((req, res) => {
       return reply({ error: { code: 3, message: 'execution reverted', data: '0x08c379a0' + '00'.repeat(4) } });
     }
     if (msg.method === 'fake_http500') { res.statusCode = 500; return res.end('boom'); }
+    if (msg.method === 'fake_notrpc') { res.setHeader('content-type', 'application/json'); return res.end('{"hello":1}'); }
     if (msg.method === 'fake_garbage') return res.end('not json');
     return reply({ error: { code: -32601, message: 'Method not found' } });
   });
