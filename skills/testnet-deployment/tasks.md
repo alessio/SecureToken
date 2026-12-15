@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### TD-003 [rule] Foundry output modes that leak secrets, and the env file forge loads
+- Source: Researcher findings on #61 (2026-12-15), run on Foundry v1.9.0
+- Detail: `forge script --json` prints the mnemonic (hex) and derived private keys in its trace; text output, broadcast files and cache files do not. Never run scripts with `--json`, `--debug` or `--dump`. Forge auto-loads `contracts/.env` (not the root `.env`): scripts refuse to run if `contracts/.env` exists and pass forge only an allowlisted environment. `vm.setEnv` is process-global and Foundry tests run in parallel, so no Foundry test sets env.
+- Status: open
+
 ### TD-002 [decision] Sepolia is the target testnet
 - Source: flow guide Stage 1 ("Sepolia (or Holesky)"), 2026-12-15
 - Detail: Holesky has been retired as a public testnet, so the deployment targets Sepolia. Confirm with the owner before choosing any other network (Hoodi is the validator-focused successor to Holesky). An Ethereum Magicians thread proposes retiring Sepolia too, reportedly in 2027: confirm Sepolia's support window before the D1.5 broadcast (#69).
