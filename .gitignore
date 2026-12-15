@@ -22,3 +22,13 @@ __MACOSX/
 
 # graphify knowledge graph (generated, never committed)
 graphify-out/
+
+# Generated build artefacts: only releases/<version>/artefacts/ is committed
+artefacts/*
+!artefacts/README.md
+
+# Deployment secrets and Foundry broadcast logs: never commit
+.env
+.env.*
+!.env.example
+contracts/broadcast/

@@ -1,0 +1,41 @@
+# Plan 0002: TwoFactorToken development flow
+
+**Issue:** #60. **Source:** `docs/guide/twofactortoken-flow.md`. **Approved:** by the owner, 2026-12-15.
+
+Four gated stages take the token from research code to an Ethereum standard. If Stage 3's feedback does not support the design, the flow returns to Stage 1 with a new release.
+
+| Stage | Issue | Skill | Committed outputs | Status |
+|---|---|---|---|---|
+| 1. Contract on Sepolia | #61 | `testnet-deployment` | `contracts/script/`, `deployments/sepolia/`, `releases/v0.1.0-testnet/` | in progress |
+| 2. Mobile authenticator | #62 | `mobile-authenticator` | `apps/mobile/`, `packages/authenticator-core/`, `ports/` | blocked on Stage 1 |
+| 3. Community feedback | #63 | `community-feedback` | `docs/feedback/` | blocked on Stage 2 |
+| 4. EIP proposal | #64 | `eip-proposal` | `docs/eip/` | blocked on Stage 3 |
+
+## Stage 1 specs
+
+| Spec | Issue | What |
+|---|---|---|
+| D1.1 | #65 | `Deploy.s.sol`, dry-run on anvil in CI |
+| D1.2 | #66 | `tools/deploy`: deployment records, release artefacts, `SHA256SUMS`, CI validation |
+| D1.3 | #67 | `Walkthrough.s.sol`: the flow-guide walkthrough, recovery, revert cases |
+| D1.4 | #68 | Release `v0.1.0-testnet`: research-only notice, release folder, owner runbook |
+| D1.5 | #69 | Owner: broadcast on Sepolia, verify, run the walkthrough |
+
+D1.1 and D1.2 can run in parallel. D1.3 follows D1.1. D1.4 follows all three. D1.5 is the owner's.
+
+## Where the guide and the repo differ
+
+| Guide | Repo | Record |
+|---|---|---|
+| The authenticator must be an ordinary key unless an ERC-1271 path is added | The canonical token already accepts ERC-1271 authenticators (plan #1, decision 2; EIP-7702 fix in #7) | DF-001, for the Adviser |
+| Sepolia or Holesky | Holesky is retired; Sepolia is the target | TD-002 |
+| PR to ethereum/EIPs | ERCs are submitted to ethereum/ERCs | EP-001 |
+| Generate and store the device key on the device | The app design derives it from a BIP-39 seed for backup, which no core implements yet (#11) | MA-002 |
+
+## Owner-only actions
+
+Public broadcasts and explorer verification, funding the deployer, store submissions, forum posts and contacting teams, and the ethereum/ERCs pull request. Threads prepare them and stop (`skills/development-flow`, DF-002).
+
+## Risks carried through every stage
+
+Unaudited code (testnet only until an audit, #15), the enrollment theft window before the owner enrolls (#13), permanent lock for a device lost before enrollment, and contract authenticators with EIP-7702 delegation (#7).

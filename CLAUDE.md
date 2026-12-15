@@ -35,6 +35,7 @@ Each role runs as its own Claude Code session ("thread"). Its instructions are t
 
 - **Role skills:** `adviser`, `helper`, `researcher`, `implementer`, `reviewer`. A thread loads its role skill first.
 - **Domain skills:** `business-logic` (the product rules), `coding-standards-and-testing`, `best-practice`. Load the ones a task touches.
+- **Stage skills** (the development flow, `docs/guide/twofactortoken-flow.md`): `development-flow` (the stages, gates and owner-only actions), `testnet-deployment` (Stage 1), `mobile-authenticator` (Stage 2), `community-feedback` (Stage 3), `eip-proposal` (Stage 4). Load the one for the stage a task belongs to.
 
 Any thread that hits a hard problem consults the Adviser by commenting on the issue with `` `@adviser` `` written inside backticks (a bare `@adviser` is a real GitHub mention), adding the `role:adviser` label, and, where possible, messaging the Adviser session.
 
@@ -75,6 +76,20 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - Run the test-chain (local anvil launcher) tests, from `tools/test-chain` (the anvil tests are skipped when `anvil` is not on `PATH`): `node --test test/launcher.test.cjs test/anvil.integration.test.cjs`
 - Run the dependency pin tool tests: `PYTHONPATH=tools/deps python3 -m unittest discover -s tools/deps/tests`
 - Check the dependency pins: `python3 tools/deps/check_pins.py`
+
+## 6. Development flow and where outputs live
+The product moves through four stages: testnet contract, mobile app, community feedback, EIP (plan 0002, `docs/plans/0002-development-flow.md`). Each stage's work still follows §1.
+
+| Path | Holds | Committed |
+|---|---|---|
+| `contracts/script/` | Foundry deploy and walkthrough scripts | yes |
+| `deployments/<network>/` | One JSON record per public deployment (`deployments/README.md`) | yes |
+| `releases/<version>/` | Release notes and the release's verified artefacts with checksums (`releases/README.md`) | yes |
+| `artefacts/` | Generated build output | no |
+| `docs/feedback/`, `docs/eip/` | Stage 3 feedback rounds, Stage 4 EIP draft | yes |
+
+- **Owner-only actions:** broadcasting to a public network, explorer verification, store submissions, forum posts and the ethereum/ERCs pull request. Prepare them, then stop and ask.
+- **Deployment secrets** (keys, RPC URLs, explorer keys) stay in `.env` or a Foundry keystore on the owner's machine. `.env` is gitignored and Claude is denied reading it (`.claude/settings.json`).
 
 ## graphify
 
