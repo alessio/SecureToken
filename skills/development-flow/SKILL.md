@@ -35,9 +35,10 @@ Generated build output goes to `artefacts/` (gitignored). Only the files chosen 
 These are outward-facing or need the owner's keys or accounts. Threads prepare them, then stop and ask:
 
 - Broadcasting any transaction to a public network (deploy, walkthrough), and verifying source on a block explorer.
+- Editing `deploy.env.example` beyond placeholder names, and anything in `.env` (Claude is denied reading `.env` files).
 - Funding the deployer, and holding its key, RPC URL and explorer API key.
 - Publishing to the App Store or Google Play (test builds included).
-- Posting on Ethereum Magicians, contacting other teams, and opening the pull request on ethereum/EIPs.
+- Posting on Ethereum Magicians, contacting other teams, and opening the pull request on ethereum/ERCs (EP-001).
 
 ## Risks carried through every stage
 

@@ -30,6 +30,9 @@ D1.1 and D1.2 can run in parallel. D1.3 follows D1.1. D1.4 follows all three. D1
 | The authenticator must be an ordinary key unless an ERC-1271 path is added | The canonical token already accepts ERC-1271 authenticators (plan #1, decision 2; EIP-7702 fix in #7) | DF-001, for the Adviser |
 | Sepolia or Holesky | Holesky is retired; Sepolia is the target | TD-002 |
 | PR to ethereum/EIPs | ERCs are submitted to ethereum/ERCs | EP-001 |
+| The app lets the device veto a recovery | Only the wallet key or the backup key may cancel (R13); the device can rotate instead (R7) | `mobile-authenticator` skill |
+| Recovery executes after a vetoed wait | A veto deletes the pending recovery; the guardian proposes again and waits `2 * recoveryDelay` | `testnet-deployment` skill |
+| Stage 3 may follow a demo | Stage 3 starts at Stage 2's gate unless the owner decides otherwise | DF-003 |
 | Generate and store the device key on the device | The app design derives it from a BIP-39 seed for backup, which no core implements yet (#11) | MA-002 |
 
 ## Owner-only actions

@@ -27,7 +27,7 @@ Entry format:
 
 ### TD-002 [decision] Sepolia is the target testnet
 - Source: flow guide Stage 1 ("Sepolia (or Holesky)"), 2026-12-15
-- Detail: Holesky has been retired as a public testnet, so the deployment targets Sepolia. Confirm with the owner before choosing any other network (Hoodi is the validator-focused successor to Holesky).
+- Detail: Holesky has been retired as a public testnet, so the deployment targets Sepolia. Confirm with the owner before choosing any other network (Hoodi is the validator-focused successor to Holesky). An Ethereum Magicians thread proposes retiring Sepolia too, reportedly in 2027: confirm Sepolia's support window before the D1.5 broadcast (#69).
 - Status: open
 
 ### TD-001 [question] Deployment inputs from the owner
@@ -35,3 +35,5 @@ Entry format:
 - Detail: Needed before broadcasting: token name and symbol, supply, `recoveryDelay` (at least 2 days), the supply holder, a funded deployer key, a Sepolia RPC URL and an Etherscan API key. Secrets stay in the owner's environment.
 - Status: open
 
+
+## Closed

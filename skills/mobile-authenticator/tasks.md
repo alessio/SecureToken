@@ -35,3 +35,5 @@ Entry format:
 - Detail: Android and iOS builds, biometric tests, hardware keys and store test builds need the owner's machines and accounts. Cloud threads work on the core, ports and vectors.
 - Status: open
 
+
+## Closed

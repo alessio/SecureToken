@@ -30,3 +30,5 @@ Entry format:
 - Detail: Drafts live in `docs/feedback/`. Nobody but the owner posts or contacts people.
 - Status: open
 
+
+## Closed

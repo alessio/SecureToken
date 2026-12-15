@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### DF-003 [question] May Stage 3 start on a console demo before Stage 2 is done?
+- Source: PR #70 review, 2026-12-15
+- Detail: The gate rule says no. Real-device app builds are out of environment (#15), so the owner may choose to start feedback on the console demo against Sepolia. Record the decision on #63.
+- Status: open
+
 ### DF-002 [rule] Owner-only actions stop the thread
 - Source: owner prompt 2026-12-15 ("Execute the workflow"), CLAUDE.md
 - Detail: Public transactions, explorer verification, store submissions, forum posts and the ethereum/ERCs pull request are the owner's. Threads prepare the exact command or text, record it on the stage issue, and ask.
@@ -35,3 +40,5 @@ Entry format:
 - Detail: The guide says the authenticator must be an ordinary key unless an ERC-1271 path is added. The canonical token already accepts ERC-1271 authenticators (decision 2), with the EIP-7702 fix tracked in #7. The Adviser decides whether the guide is updated or the question is reframed for Stage 3. Do not change the contract or the guide silently.
 - Status: open
 
+
+## Closed

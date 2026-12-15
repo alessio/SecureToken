@@ -2,6 +2,13 @@
 
 > **Research code, not audited, testnet only.** Do not hold real value with this contract.
 
+## Known risks (carried through every stage, `skills/development-flow`)
+
+1. Unaudited code: testnet only until an independent audit (#15).
+2. A wallet-key thief acting before the owner enrolls can enroll their own device (#13).
+3. A device lost before enrollment leaves the tokens Locked for ever.
+4. Contract authenticators (ERC-1271) and EIP-7702 delegation (#7, DF-001).
+
 - Commit: `<full sha>`
 - Tag: `<version>`
 - Stage: <1 to 4> (see `docs/plans/0002-development-flow.md`)

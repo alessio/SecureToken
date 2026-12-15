@@ -9,8 +9,8 @@ Read `tasks.md` in this folder first. The design is `docs/mobile_authenticator_d
 
 ## Device-key rules
 
-- The device key is generated and stored on the device only (Android Keystore / iOS Keychain, `ThisDeviceOnly`, biometric per use). Only its address leaves the device.
-- No flow, debug path or log ever exports the key. Never memoize anything that sees it.
+- The device key is derived from a 24-word BIP-39 seed (plan #1, decision 3) and stored encrypted under a hardware-bound, biometric-gated wrapping key (`docs/mobile_authenticator_design.md` §1 and §3). Only its address is shared with the wallet and the contract.
+- The one sanctioned export is the seed backup: shown once on the device for the user to write down offline, never sent anywhere (design §6). No other flow, debug path or log exports the seed or the key. Never memoize anything that sees them.
 - Support at least one hardware-device key path alongside the phone (Stage 2 scope; blocked here, see #15).
 
 ## Flows
@@ -21,7 +21,7 @@ Read `tasks.md` in this folder first. The design is `docs/mobile_authenticator_d
 | Spend | `SecureTransfer(from, to, amount, nonce, deadline)` | Relayer, dApp or wallet submits; the app never pays gas |
 | Rotate / disable | `SetAuthenticator` (0 disables 2FA) | As above |
 | Set guardian / backup | `SetGuardian` / `SetBackup` | As above |
-| Recovery | Nothing (shows state) | Shows the pending recovery and the wait, `recoveryDelay * 2^vetoCount`; lets the owner veto from the wallet or rotate |
+| Recovery | Nothing (shows state) | Shows the pending recovery and its wait, `recoveryDelay * 2^vetoCount`. A veto is a `cancelRecovery` sent by the wallet key or the backup key, not by the device; the device can instead rotate with `SetAuthenticator` (which also clears the pending recovery) |
 
 Before signing, the app shows the recipient, amount and deadline in full and asks for approval.
 

@@ -9,7 +9,7 @@ Read `tasks.md` in this folder first. Load `business-logic` for the rules and `b
 
 ## What already exists
 
-The contract `contracts/src/TwoFactorToken.sol` already implements the Stage 1 scope: reverting `transfer` and `transferFrom`, `secureTransfer`, `enroll`, `setAuthenticator` / `setGuardian` / `setBackup`, guardian recovery with a doubling delay and a 3-veto wallet budget, EIP-712 digests, nonces, deadlines and OpenZeppelin ECDSA (which rejects high-s signatures). Stage 1 is mostly deployment, scripting and evidence, not new contract logic. Any change to token logic needs the owner (plan #1, decision 6).
+The contract `contracts/src/TwoFactorToken.sol` already implements the Stage 1 scope: reverting `transfer` and `transferFrom`, `secureTransfer`, `enroll`, `setAuthenticator` / `setGuardian` / `setBackup`, guardian recovery with a doubling delay and a 3-veto wallet budget, EIP-712 digests, nonces, deadlines and OpenZeppelin ECDSA (which rejects high-s signatures). Stage 1 is mostly deployment, scripting and evidence, not new contract logic. Any change to token logic needs the owner (`skills/adviser/SKILL.md`, "How to decide" step 4).
 
 ## Layout
 
@@ -39,7 +39,7 @@ The contract `contracts/src/TwoFactorToken.sol` already implements the Stage 1 s
 3. Alice sends to unenrolled Clare with `secureTransfer`.
 4. Clare enrolls later and her whole balance becomes spendable.
 
-Add the recovery path as well: guardian proposes, owner vetoes (the wait doubles), and the recovery executes after the wait. On a public testnet the wait is at least 2 days, so the script is split into steps that can be resumed.
+Add the recovery path as well: the guardian proposes, the owner's wallet key vetoes (this deletes the pending recovery and raises the veto count to 1), the guardian proposes again, and anyone executes after the new wait of `recoveryDelay * 2` (at least 4 days on a public testnet with a 2-day delay). A veto never extends a pending recovery; it cancels it. The script is split into steps that can be resumed across those days.
 
 ## Exit criteria
 

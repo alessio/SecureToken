@@ -14,7 +14,7 @@ Fields of a record:
 | `blockNumber` | `0` | Block that included it |
 | `deployer` | `"0x..."` | Address only |
 | `constructorArgs` | `{"name": "...", "symbol": "...", "supply": "...", "recoveryDelay": 172800}` | Integers above 2^53 as decimal strings |
-| `compiler` | `{"solc": "0.8.24", "optimizer": false, "runs": 200, "evmVersion": "..."}` | From `contracts/foundry.toml` |
+| `compiler` | `{"solc": "0.8.24", "optimizer": false, "runs": 200, "evmVersion": "..."}` | The effective settings from the build's metadata (`forge inspect TwoFactorToken metadata`); `contracts/foundry.toml` pins only the solc version |
 | `commit` | `"<full sha>"` | Source commit |
 | `release` | `"v0.1.0-testnet"` | Folder in `releases/` |
 | `verified` | `"https://sepolia.etherscan.io/address/0x...#code"` | Empty until verified |

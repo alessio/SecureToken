@@ -14,7 +14,7 @@ The draft lives at `docs/eip/erc-draft-twofactor.md` and follows the current EIP
 ## Specification split
 
 - **Required core:** plain `transfer` and `transferFrom` disabled, device-signed `secureTransfer`, enrollment state (Locked / Enrolled), the EIP-712 types, nonce and deadline rules.
-- **Optional extensions:** backup key, guardian recovery with a doubling delay and bounded veto, ERC-1271 authenticators.
+- **Optional extensions:** backup key, guardian recovery with a doubling delay and bounded veto. Whether ERC-1271 authenticators are core or optional is open (DF-001); it is settled by the Stage 3 gate.
 - Use RFC 2119 keywords only in the Specification. Every MUST has a test in the reference test suite.
 
 ## Security considerations must cover
@@ -25,9 +25,9 @@ The draft lives at `docs/eip/erc-draft-twofactor.md` and follows the current EIP
 - Contract authenticators and EIP-7702 delegation, if ERC-1271 stays in.
 - The audit status of the reference implementation.
 
-## References the draft must link
+## Supporting material
 
-The reference implementation (a tagged release in `releases/`), the testnet deployments in `deployments/`, the test suites, and the feedback summary in `docs/feedback/`.
+EIP-1 discourages external links, so the reference implementation and test cases go into the proposal's own assets folder in ethereum/ERCs, copied from a tagged release in `releases/`. The testnet deployments (`deployments/`) and the feedback summary (`docs/feedback/`) are cited in the Ethereum Magicians discussion, not linked from the draft. Check EIP-1's current link rules before drafting.
 
 ## Process
 

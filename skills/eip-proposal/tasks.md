@@ -30,3 +30,5 @@ Entry format:
 - Detail: The guide says ethereum/EIPs. Standards Track ERC proposals are submitted to the ethereum/ERCs repository. Check the current EIP-1 process before submitting.
 - Status: open
 
+
+## Closed

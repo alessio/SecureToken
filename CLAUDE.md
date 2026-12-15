@@ -88,8 +88,8 @@ The product moves through four stages: testnet contract, mobile app, community f
 | `artefacts/` | Generated build output | no |
 | `docs/feedback/`, `docs/eip/` | Stage 3 feedback rounds, Stage 4 EIP draft | yes |
 
-- **Owner-only actions:** broadcasting to a public network, explorer verification, store submissions, forum posts and the ethereum/ERCs pull request. Prepare them, then stop and ask.
-- **Deployment secrets** (keys, RPC URLs, explorer keys) stay in `.env` or a Foundry keystore on the owner's machine. `.env` is gitignored and Claude is denied reading it (`.claude/settings.json`).
+- **Owner-only actions:** funding the deployer, broadcasting to a public network, explorer verification, store submissions, forum posts, contacting other teams and the ethereum/ERCs pull request. Prepare them, then stop and ask.
+- **Deployment secrets** (keys, RPC URLs, explorer keys) stay in `.env` or a Foundry keystore on the owner's machine. `.env` is gitignored and Claude's Read tool is denied `.env` files (`.claude/settings.json`). That deny rule is a guard, not a sandbox: never open, print or source `.env` by any other route either. The committed template is `deploy.env.example`.
 
 ## graphify
 

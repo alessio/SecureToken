@@ -5,7 +5,7 @@ description: Stage 3 of the TwoFactorToken flow - stress-testing the design in p
 
 # Community feedback (Stage 3)
 
-Read `tasks.md` in this folder first. Stage 3 starts after Stage 1 has testnet addresses and Stage 2 has at least a test build or a working console demo.
+Read `tasks.md` in this folder first. Stage 3 starts when Stage 2's exit criteria are met (the `development-flow` gate). Starting earlier on a console demo needs an owner decision recorded on #63 (DF-003).
 
 ## Channels
 

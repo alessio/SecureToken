@@ -27,8 +27,8 @@ graphify-out/
 artefacts/*
 !artefacts/README.md
 
-# Deployment secrets and Foundry broadcast logs: never commit
+# Deployment secrets and Foundry broadcast logs (any Foundry root): never commit.
+# The committed template is deploy.env.example, which the .env deny rules do not match.
 .env
 .env.*
-!.env.example
-contracts/broadcast/
+broadcast/
