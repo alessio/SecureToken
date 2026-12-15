@@ -51,17 +51,30 @@ test('12 EIP-170 is enforced', opts, async () => {
   } finally { await chain.stop(); }
 });
 
+// Runs PUSH0 PUSH0 PUSH0 MCOPY STOP through eth_call with the code set by a state override.
+async function mcopyRuns(chain) {
+  const to = '0x' + '11'.repeat(20);
+  try {
+    await chain.request({ method: 'eth_call', params: [{ to, data: '0x' }, 'latest', { [to]: { code: '0x5f5f5f5e00' } }] });
+    return true;
+  } catch { return false; }
+}
+
 test('13 the hardfork is honoured', opts, async () => {
   const latest = (chain) => chain.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
   const shanghai = await startAnvil(FORKS);
   try {
     const b = await latest(shanghai);
-    assert.ok('withdrawalsRoot' in b);
-    assert.ok(!('blobGasUsed' in b));
+    assert.ok('withdrawalsRoot' in b, `block fields: ${Object.keys(b)}`);
+    // anvil 1.9.0 reports blob fields on every block, so check the opcode set instead:
+    // MCOPY (EIP-5656) arrived in Cancun and must be invalid under Shanghai.
+    assert.equal(await mcopyRuns(shanghai), false, 'MCOPY is invalid under shanghai');
   } finally { await shanghai.stop(); }
   const prague = await startAnvil({ ...FORKS, hardfork: 'prague' });
   try {
-    assert.ok('requestsHash' in (await latest(prague)));
+    const b = await latest(prague);
+    assert.ok('requestsHash' in b, `block fields: ${Object.keys(b)}`);
+    assert.equal(await mcopyRuns(prague), true, 'MCOPY is valid under prague');
   } finally { await prague.stop(); }
 });
 
