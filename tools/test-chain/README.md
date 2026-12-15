@@ -21,14 +21,14 @@ ESM callers `import` the same file.
 | `hardfork` | required | `--hardfork` | a non-empty string (no default: every caller states its EVM rules) |
 | `accounts` | 10 | `--accounts` | an integer >= 1 |
 | `balance` | 1000 | `--balance` | ether per account, an integer >= 0 |
-| `mnemonic` | none | `--mnemonic` | a non-empty string; passed only when given |
+| `mnemonic` | none | `--mnemonic` | a non-empty string; passed only when given. Public test mnemonics only: it appears in the process list and in anvil's banner, and only `0x` plus 64 hex digits is redacted |
 | `port` | 0 | `--port` | 0 to 65535; 0 lets anvil pick a free port |
 | `bin` | `'anvil'` | the executable | a non-empty string |
 | `readyTimeoutMs` | 30000 | none | an integer >= 1 |
 
-It always passes `--host 127.0.0.1`. An unknown option or an invalid value throws a `TypeError` before anything starts.
+It always passes `--host 127.0.0.1`. An unknown option or an invalid value rejects with a `TypeError` (the message names the option) before anything starts.
 
-The chain is ready when anvil has printed `Listening on 127.0.0.1:<port>` and `eth_chainId` returns `chainId`. A failed start rejects and leaves no anvil running.
+The chain is ready when anvil has printed `Listening on 127.0.0.1:<port>` and `eth_chainId` returns `chainId`. The `readyTimeoutMs` deadline covers both steps. A failed start rejects and leaves no anvil running.
 
 `Chain`: `rpcUrl`, `port`, `request({ method, params = [] })`, `stop()` and `disconnect()` (the same as `stop()`).
 
@@ -64,7 +64,7 @@ anvil --version
 From `tools/test-chain`:
 
 ```sh
-node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 22 tests, none skipped with anvil on PATH
+node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 24 tests, none skipped with anvil on PATH
 ```
 
 Tests 1 to 10 run against `fixtures/fake-anvil.cjs`. Tests 11 to 14 use the real anvil and are skipped when it is not on `PATH`; CI installs it, and the baseline counts skips, so a missing anvil fails CI.

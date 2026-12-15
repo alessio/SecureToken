@@ -30,14 +30,11 @@ function launch(o) {
   return { child, exited };
 }
 
-// Resolves with the port once anvil prints its Listening line, or rejects on exit or timeout.
-function waitForPort(o, { child, exited }, tail, listening) {
+// Resolves with the port once anvil prints its Listening line, or rejects if anvil exits first.
+function waitForPort(o, { exited }, tail, listening) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(
-      `anvil was not ready within ${o.readyTimeoutMs} ms\n${tail.text()}`)), o.readyTimeoutMs);
-    listening.then((port) => { clearTimeout(timer); resolve(port); });
+    listening.then(resolve);
     exited.then((r) => {
-      clearTimeout(timer);
       if (r.error) {
         reject(new Error(`cannot start "${o.bin}": ${r.error.message}. Install Foundry (see tools/test-chain/README.md).`));
       } else {
@@ -45,6 +42,17 @@ function waitForPort(o, { child, exited }, tail, listening) {
       }
     });
   });
+}
+
+// The Listening line, then eth_chainId: both must happen before the deadline.
+async function becomeReady(o, proc, tail, listening) {
+  const port = await waitForPort(o, proc, tail, listening);
+  const chain = makeChain(proc.child, proc.exited, port);
+  const id = await chain.request({ method: 'eth_chainId' });
+  if (BigInt(id) !== BigInt(o.chainId)) {
+    throw new Error(`anvil reports chain id ${BigInt(id)}, expected ${o.chainId}\n${tail.text()}`);
+  }
+  return chain;
 }
 
 function makeChain(child, exited, port) {
@@ -88,19 +96,21 @@ async function startAnvil(options) {
   });
   child.stdout.setEncoding('utf8').on('data', (c) => tail.feed('stdout', c));
   child.stderr.setEncoding('utf8').on('data', (c) => tail.feed('stderr', c));
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(
+      `anvil was not ready within ${o.readyTimeoutMs} ms\n${tail.text()}`)), o.readyTimeoutMs);
+  });
   try {
-    const port = await waitForPort(o, proc, tail, listening);
-    const chain = makeChain(child, exited, port);
-    const id = await chain.request({ method: 'eth_chainId' });
-    if (BigInt(id) !== BigInt(o.chainId)) {
-      throw new Error(`anvil reports chain id ${BigInt(id)}, expected ${o.chainId}\n${tail.text()}`);
-    }
+    const chain = await Promise.race([becomeReady(o, proc, tail, listening), deadline]);
+    clearTimeout(timer);
     // Ready: from here on the process must not keep the caller's Node alive.
     child.unref();
     child.stdout.unref();
     child.stderr.unref();
     return chain;
   } catch (err) {
+    clearTimeout(timer);
     child.kill('SIGKILL');
     await exited;
     throw err;

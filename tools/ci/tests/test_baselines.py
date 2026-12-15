@@ -50,7 +50,7 @@ EXPECTED = {
     "authenticator-core": ("node-test", node(36)),
     "console": ("node-test", node(16)),
     "console-abi": ("exit-only", {"exit": 0}),
-    "test-chain": ("node-test", node(22)),
+    "test-chain": ("node-test", node(24)),
     "console-e2e": ("console-e2e", {"exit": 0, "pass_lines": 7, "fail_lines": 0,
                                     "verdict": "PASSED", "failing": []}),
     "ports-rust": ("cargo", cargo(9)),
