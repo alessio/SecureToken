@@ -265,6 +265,7 @@ jobs:
           - {suite: console, dir: apps/console, command: [npm, test]}
           - {suite: console-abi, dir: apps/console, command: [bash, "-c", "npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs"]}
           - {suite: console-e2e, dir: apps/console, command: [npm, run, e2e], web_build: true}
+          - {suite: test-chain, dir: tools/test-chain, command: [node, --test, test/launcher.test.cjs, test/anvil.integration.test.cjs]}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
@@ -279,10 +280,14 @@ jobs:
         if: matrix.web_build
         working-directory: apps/console
         run: npm run web:build
+      # anvil comes with Foundry; tools/test-chain starts it (S1.5a, #48).
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with: {version: v1.9.0, cache: false}
       - name: Toolchain versions and the token's SHA-256
         run: |
           node --version
           npm --version
+          anvil --version
           sha256sum contracts/src/TwoFactorToken.sol
       - name: Run the suite
         env:

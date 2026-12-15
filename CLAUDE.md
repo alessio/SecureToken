@@ -72,6 +72,7 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - Run the CI tool tests, which include the workflow lint: `PYTHONPATH=tools/ci python3 -m unittest discover -s tools/ci/tests`
 - Run a suite and check it against its stated baseline: `python3 tools/ci/run_suite.py <job-id> [--cwd DIR] -- <command> [args...]`
 - Check that every known gap names an open `type:bug` (reads `GITHUB_REPOSITORY` and `GITHUB_TOKEN` when there are gaps): `python3 tools/ci/audit_gaps.py`
+- Run the test-chain (local anvil launcher) tests, from `tools/test-chain` (the anvil tests are skipped when `anvil` is not on `PATH`): `node --test test/launcher.test.cjs test/anvil.integration.test.cjs`
 - Run the dependency pin tool tests: `PYTHONPATH=tools/deps python3 -m unittest discover -s tools/deps/tests`
 - Check the dependency pins: `python3 tools/deps/check_pins.py`
 

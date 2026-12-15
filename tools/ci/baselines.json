@@ -76,6 +76,12 @@
       "source": "apps/console/README.md",
       "note": "canonical token"
     },
+    "test-chain": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 24, "pass": 24, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 24 tests, none skipped with anvil on PATH",
+      "source": "tools/test-chain/README.md"
+    },
     "console-abi": {
       "parser": "exit-only",
       "expect": {"exit": 0},
