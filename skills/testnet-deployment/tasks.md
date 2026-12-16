@@ -25,9 +25,13 @@ Entry format:
 
 ## Open
 
-### TD-003 [rule] Foundry output modes that leak secrets, and the env file forge loads
-- Source: Researcher findings on #61 (2026-12-15), run on Foundry v1.9.0
-- Detail: `forge script --json` prints the mnemonic (hex) and derived private keys in its trace; text output, broadcast files and cache files do not. Never run scripts with `--json`, `--debug` or `--dump`. Forge auto-loads `contracts/.env` (not the root `.env`): scripts refuse to run if `contracts/.env` exists and pass forge only an allowlisted environment. `vm.setEnv` is process-global and Foundry tests run in parallel, so no Foundry test sets env.
+### TD-003 [rule] Foundry and solc modes that leak secrets or read config the caller did not choose
+- Source: Researcher findings on #61 (2026-12-15), run on Foundry v1.9.0; extended 2026-12-16 with the review findings on PR #73 (D1.1, #65) and PR #74 (D1.2, #66)
+- Detail: `forge script --json` prints the mnemonic (hex) and derived private keys in its trace; text output, broadcast files and cache files do not. Never run scripts with `--json`, `--debug` or `--dump`. Forge auto-loads `contracts/.env` (not the root `.env`): the dry-run helper (`tools/script-dry-run`) refuses to run if `contracts/.env` exists and passes forge only an allowlisted environment; the scripts themselves do not check. `vm.setEnv` is process-global and Foundry tests run in parallel, so no Foundry test sets env.
+- Detail (added 2026-12-16):
+  - `--format-json` is a hidden alias of `--json` and leaks the same way. `--decode-internal` prints the arguments of internal calls, private keys included, even in text output. The full deny list is `--json`, `--format-json`, `--debug`, `--dump` and `--decode-internal`; any tool that runs forge rejects them in caller-supplied arguments.
+  - Forge reads every `FOUNDRY_*` and `DAPP_*` environment variable as config, matching the prefix in any letter case. `FOUNDRY_ETH_RPC_URL` overrides `--rpc-url` on the command line, so a stray variable can redirect a broadcast to another chain. Tools that run forge pass an allowlist of variable names and of extra arguments, never a denylist.
+  - solc run with `cwd="/"` and standard-JSON input still reads any file named in `sources.*.urls` or reached through an import. Only `--no-import-callback` stops it, so every solc call that takes standard JSON passes `--no-import-callback`.
 - Status: open
 
 ### TD-002 [decision] Sepolia is the target testnet
