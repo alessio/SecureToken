@@ -156,7 +156,8 @@ async function assertLinesAreEthCalls(c, token, r, ids) {
     const selector = castOk(['sig', `${l.error}()`]);
     const e = cast(['call', '--from', l.from, l.to, l.data, '--block', l.block, '--rpc-url', c.rpcUrl]);
     assert.notEqual(e.status, 0, `${l.id}: the eth_call reverts`);
-    assert.ok(out(e).includes(selector.slice(2)), `${l.id}: reverts with ${l.error} (${selector}): ${out(e)}`);
+    // exactly the selector, as the script's own rule: the revert data is `0x<selector>` and nothing more
+    assert.ok(out(e).includes(`data: "${selector}"`), `${l.id}: reverts with exactly ${l.error} (${selector}): ${out(e)}`);
   }
   assert.equal(new Set(lines.map((l) => l.from)).size > 1, true, 'the checks are sent from more than one address');
 }

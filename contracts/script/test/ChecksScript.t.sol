@@ -6,6 +6,7 @@ import {Checks} from "../Checks.s.sol";
 import {Deploy} from "../Deploy.s.sol";
 import {Walkthrough} from "../Walkthrough.s.sol";
 import {LenientToken} from "./LenientToken.sol";
+import {PaddedLockedToken} from "./PaddedLockedToken.sol";
 import {WrongErrorToken} from "./WrongErrorToken.sol";
 import {TestVm, TEST_VM_ADDR} from "./TestVm.sol";
 
@@ -154,13 +155,17 @@ contract ChecksScriptTest {
 
     /// `account` enrolls `devKey`'s address as its device, with no guardian, on `t`.
     function _enrollOn(TwoFactorToken t, address account, uint256 devKey) internal {
+        _enrollWith(t, account, devKey, address(0));
+    }
+
+    function _enrollWith(TwoFactorToken t, address account, uint256 devKey, address guardian) internal {
         address device = vm.addr(devKey);
         uint256 deadline = block.timestamp + 1 hours;
         bytes32 sh = keccak256(abi.encode(
-            t.ENROLL_TYPEHASH(), account, device, address(0), address(0), uint256(0), deadline));
+            t.ENROLL_TYPEHASH(), account, device, guardian, address(0), uint256(0), deadline));
         bytes memory sig = _sig(t, devKey, sh);
         vm.prank(account);
-        t.enroll(device, address(0), address(0), 0, deadline, sig);
+        t.enroll(device, guardian, address(0), 0, deadline, sig);
     }
 
     /// Everything the checks could change, in one hash, for every actor, the probe and the holder.
@@ -347,5 +352,60 @@ contract ChecksScriptTest {
     function test10_theProbeIsAFixedAddressThatNeverEnrolls() public view {
         require(checks.LOCKED_PROBE() == address(uint160(uint256(keccak256("TwoFactorToken.checks.locked")))), "L");
         require(token.authenticatorOf(checks.LOCKED_PROBE()) == address(0), "L is Locked");
+    }
+
+    // ---------- review of PR #79: the skip conditions and "exactly" ----------
+
+    string internal constant NO_ALICE_RECOVERY =
+        "two-factor-required replay expired collision-recovery early-execute revoked-device";
+
+    /// early-execute after the wait has ended is skipped, not failed: executeRecovery would succeed.
+    function test12_earlyExecuteIsSkippedOnceTheWaitHasEnded() public {
+        _firstRun();
+        (, uint64 executeAfter) = token.pendingRecovery(_who(ALICE));
+        vm.warp(executeAfter - 1);
+        Checks.Result memory r = checks.checkAll(token, MNEMONIC, HOLDER);
+        _same(r.passed, ALL_BUT_LAST, "passed one second before the end of the wait");
+        _same(r.skipped, "revoked-device", "skipped one second before the end of the wait");
+        vm.warp(executeAfter);
+        r = checks.checkAll(token, MNEMONIC, HOLDER);
+        _same(r.passed, "locked-transfer two-factor-required replay expired collision-enroll collision-recovery", "passed at executeAfter");
+        _same(r.skipped, "early-execute revoked-device", "skipped at executeAfter");
+        vm.warp(executeAfter + 1 days);
+        r = checks.checkAll(token, MNEMONIC, HOLDER);
+        _same(r.skipped, "early-execute revoked-device", "skipped after executeAfter");
+    }
+
+    /// collision-recovery needs Alice enrolled AND the guardian: an unenrolled Alice has no guardian, so
+    /// each half is pinned by a state where only the other half holds.
+    function test13_collisionRecoveryIsSkippedWithoutAGuardian() public {
+        _enrollOn(token, _who(ALICE), _key(ALICE_DEVICE));
+        Checks.Result memory r = checks.checkAll(token, MNEMONIC, HOLDER);
+        _same(r.passed, ALWAYS, "passed");
+        _same(r.skipped, NO_ALICE_RECOVERY, "skipped");
+    }
+
+    function test14_collisionRecoveryIsSkippedWhenAliceIsLockedAgainButKeepsTheGuardian() public {
+        address alice = _who(ALICE);
+        _enrollWith(token, alice, _key(ALICE_DEVICE), _who(GUARDIAN));
+        uint256 nonce = token.nonces(alice);
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes memory sig = _sig(
+            token, _key(ALICE_DEVICE),
+            keccak256(abi.encode(token.SET_AUTH_TYPEHASH(), alice, address(0), nonce, deadline)));
+        token.setAuthenticator(alice, address(0), nonce, deadline, sig);
+        require(token.authenticatorOf(alice) == address(0), "Alice is Locked again");
+        require(token.guardianOf(alice) == _who(GUARDIAN), "the guardian stays (R8)");
+        Checks.Result memory r = checks.checkAll(token, MNEMONIC, HOLDER);
+        _same(r.passed, ALWAYS, "passed");
+        _same(r.skipped, NO_ALICE_RECOVERY, "skipped");
+    }
+
+    /// The revert data must be exactly the selector: the right selector plus one more word fails.
+    function test15_revertDataMustMatchExactly() public {
+        PaddedLockedToken padded = new PaddedLockedToken(address(token));
+        vm.expectRevert(abi.encodeWithSelector(
+            Checks.CheckFailed.selector, "locked-transfer", TwoFactorToken.Locked.selector, padded.padded()));
+        checks.checkAll(TwoFactorToken(address(padded)), MNEMONIC, HOLDER);
     }
 }

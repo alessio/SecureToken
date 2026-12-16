@@ -249,6 +249,10 @@ test('18b the secret scan catches a key in decimal, in hex and the mnemonic, and
   assert.deepEqual(leaks([['dec', `Logs:\n  ${dec}\n`]], needles), ['dec']);
   assert.deepEqual(leaks([['hex', `key 0x${keys[0]}`]], needles), ['hex']);
   assert.deepEqual(leaks([['mnemonic', `phrase ${MNEMONIC}`]], needles), ['mnemonic']);
+  // forge prints the mnemonic hex-encoded in stdout (TD-003), and a key in either letter case
+  assert.deepEqual(leaks([['mnemonic-hex', `phrase ${Buffer.from(MNEMONIC, 'utf8').toString('hex')}`]], needles), ['mnemonic-hex']);
+  assert.deepEqual(leaks([['upper', `key 0x${keys[0].toUpperCase()}`]], needles), ['upper']);
+  assert.deepEqual(leaks([['upper-bare', `key ${keys[1].toUpperCase()}`]], needles), ['upper-bare']);
 });
 
 test('19 --json is refused before forge starts, because its trace holds the mnemonic and the derived keys', async () => {
