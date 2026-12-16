@@ -519,6 +519,34 @@ contract WalkthroughScriptTest {
         require(_who(ALICE).balance == 0.01 ether && _who(GUARDIAN).balance == 0.01 ether, "topped up to topUp");
     }
 
+    /// Step 1 is done and step 2 is due: Alice enrolled on her own, so the run is refused by name.
+    function test29_aliceNotLockedWhenTheHolderIsAlreadyEnrolled() public {
+        _advance("holder-enroll");
+        require(token.nonces(HOLDER) == 1, "step 1 done, step 2 due");
+        _enroll(_who(ALICE), 0xD00D, address(0));
+        vm.expectRevert(abi.encodeWithSelector(Walkthrough.UnexpectedState.selector, "alice-not-locked"));
+        _advance("");
+    }
+
+    /// Alice is enrolled by the script, so step 4 is due; Clare enrolled on her own.
+    function test30_clareNotLockedWhenStepFourIsDue() public {
+        _advance("alice-enroll");
+        require(token.nonces(_who(ALICE)) == 1, "step 4 due");
+        _enroll(_who(CLARE), 0xD00D, address(0));
+        vm.expectRevert(abi.encodeWithSelector(Walkthrough.UnexpectedState.selector, "clare-not-locked"));
+        _advance("");
+    }
+
+    /// A holder holding exactly TO_ALICE passes the balance check and sends it.
+    function test31_holderHoldingExactlyToAliceIsEnough() public {
+        Deploy.Config memory c = _good();
+        c.supply = 100e18;
+        token = new Deploy().deploy(c, HOLDER);
+        (string memory steps,,) = _advance("holder-to-alice");
+        _same(steps, "holder-enroll holder-to-alice", "steps");
+        require(token.balanceOf(HOLDER) == 0 && token.balanceOf(_who(ALICE)) == 100e18, "exactly TO_ALICE moved");
+    }
+
     function test26_runRefusesTheDefaultSender() public {
         vm.expectRevert(abi.encodeWithSelector(Guards.DefaultSender.selector));
         vm.prank(Guards.FOUNDRY_DEFAULT_SENDER);

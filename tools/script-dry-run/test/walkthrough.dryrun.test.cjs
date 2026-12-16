@@ -35,7 +35,7 @@ const DEPLOY_ENV = {
 const FIRST = ['holder-enroll', 'holder-to-alice', 'fund-alice', 'alice-enroll', 'alice-to-clare', 'fund-clare', 'clare-enroll',
   'clare-spends-all', 'fund-guardian', 'recovery-propose', 'recovery-veto', 'recovery-repropose'];
 const SECOND = ['recovery-execute', 'alice-spends-new-device'];
-// The actors, by derivation index; the holder is the deployer, the broadcast sender (account 0).
+// The actors, by derivation index; the holder is the deployer and broadcast sender (anvil account 7, HOLDER_ACCOUNT).
 const IDX = { holderDevice: 0, alice: 1, aliceDevice: 2, newDevice: 3, guardian: 4, clare: 5, clareDevice: 6 };
 const SENDER_OF = {
   'holder-enroll': 'holder', 'holder-to-alice': 'holder', 'fund-alice': 'holder', 'alice-enroll': IDX.alice,
@@ -54,7 +54,13 @@ async function chain() {
   for (let i = 0; i < 7; i += 1) await c.request({ method: 'anvil_setBalance', params: [accounts[i], '0x0'] });
   return { c, sender };
 }
-test.after(async () => { await Promise.all(chains.map((c) => c.stop())); });
+// Every run's broadcast directory, removed when the file is done (test 18 scans the walkthrough runs first).
+const tmpDirs = [];
+const track = (r) => { tmpDirs.push(r.broadcastDir); return r; };
+test.after(async () => {
+  await Promise.all(chains.map((c) => c.stop()));
+  for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+});
 
 const cast = (args) => spawnSync('cast', args, { encoding: 'utf8' });
 const castOk = (args) => {
@@ -72,7 +78,7 @@ const lower = (a) => a.toLowerCase();
 const seen = [];
 
 async function deploy(c, sender) {
-  const r = await runForgeScript({ target: DEPLOY, rpcUrl: c.rpcUrl, sender, broadcast: true, env: DEPLOY_ENV });
+  const r = track(await runForgeScript({ target: DEPLOY, rpcUrl: c.rpcUrl, sender, broadcast: true, env: DEPLOY_ENV }));
   assert.equal(r.code, 0, out(r));
   return r.run.transactions[0].contractAddress;
 }
@@ -82,9 +88,9 @@ function walkEnv(token, extra = {}) {
 }
 
 async function walk(c, sender, token, extra = {}, more = {}) {
-  const r = await runForgeScript({
+  const r = track(await runForgeScript({
     target: WALK, rpcUrl: c.rpcUrl, sender, broadcast: true, env: walkEnv(token, extra), extraArgs: ['-vvvv'], ...more,
-  });
+  }));
   seen.push(r);
   return r;
 }
@@ -119,17 +125,22 @@ async function assertDevicesNeverSend(c) {
   }
 }
 
-function assertFirstRun(r, sender) {
-  assert.equal(r.code, 0, out(r));
-  assert.equal(statusOf(r), 'waiting');
-  assert.deepEqual(stepsOf(r), FIRST);
-  assert.equal(r.run.transactions.length, FIRST.length);
-  assert.equal(r.run.receipts.length, FIRST.length);
-  FIRST.forEach((id, i) => {
+// Every transaction of `r` is for the step ids in `ids`, in order, each sent by its actor, status 0x1.
+function assertSentBy(r, ids, sender) {
+  assert.equal(r.run.transactions.length, ids.length);
+  assert.equal(r.run.receipts.length, ids.length);
+  ids.forEach((id, i) => {
     assert.equal(r.run.receipts[i].status, '0x1', id);
     const want = SENDER_OF[id] === 'holder' ? sender : addressOf(SENDER_OF[id]);
     assert.equal(lower(r.run.transactions[i].transaction.from), lower(want), `${id} is sent by its actor`);
   });
+}
+
+function assertFirstRun(r, sender) {
+  assert.equal(r.code, 0, out(r));
+  assert.equal(statusOf(r), 'waiting');
+  assert.deepEqual(stepsOf(r), FIRST);
+  assertSentBy(r, FIRST, sender);
 }
 
 function assertFinalRoles(c, token, sender) {
@@ -177,8 +188,7 @@ test('16 run 3 after the wait: the second part, and Alice is on the new device',
   assert.equal(r.code, 0, out(r));
   assert.deepEqual(stepsOf(r), SECOND);
   assert.equal(statusOf(r), 'complete');
-  assert.equal(r.run.transactions.length, SECOND.length);
-  r.run.receipts.forEach((x) => assert.equal(x.status, '0x1'));
+  assertSentBy(r, SECOND, sender);
   assert.equal(lower(call(c.rpcUrl, token, 'authenticatorOf(address)(address)', addressOf(IDX.alice))), lower(addressOf(IDX.newDevice)));
   assertFinalRoles(c, token, sender);
 });
@@ -198,7 +208,9 @@ test('17 interrupted on chain: stopping after recovery-propose, then the rest, g
   assert.equal(r3.code, 0, out(r3));
   assert.equal(statusOf(r3), 'complete');
   assert.deepEqual([...stepsOf(r1), ...stepsOf(r2), ...stepsOf(r3)], [...FIRST, ...SECOND]);
-  for (const r of [r1, r2, r3]) r.run.receipts.forEach((x) => assert.equal(x.status, '0x1'));
+  assertSentBy(r1, stepsOf(r1), sender);
+  assertSentBy(r2, stepsOf(r2), sender);
+  assertSentBy(r3, stepsOf(r3), sender);
   assertFinalRoles(c, token, sender);
 });
 
@@ -220,7 +232,7 @@ test('18 no secret in any output: stdout, stderr, the broadcast files and forge\
   const keys = [];
   for (let i = 0; i < 7; i += 1) keys.push(castOk(['wallet', 'private-key', MNEMONIC, String(i)]).replace(/^0x/i, ''));
   assert.ok(keys.every((k) => /^[0-9a-fA-F]{64}$/.test(k)));
-  const needles = [MNEMONIC, Buffer.from(MNEMONIC, 'utf8').toString('hex'), ...keys].map(lower);
+  const needles = secretNeedles(keys);
   const haystacks = [];
   for (const r of seen) {
     haystacks.push(['stdout', r.stdout], ['stderr', r.stderr]);
@@ -231,11 +243,31 @@ test('18 no secret in any output: stdout, stderr, the broadcast files and forge\
   assert.ok(seen.length >= 3, 'the scan covers every run');
   assert.ok(haystacks.some(([name]) => name === 'stdout'));
   assert.ok(haystacks.some(([name]) => name.endsWith('run-latest.json')), 'a broadcast file was scanned');
-  for (const [name, text] of haystacks) {
+  assert.deepEqual(leaks(haystacks, needles), []);
+});
+
+// The needles of test 18: the mnemonic as text and as hex, and each derived key in hex and in decimal
+// (forge prints a uint256 in decimal, in console output and in traces).
+function secretNeedles(keys) {
+  const dec = keys.map((k) => BigInt(`0x${k}`).toString());
+  return [MNEMONIC, Buffer.from(MNEMONIC, 'utf8').toString('hex'), ...keys, ...dec].map(lower);
+}
+// The names of the haystacks that hold a needle, bare or 0x-prefixed.
+function leaks(haystacks, needles) {
+  return haystacks.filter(([, text]) => {
     const h = lower(text);
-    for (const n of needles) assert.ok(!h.includes(n) && !h.includes(`0x${n}`), `${name} holds a secret`);
-  }
-  for (const r of seen) fs.rmSync(r.broadcastDir, { recursive: true, force: true });
+    return needles.some((n) => h.includes(n) || h.includes(`0x${n}`));
+  }).map(([name]) => name);
+}
+
+test('18b the secret scan catches a key in decimal, in hex and the mnemonic, and passes clean output', opts, () => {
+  const keys = [0, 1].map((i) => castOk(['wallet', 'private-key', MNEMONIC, String(i)]).replace(/^0x/i, ''));
+  const needles = secretNeedles(keys);
+  const dec = BigInt(`0x${keys[1]}`).toString();
+  assert.deepEqual(leaks([['clean', 'steps: holder-enroll 12345 0xabc']], needles), []);
+  assert.deepEqual(leaks([['dec', `Logs:\n  ${dec}\n`]], needles), ['dec']);
+  assert.deepEqual(leaks([['hex', `key 0x${keys[0]}`]], needles), ['hex']);
+  assert.deepEqual(leaks([['mnemonic', `phrase ${MNEMONIC}`]], needles), ['mnemonic']);
 });
 
 test('19 --json is refused before forge starts, because its trace holds the mnemonic and the derived keys', async () => {
@@ -253,8 +285,7 @@ test('20 each required variable is named when missing, and nothing is sent', opt
   for (const name of ['TOKEN_ADDRESS', 'TARGET_CHAIN_ID', 'WALKTHROUGH_MNEMONIC']) {
     const env = walkEnv(token);
     delete env[name];
-    const r = await runForgeScript({ target: WALK, rpcUrl: c.rpcUrl, sender, broadcast: true, env });
-    seen.push(r);
+    const r = track(await runForgeScript({ target: WALK, rpcUrl: c.rpcUrl, sender, broadcast: true, env }));
     assert.notEqual(r.code, 0, name);
     assert.ok(out(r).includes(name), `${name}: ${out(r)}`);
     assert.equal(await nonce(c, sender), 1n, `${name}: only the deployment was sent`);
@@ -282,8 +313,7 @@ test('21 optional variables: a custom top-up, an empty stop-after, and the refus
 test('22 the Foundry default sender is refused', opts, async () => {
   const { c, sender } = await chain();
   const token = await deploy(c, sender);
-  const r = await runForgeScript({ target: WALK, rpcUrl: c.rpcUrl, broadcast: true, env: walkEnv(token), extraArgs: ['-vvvv'] });
-  seen.push(r);
+  const r = track(await runForgeScript({ target: WALK, rpcUrl: c.rpcUrl, broadcast: true, env: walkEnv(token), extraArgs: ['-vvvv'] }));
   assert.notEqual(r.code, 0);
   assert.ok(out(r).includes('DefaultSender'), out(r));
   assert.equal(await nonce(c, sender), 1n);
