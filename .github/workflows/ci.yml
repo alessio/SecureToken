@@ -218,6 +218,7 @@ jobs:
       matrix:
         include:
           - {suite: contracts, dir: contracts}
+          - {suite: contracts-script, dir: contracts, test_dir: script/test}
           - {suite: enterprise, dir: enterprise}
           - {suite: migration, dir: migration}
           - {suite: pending-enroll, dir: research/pending-enroll}
@@ -240,7 +241,7 @@ jobs:
           forge --version
           sha256sum contracts/src/TwoFactorToken.sol
       - name: forge test
-        env: {SUITE: "${{ matrix.suite }}", SUITE_DIR: "${{ matrix.dir }}"}
+        env: {SUITE: "${{ matrix.suite }}", SUITE_DIR: "${{ matrix.dir }}", FOUNDRY_TEST: "${{ matrix.test_dir || 'test' }}"}
         run: python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- forge test
 
   # The JS suites compile the canonical token, contracts/src/TwoFactorToken.sol, without the
@@ -266,6 +267,7 @@ jobs:
           - {suite: console-abi, dir: apps/console, command: [bash, "-c", "npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs"]}
           - {suite: console-e2e, dir: apps/console, command: [npm, run, e2e], web_build: true}
           - {suite: test-chain, dir: tools/test-chain, command: [node, --test, test/launcher.test.cjs, test/anvil.integration.test.cjs]}
+          - {suite: script-dry-run, dir: tools/script-dry-run, command: [node, --test, --test-concurrency=1, --test-force-exit, test/deploy.dryrun.test.cjs]}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}

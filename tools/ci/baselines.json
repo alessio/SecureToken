@@ -82,6 +82,18 @@
       "stated": "node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 24 tests, none skipped with anvil on PATH",
       "source": "tools/test-chain/README.md"
     },
+    "contracts-script": {
+      "parser": "forge",
+      "expect": {"exit": 0, "passed": 13, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
+      "stated": "FOUNDRY_TEST=script/test forge test # 13 tests",
+      "source": "contracts/script/README.md"
+    },
+    "script-dry-run": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 12, "pass": 12, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs # 12 tests, none skipped with Foundry on PATH",
+      "source": "tools/script-dry-run/README.md"
+    },
     "console-abi": {
       "parser": "exit-only",
       "expect": {"exit": 0},
