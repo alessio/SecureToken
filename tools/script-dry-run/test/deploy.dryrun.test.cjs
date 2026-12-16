@@ -178,20 +178,26 @@ const FORBIDDEN_FAMILIES = [
   '--session', '--session-private-key', '--session-mnemonic', '--session-mnemonic-passphrase',
   '--session-keystore', '--session-account', '--session-password', '--session-password-file',
   '--session-interactive', '--session-ledger', '--session-trezor',
-  '--tempo.sponsor-signer', '--browser-port', '--verifier', '--verifier-url',
+  '--tempo', '--tempo.session', '--tempo.sponsor-signer', '--sponsor-url', '--hd-paths',
+  '--browser-port', '--verifier', '--verifier-url',
 ];
 const FORBIDDEN_SHORT = ['-r', '-rhttp://127.0.0.1:1', '-l', '-t', '-i', '-vi'];
 const FORBIDDEN_ENV = [
   'FOUNDRY_BROADCAST', 'ETH_KEYSTORE', 'ETH_KEYSTORE_ACCOUNT', 'ETH_PASSWORD', 'ETHERSCAN_API_KEY', 'VERIFIER_API_KEY',
+  'TEMPO_SPONSOR_URL',
+  // forge reads FOUNDRY_<key> and DAPP_<key>, in any letter case, as config, and eth_rpc_url there
+  // wins over --rpc-url (review round 2 on #73).
+  'FOUNDRY_ETH_RPC_URL', 'DAPP_ETH_RPC_URL', 'DAPP_TEST_ETH_RPC_URL', 'foundry_eth_rpc_url', 'Foundry_Eth_Rpc_Url',
+  'FOUNDRY_PROFILE', 'FOUNDRY_CONFIG',
 ];
-const ALLOWED = [['-vvv'], ['--offline'], ['--gas-price', '1'], ['--timeout=5'], ['-j', '2'], ['--sig', 'run()']];
+const ALLOWED = [['-vvv'], ['--gas-price', '1'], ['--timeout=5'], ['-j', '2'], ['--sig', 'run()']];
 
 test('22 refusals: an .env beside the project, every forbidden flag spelling and env name', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
   try {
     const marker = path.join(dir, 'started');
     const bin = path.join(dir, 'forge');
-    fs.writeFileSync(bin, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+    fs.writeFileSync(bin, `#!/bin/sh\ntouch '${marker}'\necho "$@"\n`, { mode: 0o755 });
     const base = { target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin };
     // The project directory is injectable so that no real .env file is ever created: an entry
     // named .env (here a directory) is enough for the refusal.
@@ -212,6 +218,7 @@ test('22 refusals: an .env beside the project, every forbidden flag spelling and
     for (const extraArgs of ALLOWED) {
       const r = await runForgeScript({ ...base, extraArgs });
       assert.equal(r.code, 0, extraArgs.join(' '));
+      assert.match(r.stdout, / --offline( |$)/, 'a dry run never reaches a public selector database');
     }
     assert.equal(fs.existsSync(marker), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
