@@ -1,0 +1,26 @@
+{
+  "contract": "TwoFactorToken",
+  "network": "sepolia",
+  "chainId": 11155111,
+  "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "txHash": "0x75de93d6830f370dfbd24d61e5dccb4c8a973cff548e5de65103425a10b6c2b9",
+  "blockNumber": 1,
+  "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "constructorArgs": {
+    "name": "Two Factor Token",
+    "symbol": "TFT",
+    "supply": "1000000000000000000000000",
+    "recoveryDelay": 172800
+  },
+  "compiler": {
+    "solc": "0.8.24",
+    "optimizer": false,
+    "runs": 200,
+    "evmVersion": "cancun"
+  },
+  "commit": "c3dccf3608171ad25796c354cbfa716ca862c9fb",
+  "release": "v0.1.0-testnet",
+  "verified": "",
+  "walkthrough": [],
+  "revertChecks": []
+}
