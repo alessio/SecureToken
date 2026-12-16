@@ -18,7 +18,7 @@ It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast
 | `sender` | none | passed as `--unlocked --sender`; without it forge uses its default sender |
 | `broadcast` | false | adds `--broadcast --slow` |
 | `env` | `{}` | variables for the script, **allowlisted** (a `TypeError` for any other name, in any letter case): `TOKEN_NAME`, `TOKEN_SYMBOL`, `TOKEN_SUPPLY`, `RECOVERY_DELAY`, `TARGET_CHAIN_ID`, `TOKEN_ADDRESS`, `WALKTHROUGH_MNEMONIC`, `WALKTHROUGH_GAS_TOPUP`, `WALKTHROUGH_STOP_AFTER`. So no `FOUNDRY_*` or `DAPP_*` (forge reads such a name as config, and `FOUNDRY_ETH_RPC_URL` would override `rpcUrl`), no signer, explorer key or remote service |
-| `extraArgs` | `[]` | extra forge arguments, **allowlisted**: `-v` to `-vvvvv`, `--legacy`, and these with a value (`--flag value` or `--flag=value`): `--sig`, `--gas-price`, `--priority-gas-price`, `--gas-limit`, `--gas-estimate-multiplier`, `--timeout`, `--threads`, `-j`. Anything else is a `TypeError` before forge starts, including every flag that carries a key, picks a remote chain, broadcasts or leaks a trace (`--json`, `--format-json`, `--debug`, `--dump`, `--decode-internal`, `--broadcast`, `--rpc-url`, the signer flags, `--session*`, `--verify*`, ...) and any flag forge adds later. A value may not start with `-` |
+| `extraArgs` | `[]` | extra forge arguments, **allowlisted**: `-v` to `-vvvvv`, `--legacy`, and these with a value (`--flag value` or `--flag=value`): `--gas-price`, `--priority-gas-price`, `--gas-limit`, `--gas-estimate-multiplier`, `--timeout`, `--threads`, `-j`. Anything else is a `TypeError` before forge starts, including every flag that carries a key, picks a remote chain, broadcasts or leaks a trace (`--json`, `--format-json`, `--debug`, `--dump`, `--decode-internal`, `--broadcast`, `--rpc-url`, the signer flags, `--session*`, `--verify*`, ...) and any flag forge adds later. A value may not start with `-` |
 | `timeoutMs` | 300000 | on expiry the child gets SIGKILL and the promise rejects |
 | `bin` | `'forge'` | the executable (tests use a fake) |
 | `projectDir` | `contracts/` | the Foundry project; a test can point it elsewhere |
@@ -32,9 +32,11 @@ It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast
 ## Tests
 
 ```sh
-node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs # 22 tests, none skipped with Foundry on PATH
+node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs # 23 tests, none skipped with Foundry on PATH
 ```
 
 Run from this directory. `--test-concurrency=1` because the test files share one Foundry project and its `out/` and `cache/`; `--test-force-exit` so that a leaked child cannot hold the job. The tests skip when `anvil`, `cast` or `forge` is missing, and the CI baseline counts skips.
 
 The walkthrough tests start anvil with the walkthrough's public test mnemonic and 8 accounts (`--unlocked` sends every transaction through the RPC, so anvil must hold the derived actors' keys; the holder is account 7), and set the actors' ether to 0 so that the top-up steps are needed. After the first run they read the chain's `pendingRecovery(alice).executeAfter` and move anvil's clock to it with `evm_increaseTime` and `evm_mine`. Wall-clock time of the whole job's command: about 12 seconds locally once forge has compiled.
+
+If a walkthrough dry run fails part-way, forge keeps a recovery file under `contracts/cache/Walkthrough.s.sol/31337/`, and every later walkthrough run on chain 31337 is refused until that folder is removed (CI starts clean, so this affects local runs only).

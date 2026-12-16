@@ -15,10 +15,11 @@ const OPTIONS = ['target', 'rpcUrl', 'sender', 'broadcast', 'env', 'extraArgs', 
 // trace holds the mnemonic and the derived private keys), --decode-internal (internal-function
 // arguments, keys included), --debug, --dump, --broadcast, every signer flag, --rpc-url and every
 // FOUNDRY_*/DAPP_* name are simply not listed. A later spec that needs another flag or variable adds
-// it here, with its test, in the same PR.
+// it here, with its test, in the same PR. --sig is not listed: raw calldata can call a public function
+// of the script that takes the mnemonic (Walkthrough.advance), and the trace would print it.
 // flag -> does it take a value (`--flag=value` or `--flag value`)? Long flags only, plus -j.
 const ALLOWED_FLAGS = new Map([
-  ['--sig', true], ['--gas-price', true], ['--priority-gas-price', true], ['--gas-limit', true],
+  ['--gas-price', true], ['--priority-gas-price', true], ['--gas-limit', true],
   ['--gas-estimate-multiplier', true], ['--timeout', true], ['--threads', true], ['-j', true], ['--legacy', false],
 ]);
 // -v to -vvvvv: forge's verbosity. At -vvvv the trace shows keys as <pk> (checked by D1.3a's test 18).

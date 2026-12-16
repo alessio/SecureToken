@@ -39,16 +39,16 @@ The public command is the runbook's (D1.4), not this README's. CI runs the same 
 ### Tests
 
 ```sh
-FOUNDRY_TEST=script/test forge test # 41 tests
+FOUNDRY_TEST=script/test forge test # 44 tests
 ```
 
-Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`) and 28 for the walkthrough (`WalkthroughScript.t.sol`). The dry-run tests (22) are in `tools/script-dry-run`.
+Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`) and 31 for the walkthrough (`WalkthroughScript.t.sol`). The dry-run tests (23) are in `tools/script-dry-run`.
 
 ## Walkthrough (`Walkthrough.s.sol`, D1.3a)
 
 `script/Walkthrough.s.sol:Walkthrough` plays the flow guide's walkthrough on a deployed token: Locked, Enrolled and Recovering, then a recovery to a new device. On Sepolia the recovery wait is real time (2 x `recoveryDelay` after one veto, at least 4 days), so the script stops at the wait and carries on later.
 
-**The resume rule: run it again; it does what is due.** Each run reads the chain and sends, in order, every step that is due and possible now, one transaction per step. A step already done is skipped, so a run never repeats one, whatever interrupted the last. Logs show `resume after <unix seconds> (<n> s from now)` at the wait. That time is the simulation's: on a live chain the transaction is mined a little later, so it can be a few seconds to a minute early, and a run that is too early only reports `waiting` again.
+**The resume rule: run it again; it does what is due.** Each run reads the chain and sends, in order, every step that is due and possible now, one transaction per step. A step already done is skipped, so a run never repeats one, whatever interrupted the last. Logs show `resume after <unix seconds> (<n> s from now)` at the wait. That time is the simulation's: on a live chain the transaction is mined a little later, so it can be early: by about 12 s on anvil, and by up to several minutes on Sepolia, where `recovery-repropose` is the 12th transaction of the first run and `--slow` waits for each one to be mined (about one 12 s slot each). A run that is too early only reports `waiting` again. The authority is the chain: `pendingRecovery(alice).executeAfter`, or the `executeAfter` of the `RecoveryProposed` event in the receipt.
 
 The script prints its result in `== Return ==`: `steps` (the step ids sent in this run, space separated, in broadcast order), `status` (`complete`; `waiting`, stopped at the recovery wait, with `resumeAt` the pending `executeAfter`; `stopped`, which means the run just sent `WALKTHROUGH_STOP_AFTER`) and `resumeAt` (0 unless waiting). A run that sends nothing writes no `run-latest.json`; its result is only in stdout. `WALKTHROUGH_STOP_AFTER` stops a run only after it sends that step (an id that was done earlier is ignored). The ids that can be stopped after are the eleven in the table below, not the `fund-*` ones.
 
@@ -100,11 +100,11 @@ Checked before anything is sent, in this order: the chain (`ChainNotAllowed`, `C
 
 **Never run these scripts with `--json`, `--debug` or `--dump`** (or `--format-json`, `--decode-internal`): with `--json`, forge's trace holds the mnemonic (hex-encoded) and the derived private keys. At default verbosity and with `-vvvv`, neither the mnemonic nor a key appears in stdout, stderr, the broadcast files or forge's `cache/` (test 18 in `tools/script-dry-run`). The throwaway keys are testnet keys held in the environment only.
 
-Use `--broadcast --slow` (each step's sender depends on the one before). If forge itself is killed in the middle of a broadcast, it refuses the next run with "previous broadcast has unfinished operations" (its recovery file is in `contracts/cache/`): run it again with forge's `--start-fresh`, and the script carries on from the chain. On anvil, `--unlocked` makes forge send every transaction through the RPC, so anvil must hold the derived keys: start it with `--mnemonic <the walkthrough's mnemonic>` and run from one of its later accounts (index 7 or more). On Sepolia the holder signs with `--account` and the derived keys sign locally.
+Use `--broadcast --slow` (each step's sender depends on the one before). If a broadcast stops part-way, whether forge is killed or an RPC call fails (for example `No Signer available`), forge keeps a recovery file, `contracts/cache/Walkthrough.s.sol/<chain id>/run-latest.json.recovery.json`, and refuses the next run with "previous broadcast has unfinished operations". The file is per script and chain id, not per node, so a fresh anvil with the same chain id is refused too (delete the file, or use `--start-fresh`). Before `--start-fresh`, wait until every transaction already sent is mined: the new run re-simulates from the chain, and a step whose transaction is still pending would be sent again. Then run it again with `--start-fresh`, and the script carries on from the chain. On anvil, `--unlocked` makes forge send every transaction through the RPC, so anvil must hold the derived keys: start it with `--mnemonic` and the public test mnemonic (`abandon abandon ... about`), never the real `WALKTHROUGH_MNEMONIC` (anvil prints every account's private key at startup, and `--mnemonic` puts the phrase on the process's command line), and run from one of its later accounts (index 7 or more). On Sepolia the holder signs with `--account` and the derived keys sign locally.
 
 ### Local dry run (anvil, with `evm_increaseTime`)
 
-Start `anvil --mnemonic "<mnemonic>" --accounts 8`, deploy with `Deploy.s.sol` from account 7, then from `contracts/`:
+Start `anvil --mnemonic "<the public test mnemonic>" --accounts 8` (never the real `WALKTHROUGH_MNEMONIC`), deploy with `Deploy.s.sol` from account 7, then from `contracts/`:
 
 ```sh
 forge script script/Walkthrough.s.sol:Walkthrough --rpc-url http://127.0.0.1:8545 --broadcast --slow --non-interactive --unlocked --sender <anvil account 7>

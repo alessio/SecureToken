@@ -84,14 +84,14 @@
     },
     "contracts-script": {
       "parser": "forge",
-      "expect": {"exit": 0, "passed": 41, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
-      "stated": "FOUNDRY_TEST=script/test forge test # 41 tests",
+      "expect": {"exit": 0, "passed": 44, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
+      "stated": "FOUNDRY_TEST=script/test forge test # 44 tests",
       "source": "contracts/script/README.md"
     },
     "script-dry-run": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 22, "pass": 22, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs # 22 tests, none skipped with Foundry on PATH",
+      "expect": {"exit": 0, "tests": 23, "pass": 23, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs # 23 tests, none skipped with Foundry on PATH",
       "source": "tools/script-dry-run/README.md"
     },
     "console-abi": {
