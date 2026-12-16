@@ -84,8 +84,8 @@
     },
     "contracts-script": {
       "parser": "forge",
-      "expect": {"exit": 0, "passed": 55, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
-      "stated": "FOUNDRY_TEST=script/test forge test # 55 tests",
+      "expect": {"exit": 0, "passed": 59, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
+      "stated": "FOUNDRY_TEST=script/test forge test # 59 tests",
       "source": "contracts/script/README.md"
     },
     "script-dry-run": {

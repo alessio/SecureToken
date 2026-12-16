@@ -11,11 +11,17 @@ import {VM, ScriptLog} from "./ScriptVm.sol";
 /// script sends nothing and never starts a broadcast, so it needs no signer and writes no
 /// run-latest.json.
 ///
-/// The actors are D1.3a's (same mnemonic, same indices). The mnemonic is read here and never logged,
-/// returned, written or sent across an external call by this script (`run` calls `checkAll`
-/// internally, never through `this.`). The logged calldata holds only public values and signatures by
+/// The actors are D1.3a's (same mnemonic, same indices). This script never logs, returns, writes or
+/// sends across an external call the mnemonic (`run` calls `checkAll` internally, never through
+/// `this.`). Forge itself can: if every word is a BIP-39 word but the phrase is invalid (a word
+/// missing, two swapped, or one mistyped into another listed word), `vm.deriveKey` fails and forge
+/// prints the whole phrase in stderr at default verbosity and hex-encoded in stdout. Such a log holds
+/// the mnemonic: delete it, use a new throwaway mnemonic, and do not `tee` a run until the mnemonic
+/// is known to be valid. The logged calldata holds only public values and signatures by
 /// throwaway testnet keys over test transfers that cannot succeed. Never memoized (CLAUDE.md section
-/// 4), and never run with --json, --debug or --dump: forge's JSON trace holds the mnemonic and keys.
+/// 4), and never run with --json (--format-json), --debug, --dump or --decode-internal: forge's JSON
+/// trace holds the mnemonic and keys, and --decode-internal prints internal calls such as
+/// checkAll(token, mnemonic, holder).
 contract Checks {
     /// An address that never enrolls: the sender of every check that needs a Locked caller.
     address public constant LOCKED_PROBE = address(uint160(uint256(keccak256("TwoFactorToken.checks.locked"))));
