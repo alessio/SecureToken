@@ -68,13 +68,13 @@ class TestBuildRefusals(unittest.TestCase):
         self.refuses("network", network="localhost")
 
     def test_short_commit(self):
-        self.refuses("commit", commit="ee1fea2")
+        self.refuses("commit", commit="c3dccf3")
 
     def test_commit_not_matching_run(self):
         self.refuses("commit", commit="ee1fea2" + FULL_COMMIT[7:])
 
     def test_upper_case_commit(self):
-        self.refuses("commit", commit=FULL_COMMIT.upper())
+        self.refuses("commit", commit="c3dccf3" + FULL_COMMIT[7:].upper())
 
     def test_artifact_one_byte_different(self):
         art = artifact()

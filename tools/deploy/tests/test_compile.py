@@ -64,7 +64,9 @@ class TestFakeSolc(CompileCase):
 
     def test_same_version_other_commit(self):
         solc = fake_solc(self.tmp / "solc", "Version: 0.8.24+commit.00000000.Linux.g++")
-        self.assertEqual(len(compile_problems(str(self.out), solc)), 1)
+        probs = compile_problems(str(self.out), solc)
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("0.8.24+commit.e11b9ed9", probs[0])
 
     def test_solc_output_that_is_not_json(self):
         solc = fake_solc(self.tmp / "solc", "Version: 0.8.24+commit.e11b9ed9.Linux.g++", "echo nope")

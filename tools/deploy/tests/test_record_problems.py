@@ -144,7 +144,8 @@ class TestRules(RecordCase):
         self.one(expected_record(), "release")
 
     def test_release_path_traversal(self):
-        self.one(self.mut(release="../deployments/sepolia"), "release")
+        # The target has a RELEASE.md, so only the name rule can refuse it.
+        self.one(self.mut(release="../releases/" + RELEASE), "release")
 
     def test_verified_other_address(self):
         self.one(self.mut(verified=f"https://sepolia.etherscan.io/address/{OTHER}#code"), "verified")
