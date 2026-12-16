@@ -31,11 +31,12 @@ Each role runs as its own Claude Code session ("thread"). Its instructions are t
 | **Reviewer** | `reviewer` | Opus, max | Reviews PRs critically and merges them (separate thread from the implementer) |
 
 ### Skills (`skills/`)
-`skills/` is the single source for every skill. `.claude/skills` is a symlink to it, so Claude Code discovers them. Each skill has a `SKILL.md` (instructions) and a `tasks.md` (an append-only log: new entries go at the top of Open, nothing is deleted).
+`skills/` is the single source for every skill. `.claude/skills`, `.agents/skills` and `.gemini/skills` are symlinks to it, and `AGENTS.md` and `GEMINI.md` symlink to `CLAUDE.md`, so Claude Code, Antigravity and Gemini CLI share one configuration. Each skill has a `SKILL.md` (instructions) and a `tasks.md` (an append-only log: new entries go at the top of Open, nothing is deleted).
 
 - **Role skills:** `adviser`, `helper`, `researcher`, `implementer`, `reviewer`. A thread loads its role skill first.
 - **Domain skills:** `business-logic` (the product rules), `coding-standards-and-testing`, `best-practice`. Load the ones a task touches.
 - **Stage skills** (the development flow, `docs/guide/twofactortoken-flow.md`): `development-flow` (the stages, gates and owner-only actions), `testnet-deployment` (Stage 1), `mobile-authenticator` (Stage 2), `community-feedback` (Stage 3), `eip-proposal` (Stage 4). Load the one for the stage a task belongs to.
+- **Plan 0003 (PoC bundle) skills** (`docs/plans/0003-poc-bundle.md`): `poc-bundle` (parallel waves, disjoint ownership, `releases/v0.2.0-poc/`), `metamask-integration` (Track A), `mobile-poc` (Track B), `scenario-fuzzing` (Track C). Load `poc-bundle` plus your track skill.
 
 Any thread that hits a hard problem consults the Adviser by commenting on the issue with `` `@adviser` `` written inside backticks (a bare `@adviser` is a real GitHub mention), adding the `role:adviser` label, and, where possible, messaging the Adviser session.
 
@@ -80,6 +81,7 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - Check the dependency pins: `python3 tools/deps/check_pins.py`
 - Run the deploy tool tests: `PYTHONPATH=tools/deploy python3 -m unittest discover -s tools/deploy/tests`
 - Check the deployment records and release artefacts: `python3 tools/deploy/deploy_tool.py check`
+- Run the agent hook guard tests: `PYTHONPATH=.agents/hooks python3 -m unittest discover -s .agents/hooks`
 
 ## 6. Development flow and where outputs live
 The product moves through four stages: testnet contract, mobile app, community feedback, EIP (plan 0002, `docs/plans/0002-development-flow.md`). Each stage's work still follows §1.
@@ -93,11 +95,11 @@ The product moves through four stages: testnet contract, mobile app, community f
 | `docs/feedback/`, `docs/eip/` | Stage 3 feedback rounds, Stage 4 EIP draft | yes |
 
 - **Owner-only actions:** funding the deployer, broadcasting to a public network, explorer verification, store submissions, forum posts, contacting other teams and the ethereum/ERCs pull request. Prepare them, then stop and ask.
-- **Deployment secrets** (keys, RPC URLs, explorer keys) stay in `.env` or a Foundry keystore on the owner's machine. `.env` is gitignored and Claude's Read tool is denied `.env` files (`.claude/settings.json`). That deny rule is a guard, not a sandbox: never open, print or source `.env` by any other route either. The committed template is `deploy.env.example`.
+- **Deployment secrets** (keys, RPC URLs, explorer keys) stay in `.env` or a Foundry keystore on the owner's machine. `.env` is gitignored and file-read tools are denied `.env` files (`.claude/settings.json`, `.agents/hooks.json`, `.gemini/settings.json`). That deny rule is a guard, not a sandbox: never open, print or source `.env` by any other route either. The committed template is `deploy.env.example`.
 
 ## graphify
 
-This project uses [graphify](https://pypi.org/project/graphifyy/) for a knowledge graph of the code at graphify-out/ (god nodes, communities, cross-file relationships). The graph is generated, never committed (graphify-out/ is gitignored). Set up with `pip install "graphifyy[solidity]"`, then build it with `graphify update .` (AST only, a few seconds, no API key). The hooks in `.claude/settings.json` do nothing where graphify is not installed.
+This project uses [graphify](https://pypi.org/project/graphifyy/) for a knowledge graph of the code at graphify-out/ (god nodes, communities, cross-file relationships). The graph is generated, never committed (graphify-out/ is gitignored). Set up with `pip install "graphifyy[solidity]"`, then build it with `graphify update .` (AST only, a few seconds, no API key). The hooks in `.claude/settings.json`, `.agents/hooks.json` and `.gemini/settings.json` do nothing where graphify is not installed.
 
 Rules:
 - When graphify-out/graph.json exists, use the graph before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. For a precise structural lookup, run a terse `file:line` command — `graphify def NAME`, `graphify callers NAME` / `graphify callees NAME` (add `--depth 3` for callers of callers), `graphify chain FROM TO`, `graphify importers FILE`, `graphify tests NAME`, or `graphify outline FILE`; `callers` already cross-checks with rg, so do not grep again to confirm. Use `graphify query "<question>"` for a broad question about how a feature spans files. Read raw files only for the lines these commands point to. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.

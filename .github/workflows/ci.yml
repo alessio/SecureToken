@@ -47,6 +47,8 @@ jobs:
       # pins, and the Swift port's exact: requirements with Package.resolved (tools/deps/README.md).
       - name: Check the dependency pins
         run: python tools/deps/check_pins.py
+      - name: Agent hook guard unit tests
+        run: PYTHONPATH=.agents/hooks python -m unittest discover -s .agents/hooks -v
 
   # Installs from the root package-lock.json and proves the layout the lookups rely on (S1.2, #4).
   deps:
