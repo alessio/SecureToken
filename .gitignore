@@ -22,3 +22,13 @@ __MACOSX/
 
 # graphify knowledge graph (generated, never committed)
 graphify-out/
+
+# Generated build artefacts: only releases/<version>/artefacts/ is committed
+artefacts/*
+!artefacts/README.md
+
+# Deployment secrets and Foundry broadcast logs (any Foundry root): never commit.
+# The committed template is deploy.env.example, which the .env deny rules do not match.
+.env
+.env.*
+broadcast/
