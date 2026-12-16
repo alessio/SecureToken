@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "read_file|read_many_files|list_directory|grep_search|glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v graphify >/dev/null 2>&1 && graphify hook-guard gemini || printf '{\"decision\":\"allow\"}\\n'",
+            "timeout": 10000
+          }
+        ]
+      },
+      {
+        "matcher": "read_file|read_many_files",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${GEMINI_PROJECT_DIR:-.}/.agents/hooks/guard.py\" env",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}
