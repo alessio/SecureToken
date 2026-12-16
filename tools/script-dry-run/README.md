@@ -17,22 +17,24 @@ It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast
 | `rpcUrl` | required | `http://127.0.0.1:<port>` or `http://localhost:<port>` only; anything else throws a `TypeError` before forge starts |
 | `sender` | none | passed as `--unlocked --sender`; without it forge uses its default sender |
 | `broadcast` | false | adds `--broadcast --slow` |
-| `env` | `{}` | variables for the script. Refused: any name starting with `FOUNDRY_` or `DAPP_` in any letter case (forge reads such a name as config, and `FOUNDRY_ETH_RPC_URL` or `DAPP_ETH_RPC_URL` would override `rpcUrl`, so `env` cannot override `rpcUrl`), and `ETH_KEYSTORE`, `ETH_KEYSTORE_ACCOUNT`, `ETH_PASSWORD`, `ETHERSCAN_API_KEY`, `VERIFIER_API_KEY` and `TEMPO_SPONSOR_URL` (a signer, an explorer key or a remote service) |
-| `extraArgs` | `[]` | extra forge arguments. Refused with a `TypeError`: `--broadcast`, `--rpc-url`/`--fork-url` (short `-r`), `--private-key(s)`, `--mnemonic*`, `--keystore*`, `--account`/`--accounts`, `--password`, `--password-file`, `--interactive`/`-i`, `--interactives`, the whole `--session*` family, `--ledger`/`-l`, `--trezor`/`-t`, `--aws`, `--gcp`, `--turnkey`, `--browser*`, the `--tempo*` family, `--hd-paths`, `--sponsor-url`, `--etherscan-api-key`, `--verify*`, `--json`, `--format-json`, `--debug`, `--dump`, `--decode-internal`; each also with `=value`. A single-dash argument may not contain `r`, `l`, `t` or `i` |
+| `env` | `{}` | variables for the script, **allowlisted** (a `TypeError` for any other name, in any letter case): `TOKEN_NAME`, `TOKEN_SYMBOL`, `TOKEN_SUPPLY`, `RECOVERY_DELAY`, `TARGET_CHAIN_ID`, `TOKEN_ADDRESS`, `WALKTHROUGH_MNEMONIC`, `WALKTHROUGH_GAS_TOPUP`, `WALKTHROUGH_STOP_AFTER`. So no `FOUNDRY_*` or `DAPP_*` (forge reads such a name as config, and `FOUNDRY_ETH_RPC_URL` would override `rpcUrl`), no signer, explorer key or remote service |
+| `extraArgs` | `[]` | extra forge arguments, **allowlisted**: `-v` to `-vvvvv`, `--legacy`, and these with a value (`--flag value` or `--flag=value`): `--sig`, `--gas-price`, `--priority-gas-price`, `--gas-limit`, `--gas-estimate-multiplier`, `--timeout`, `--threads`, `-j`. Anything else is a `TypeError` before forge starts, including every flag that carries a key, picks a remote chain, broadcasts or leaks a trace (`--json`, `--format-json`, `--debug`, `--dump`, `--decode-internal`, `--broadcast`, `--rpc-url`, the signer flags, `--session*`, `--verify*`, ...) and any flag forge adds later. A value may not start with `-` |
 | `timeoutMs` | 300000 | on expiry the child gets SIGKILL and the promise rejects |
 | `bin` | `'forge'` | the executable (tests use a fake) |
 | `projectDir` | `contracts/` | the Foundry project; a test can point it elsewhere |
 
 - **Clean environment.** The child gets only `PATH`, `HOME`, `FOUNDRY_BROADCAST` (a fresh temporary directory per call, returned as `broadcastDir`) and `env`. An owner's `SEPOLIA_RPC_URL`, `ETHERSCAN_API_KEY`, `ETH_RPC_URL`, `WALKTHROUGH_MNEMONIC` or any `FOUNDRY_*` in the parent shell never reaches a dry run.
 - **Refuses beside an `.env`.** If `<projectDir>/.env` exists, forge would load it into every run, so the call rejects. Keep `.env` at the repository root.
-- **`--json` and `--format-json` are refused** because forge 1.9.0 prints the mnemonic and derived private keys in its JSON trace. **`--decode-internal` is refused** because it prints internal-function arguments, keys included, in text traces. The list was read from `forge script --help` for 1.9.0; a denylist goes stale, so a later spec should consider an allowlist.
+- **Allowlists, not denylists** (D1.3a, #67). Forge keeps adding flags and config variables that carry a key, redirect the RPC or leak a trace, so a flag or an env name is refused unless it is listed in `index.cjs`. `--json` and `--format-json` are refused because forge 1.9.0 prints the mnemonic and derived private keys in its JSON trace; `--decode-internal` because it prints internal-function arguments, keys included. A spec that needs another flag or variable adds it to the list, with its test, in the same PR.
 - `run` is the parsed `<broadcastDir>/<Script>.s.sol/<chainId>/run-latest.json` (`dry-run/run-latest.json` without `broadcast`), or `null`. Receipts are read only from that file, which forge writes after it has polled them.
 - The child is killed when the parent exits.
 
 ## Tests
 
 ```sh
-node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs # 12 tests, none skipped with Foundry on PATH
+node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs # 22 tests, none skipped with Foundry on PATH
 ```
 
 Run from this directory. `--test-concurrency=1` because the test files share one Foundry project and its `out/` and `cache/`; `--test-force-exit` so that a leaked child cannot hold the job. The tests skip when `anvil`, `cast` or `forge` is missing, and the CI baseline counts skips.
+
+The walkthrough tests start anvil with the walkthrough's public test mnemonic and 8 accounts (`--unlocked` sends every transaction through the RPC, so anvil must hold the derived actors' keys; the holder is account 7), and set the actors' ether to 0 so that the top-up steps are needed. After the first run they read the chain's `pendingRecovery(alice).executeAfter` and move anvil's clock to it with `evm_increaseTime` and `evm_mine`. Wall-clock time of the whole job's command: about 12 seconds locally once forge has compiled.

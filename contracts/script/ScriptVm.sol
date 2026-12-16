@@ -6,7 +6,15 @@ pragma solidity ^0.8.24;
 interface ScriptVm {
     function envString(string calldata name) external view returns (string memory value);
     function envUint(string calldata name) external view returns (uint256 value);
+    // D1.3a (#67): the walkthrough's optional variables, its address variable, key derivation and signing.
+    function envAddress(string calldata name) external view returns (address value);
+    function envOr(string calldata name, uint256 defaultValue) external view returns (uint256 value);
+    function envOr(string calldata name, string calldata defaultValue) external view returns (string memory value);
+    function deriveKey(string calldata mnemonic, uint32 index) external pure returns (uint256 privateKey);
+    function addr(uint256 privateKey) external pure returns (address);
+    function sign(uint256 privateKey, bytes32 digest) external pure returns (uint8 v, bytes32 r, bytes32 s);
     function startBroadcast(address signer) external;
+    function startBroadcast(uint256 privateKey) external;
     function stopBroadcast() external;
 }
 

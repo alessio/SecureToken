@@ -18,8 +18,13 @@ const WALK = 'script/Walkthrough.s.sol:Walkthrough';
 const have = (bin) => spawnSync(bin, ['--version'], { encoding: 'utf8' }).status === 0;
 const missing = ['anvil', 'cast', 'forge'].filter((b) => !have(b));
 const opts = { skip: missing.length ? `${missing.join(', ')} not on PATH` : false, timeout: 900000 };
-const CHAIN = { chainId: 31337, hardfork: 'osaka', accounts: 2, balance: 1000 };
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+// anvil is started with the walkthrough's own public test mnemonic and 8 accounts: forge's --unlocked
+// sends every transaction through the RPC, so anvil must hold the keys of the derived actors
+// (accounts 0 to 6, the same path m/44'/60'/0'/0/<index>) as well as the holder's (account 7, which is
+// not an actor). Spec #67 says accounts: 2; with that anvil forge fails with "No Signer available".
+const CHAIN = { chainId: 31337, hardfork: 'osaka', accounts: 8, balance: 1000, mnemonic: MNEMONIC };
+const HOLDER_ACCOUNT = 7;
 const DEPLOY_ENV = {
   TOKEN_NAME: 'Two Factor Token Dry Run',
   TOKEN_SYMBOL: 'TFTDRY',
@@ -43,7 +48,10 @@ const chains = [];
 async function chain() {
   const c = await startAnvil(CHAIN);
   chains.push(c);
-  const [sender] = await c.request({ method: 'eth_accounts' });
+  const accounts = await c.request({ method: 'eth_accounts' });
+  const sender = accounts[HOLDER_ACCOUNT];
+  // The actors start with no ether, as on Sepolia, so that the top-up steps are needed.
+  for (let i = 0; i < 7; i += 1) await c.request({ method: 'anvil_setBalance', params: [accounts[i], '0x0'] });
   return { c, sender };
 }
 test.after(async () => { await Promise.all(chains.map((c) => c.stop())); });
@@ -104,6 +112,13 @@ async function counts(c, sender) {
   return Promise.all([sender, addressOf(IDX.alice), addressOf(IDX.clare), addressOf(IDX.guardian)].map((a) => nonce(c, a)));
 }
 
+async function assertDevicesNeverSend(c) {
+  for (const i of [IDX.holderDevice, IDX.aliceDevice, IDX.newDevice, IDX.clareDevice]) {
+    assert.equal(await nonce(c, addressOf(i)), 0n, `device ${i} sent nothing`);
+    assert.equal(BigInt(await c.request({ method: 'eth_getBalance', params: [addressOf(i), 'latest'] })), 0n, `device ${i} was never funded`);
+  }
+}
+
 function assertFirstRun(r, sender) {
   assert.equal(r.code, 0, out(r));
   assert.equal(statusOf(r), 'waiting');
@@ -133,6 +148,7 @@ test('14 run 1: every step before the wait, each sent by its actor, every receip
   const token = await deploy(c, sender);
   const r = await walk(c, sender, token);
   assertFirstRun(r, sender);
+  await assertDevicesNeverSend(c);
   // the default top-up is 0.01 ether
   const fund = r.run.transactions[FIRST.indexOf('fund-alice')].transaction;
   assert.equal(BigInt(fund.value), 10n ** 16n);

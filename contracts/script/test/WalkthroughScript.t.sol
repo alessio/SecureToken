@@ -26,7 +26,7 @@ contract WalkthroughScriptTest {
         "holder-enroll holder-to-alice alice-enroll alice-to-clare clare-enroll "
         "clare-spends-all recovery-propose recovery-veto recovery-repropose";
     string internal constant SECOND = "recovery-execute alice-spends-new-device";
-    string internal constant ALL = string.concat(FIRST, " ", SECOND);
+    string internal ALL = string.concat(FIRST, " ", SECOND);
 
     // Derived actor indexes (spec #67, "Actors").
     uint32 internal constant HOLDER_DEVICE = 0;
@@ -507,6 +507,16 @@ contract WalkthroughScriptTest {
         vm.deal(HOLDER, 0); // no ether to fund anybody
         vm.expectRevert(abi.encodeWithSelector(Walkthrough.UnexpectedState.selector, "fund-failed"));
         _advance("");
+    }
+
+    function test28_topUpsBeforeTheVetoAndTheSecondProposal() public {
+        _advance("recovery-propose");
+        vm.deal(_who(ALICE), 0);
+        vm.deal(_who(GUARDIAN), 0);
+        (string memory steps, string memory status,) = _advance("");
+        _same(steps, "fund-alice recovery-veto fund-guardian recovery-repropose", "steps");
+        _same(status, "waiting", "status");
+        require(_who(ALICE).balance == 0.01 ether && _who(GUARDIAN).balance == 0.01 ether, "topped up to topUp");
     }
 
     function test26_runRefusesTheDefaultSender() public {
