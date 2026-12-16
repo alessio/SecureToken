@@ -14,7 +14,7 @@ from deploytool.record import build_record, record_problems
 from deploytool.repo_check import repo_problems
 from deploytool.sums import sums_problems, write_sums
 
-from tests.helpers import (FULL_COMMIT, NOTICE, RELEASE, TmpCase, artifact, expected_record, make_project, make_repo,
+from tests.helpers import (FIXTURES, FULL_COMMIT, NOTICE, RELEASE, TmpCase, artifact, expected_record, make_project, make_repo,
                            release_md, run_latest, write)
 
 SOLC = os.environ.get("DEPLOY_TOOL_SOLC")
@@ -40,7 +40,7 @@ class Out(TmpCase):
         self.elsewhere = tempfile.TemporaryDirectory()
         self.addCleanup(self.elsewhere.cleanup)
         self.far = Path(self.elsewhere.name)
-        (self.far / "decoy.env").write_text(DECOY + "\n", encoding="utf-8")
+        (self.far / "decoy.txt").write_text(DECOY + "\n", encoding="utf-8")
 
 
 # 1. solc reads no files -------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ class TestNoImportCallback(Out):
     def test_a_url_source_is_not_read(self):
         f = self.out / "TwoFactorToken.standard-input.json"
         data = json.loads(f.read_text(encoding="utf-8"))
-        data["sources"]["decoy.sol"] = {"urls": [str(self.far / "decoy.env")]}
+        data["sources"]["decoy.sol"] = {"urls": [str(self.far / "decoy.txt")]}
         f.write_text(json.dumps(data), encoding="utf-8")
         probs = compile_problems(str(self.out), SOLC)
         self.assertTrue(probs)
@@ -66,7 +66,7 @@ class TestNoImportCallback(Out):
     def test_an_import_outside_sources_is_not_read(self):
         f = self.out / "TwoFactorToken.standard-input.json"
         data = json.loads(f.read_text(encoding="utf-8"))
-        data["sources"]["decoy.sol"] = {"content": f'import "{self.far}/decoy.env";'}
+        data["sources"]["decoy.sol"] = {"content": f'import "{self.far}/decoy.txt";'}
         f.write_text(json.dumps(data), encoding="utf-8")
         probs = compile_problems(str(self.out), SOLC)
         self.assertTrue(probs)
@@ -76,7 +76,7 @@ class TestNoImportCallback(Out):
     def test_a_relative_import_is_not_read(self):
         f = self.out / "TwoFactorToken.standard-input.json"
         data = json.loads(f.read_text(encoding="utf-8"))
-        data["sources"]["decoy.sol"] = {"content": 'import "/etc/passwd";'}
+        data["sources"]["decoy.sol"] = {"content": 'import "../../../../../../../../../../../../etc/passwd";'}
         f.write_text(json.dumps(data), encoding="utf-8")
         probs = compile_problems(str(self.out), SOLC)
         self.assertTrue(probs)
@@ -264,7 +264,7 @@ class TestSumsExact(TmpCase):
         self.text = (self.d / "SHA256SUMS").read_text(encoding="utf-8")
 
     def test_other_line_separators_fail_like_sha256sum(self):
-        for sep in ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "):
+        for sep in ("\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
             with self.subTest(sep=repr(sep)):
                 (self.d / "SHA256SUMS").write_bytes(self.text.replace("\n", sep, 1).encode("utf-8"))
                 self.assertTrue(sums_problems(str(self.d)))
@@ -373,6 +373,185 @@ class TestNoticeBoundary(TmpCase):
         (self.repo / "deployments" / "sepolia" / "TwoFactorToken.json").write_bytes(b"\xff\xfe{}")
         probs = repo_problems(str(self.repo))
         self.assertEqual(len(probs), 1, probs)
+
+
+# round 2 -------------------------------------------------------------------------------------------------
+LINK_MSG = "is a symlink; symlinks are not followed"
+
+
+class TestWalkMessages(TmpCase):
+    """The listing walk's own message, for links no record names."""
+
+    def setUp(self):
+        super().setUp()
+        self.far_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.far_dir.cleanup)
+        self.far = Path(self.far_dir.name)
+        self.repo = self.sub("repo")
+
+    def test_symlinked_releases_folder(self):
+        write(self.far / "v1" / "RELEASE.md", release_md())
+        (self.repo / "releases").symlink_to(self.far)
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases: {LINK_MSG}"])
+
+    def test_symlinked_release_folder_that_no_record_names(self):
+        write(self.far / "v1" / "RELEASE.md", release_md())
+        (self.repo / "releases").mkdir()
+        (self.repo / "releases" / "v1").symlink_to(self.far / "v1")
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1: {LINK_MSG}"])
+
+    def test_symlinked_release_notes_that_no_record_names(self):
+        write(self.far / "RELEASE.md", release_md())
+        (self.repo / "releases" / "v1").mkdir(parents=True)
+        (self.repo / "releases" / "v1" / "RELEASE.md").symlink_to(self.far / "RELEASE.md")
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1/RELEASE.md: {LINK_MSG}"])
+
+    def test_symlinked_artefacts_folder_exact(self):
+        write(self.repo / "releases" / "v1" / "RELEASE.md", release_md())
+        write(self.far / "x", "x")
+        (self.repo / "releases" / "v1" / "artefacts").symlink_to(self.far)
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1/artefacts: {LINK_MSG}"])
+
+    def test_record_path_outside_deployments(self):
+        probs = record_problems(expected_record(), path="elsewhere/sepolia/TwoFactorToken.json",
+                                repo_root=str(self.repo))
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("deployments/<network>", probs[0])
+
+
+class TestSumsListing(TmpCase):
+    def setUp(self):
+        super().setUp()
+        self.far_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.far_dir.cleanup)
+        self.far = Path(self.far_dir.name)
+        self.d = self.sub("art")
+        (self.d / "a").write_bytes(b"a")
+
+    def test_symlinked_file_is_not_a_regular_file(self):
+        write_sums(str(self.d))
+        (self.far / "a").write_bytes(b"a")  # same bytes, so only the refusal can catch it
+        (self.d / "a").unlink()
+        (self.d / "a").symlink_to(self.far / "a")
+        probs = sums_problems(str(self.d))
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("not a regular file", probs[0])
+
+    def test_write_refuses_a_symlinked_file(self):
+        (self.far / "b").write_bytes(b"b")
+        (self.d / "b").symlink_to(self.far / "b")
+        with self.assertRaises(ValueError) as cm:
+            write_sums(str(self.d))
+        self.assertIn("not a regular file", str(cm.exception))
+        self.assertFalse((self.d / "SHA256SUMS").exists())
+
+    def test_a_name_with_a_slash_is_malformed(self):
+        import hashlib
+        digest = hashlib.sha256(b"a").hexdigest()
+        (self.d / "SHA256SUMS").write_text(f"{digest}  a/x\n", encoding="utf-8")
+        probs = sums_problems(str(self.d))
+        self.assertTrue(any("malformed" in p for p in probs), probs)
+
+    def test_write_on_an_empty_folder_is_refused(self):
+        empty = self.sub("empty")
+        (empty / ".gitkeep").write_text("", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            write_sums(str(empty))
+        self.assertFalse((empty / "SHA256SUMS").exists())
+
+
+class TestTrailingSlash(Out):
+    def setUp(self):
+        super().setUp()
+        self.link = self.tmp / "link"
+        self.link.symlink_to(self.out)
+        self.slash = str(self.link) + "/"
+
+    def test_sums_problems(self):
+        probs = sums_problems(self.slash)
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("symlink", probs[0])
+
+    def test_write_sums(self):
+        before = (self.out / "SHA256SUMS").read_bytes()
+        with self.assertRaises(ValueError):
+            write_sums(self.slash)
+        self.assertEqual((self.out / "SHA256SUMS").read_bytes(), before)
+
+    def test_export_out_dir(self):
+        target = self.far / "empty"
+        target.mkdir()
+        link = self.tmp / "elink"
+        link.symlink_to(target)
+        with self.assertRaises(ValueError):
+            export_artefacts(artifact(), str(self.project), str(self.tmp), str(link) + "/")
+        self.assertEqual(os.listdir(target), [])
+
+    def test_compile_problems_refuses_a_linked_dir_without_running_solc(self):
+        marker = self.tmp / "ran"
+        solc = fake_solc(self.tmp / "solc", f"touch {marker}; exit 1")
+        for path in (str(self.link), self.slash):
+            probs = compile_problems(path, solc)
+            self.assertEqual(len(probs), 1, probs)
+            self.assertIn("symlink", probs[0])
+        self.assertFalse(marker.exists())
+
+
+class TestCliLinks(Out):
+    def cli(self, *args):
+        from tests.test_cli import cli
+        return cli(*args)
+
+    def test_verify_a_linked_dir_prints_one_line_and_runs_no_solc(self):
+        marker = self.tmp / "ran"
+        solc = fake_solc(self.tmp / "solc", f"touch {marker}; exit 1")
+        link = self.tmp / "link"
+        link.symlink_to(self.out)
+        for path in (str(link), str(link) + "/"):
+            r = self.cli("artefacts", "verify", "--dir", path, "--solc", solc)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
+            self.assertIn("symlink", r.stdout)
+        self.assertFalse(marker.exists())
+
+    def test_sums_and_export_with_a_trailing_slash(self):
+        link = self.tmp / "link"
+        link.symlink_to(self.out)
+        before = (self.out / "SHA256SUMS").read_bytes()
+        for cmd in ("write", "check"):
+            r = self.cli("sums", cmd, str(link) + "/")
+            self.assertNotEqual(r.returncode, 0, (cmd, r.stdout))
+        self.assertEqual((self.out / "SHA256SUMS").read_bytes(), before)
+        target = self.far / "empty"
+        target.mkdir()
+        elink = self.tmp / "elink"
+        elink.symlink_to(target)
+        r = self.cli("artefacts", "export", "--artifact", FIXTURES / "artifact.json", "--project", self.project,
+                     "--repo", self.tmp, "--out", str(elink) + "/")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertEqual(os.listdir(target), [])
+
+    def test_non_utf8_hex_file_is_exit_2_with_the_catch_all_message(self):
+        (self.out / "TwoFactorToken.bytecode.hex").write_bytes(b"\xff\xfe")
+        solc = fake_solc(self.tmp / "solc", "exit 1")
+        r = self.cli("artefacts", "verify", "--dir", self.out, "--solc", solc)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("error: solc check failed", r.stderr)
+
+
+class TestOddHex(Out):
+    def test_odd_length_creation_code_is_refused(self):
+        art = artifact()
+        art["bytecode"]["object"] = art["bytecode"]["object"][:-1]
+        with self.assertRaises(ValueError):
+            export_artefacts(art, str(self.project), str(self.tmp), str(self.tmp / "o2"))
+        self.assertFalse((self.tmp / "o2").exists())
+
+    def test_non_hex_runtime_code_is_refused(self):
+        art = artifact()
+        art["deployedBytecode"]["object"] = "0xzz"
+        with self.assertRaises(ValueError):
+            export_artefacts(art, str(self.project), str(self.tmp), str(self.tmp / "o3"))
 
 
 if __name__ == "__main__":
