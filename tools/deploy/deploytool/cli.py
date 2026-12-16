@@ -5,6 +5,7 @@ import os
 import sys
 
 from deploytool.artefacts import compile_problems, export_artefacts
+from deploytool.links import is_link
 from deploytool.record import build_record
 from deploytool.repo_check import repo_problems
 from deploytool.sums import sums_problems, write_sums
@@ -100,6 +101,8 @@ def _verify(a):
     if not os.path.isdir(a.dir):
         raise Unusable(f"{a.dir} is not a directory")
     problems = sums_problems(a.dir)
+    if is_link(a.dir):
+        return _report(problems)
     try:
         problems += compile_problems(a.dir, a.solc)
     except OSError as exc:

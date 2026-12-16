@@ -38,6 +38,9 @@ def _hex_int(value, what: str) -> int:
 def build_record(run: dict, artifact: dict, *, network: str, release: str, commit: str) -> dict:
     """The deployment record of the single TwoFactorToken CREATE in forge's `run-latest.json`.
 
+    The run must hold exactly one CREATE transaction of any contract, and it must be TwoFactorToken
+    (stricter than "one TwoFactorToken CREATE": a run that creates anything else is refused).
+
     ValueError (naming the cause) for anything the spec refuses.
     """
     if network not in NETWORKS:

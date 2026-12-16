@@ -6,6 +6,7 @@ import json
 import os
 
 from deploytool.artefacts import ARTEFACT_FILES
+from deploytool.links import is_link
 from deploytool.networks import NETWORKS
 from deploytool.record import record_problems
 from deploytool.sums import sums_problems
@@ -20,7 +21,7 @@ def _entries(directory):
 
 def _link(path, rel):
     """A problem line if `path` is a symlink, else None."""
-    if os.path.islink(path):
+    if is_link(path):
         return f"{rel}: is a symlink; symlinks are not followed"
     return None
 

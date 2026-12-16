@@ -5,6 +5,7 @@ import re
 import subprocess
 
 from deploytool.keccak import keccak256
+from deploytool.links import is_link
 from deploytool.sums import write_sums
 
 CONTRACT = "TwoFactorToken"
@@ -90,7 +91,7 @@ def export_artefacts(artifact: dict, project_root: str, repo_root: str, out_dir:
     `out_dir` is created if missing and must be empty (ValueError). Nothing is written if any
     input is bad.
     """
-    if os.path.islink(out_dir):
+    if is_link(out_dir):
         raise ValueError(f"{out_dir} is a symlink")
     if os.path.exists(out_dir) and (not os.path.isdir(out_dir) or os.listdir(out_dir)):
         raise ValueError(f"{out_dir} is not an empty directory")
@@ -125,6 +126,8 @@ def compile_problems(artefacts_dir: str, solc: str, timeout: int = 300) -> list:
 
     Returns the problems found. An OSError (solc cannot run) propagates.
     """
+    if is_link(artefacts_dir):
+        return [f"{artefacts_dir}: is a symlink, not read"]
     solc = os.path.abspath(solc)
     version = _run([solc, "--version"], timeout=timeout)
     if SOLC_VERSION not in version.stdout:

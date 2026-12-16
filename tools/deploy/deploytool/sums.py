@@ -3,6 +3,8 @@ import hashlib
 import os
 import re
 
+from deploytool.links import is_link
+
 SUMS_NAME = "SHA256SUMS"
 SKIPPED = (SUMS_NAME, ".gitkeep")
 _LINE = re.compile(r"([0-9a-f]{64})  ([^/\n]+)")
@@ -39,11 +41,13 @@ def write_sums(directory: str) -> str:
 
     ValueError for a subdirectory or any other entry that is not a regular file.
     """
-    if os.path.islink(directory):
+    if is_link(directory):
         raise ValueError(f"{directory} is a symlink")
     files, others = _listing(directory)
     if others:
         raise ValueError(f"{directory}: not a regular file: {', '.join(others)}")
+    if not files:
+        raise ValueError(f"{directory}: no files to list")
     if os.path.islink(os.path.join(directory, SUMS_NAME)):
         raise ValueError(f"{directory}/{SUMS_NAME} is a symlink")
     text = _expected(directory, files)
@@ -54,7 +58,7 @@ def write_sums(directory: str) -> str:
 
 def sums_problems(directory: str) -> list:
     """Problems of `directory`'s SHA256SUMS; [] when it matches the folder exactly."""
-    if os.path.islink(directory):
+    if is_link(directory):
         return [f"{directory}: is a symlink, not read"]
     if not os.path.isdir(directory):
         return [f"{directory}: not a directory"]
