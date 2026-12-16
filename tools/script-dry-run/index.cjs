@@ -20,15 +20,18 @@ const FORBIDDEN = new Set([
   '--browser', '--etherscan-api-key', '--verify', '--verify-external',
 ]);
 // Families: a flag that starts with one of these is refused too (--mnemonics, --keystore-x, --session-*).
-const FORBIDDEN_PREFIXES = ['--mnemonic', '--keystore', '--session', '--tempo.sponsor-signer', '--browser', '--verifier'];
+const FORBIDDEN_PREFIXES = ['--mnemonic', '--keystore', '--session', '--tempo', '--hd-paths', '--sponsor-url', '--browser', '--verifier'];
 // Short flags: -r is --rpc-url, -l --ledger, -t --trezor, -i --interactive. A single-dash argument
 // may not contain any of them, which also refuses bundles such as -vi and values such as -rhttp://x.
 const FORBIDDEN_SHORT = /[rlti]/;
 // forge reads these as --keystore, --account, --password-file, --etherscan-api-key and
 // --verifier-api-key, and the helper sets FOUNDRY_BROADCAST itself.
 const FORBIDDEN_ENV = new Set([
-  'FOUNDRY_BROADCAST', 'ETH_KEYSTORE', 'ETH_KEYSTORE_ACCOUNT', 'ETH_PASSWORD', 'ETHERSCAN_API_KEY', 'VERIFIER_API_KEY',
+  'ETH_KEYSTORE', 'ETH_KEYSTORE_ACCOUNT', 'ETH_PASSWORD', 'ETHERSCAN_API_KEY', 'VERIFIER_API_KEY', 'TEMPO_SPONSOR_URL',
 ]);
+// forge reads any FOUNDRY_<key> or DAPP_<key>, in any letter case, as config, and eth_rpc_url there
+// wins over --rpc-url, so the caller's env may not hold one. The helper sets FOUNDRY_BROADCAST itself.
+const FORBIDDEN_ENV_PREFIX = /^(FOUNDRY|DAPP)_/i;
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -67,7 +70,7 @@ function validate(options) {
   for (const [k, v] of Object.entries(o.env)) {
     if (!ENV_NAME.test(k)) throw new TypeError(`env name "${k}" is not valid`);
     if (typeof v !== 'string') throw new TypeError(`env value of ${k} must be a string`);
-    if (FORBIDDEN_ENV.has(k)) throw new TypeError(`env may not set ${k}`);
+    if (FORBIDDEN_ENV.has(k) || FORBIDDEN_ENV_PREFIX.test(k)) throw new TypeError(`env may not set ${k}`);
   }
   if (!Array.isArray(o.extraArgs) || o.extraArgs.some((a) => typeof a !== 'string')) {
     throw new TypeError('extraArgs must be an array of strings');
@@ -92,7 +95,7 @@ function validateRpcUrl(rpcUrl) {
 }
 
 function buildArgs(o) {
-  const args = ['script', o.target, '--rpc-url', o.rpcUrl, '--non-interactive'];
+  const args = ['script', o.target, '--rpc-url', o.rpcUrl, '--non-interactive', '--offline'];
   if (o.broadcast) args.push('--broadcast', '--slow');
   if (o.sender) args.push('--unlocked', '--sender', o.sender);
   return args.concat(o.extraArgs);
