@@ -33,7 +33,8 @@ class TestWiring(unittest.TestCase):
         self.assertIn("artefacts verify --dir", step)
         self.assertIn("DEPLOY_TOOL_SOLC", step)
         self.assertIn("releases/*/artefacts/", step)
-        self.assertRegex(step, r"\.svm/0\.8\.24/solc-0\.8\.24")
+        self.assertRegex(step, r"find .*\.svm.* -name solc-0\.8\.24")
+        self.assertIn("exit 1", step)
         self.assertIn("unittest discover -s tools/deploy/tests", step)
 
     def test_claude_md_lists_the_commands(self):

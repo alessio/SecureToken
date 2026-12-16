@@ -123,7 +123,10 @@ class TestExportAndSums(TmpCase):
         out = self.tmp / "out"
         self.assertEqual(self.export(out).returncode, 0)
         (out / "TwoFactorToken.abi.json").write_text("[]\n", encoding="utf-8")
-        r = cli("artefacts", "verify", "--dir", out, "--solc", self.tmp / "no-solc")
+        solc = self.tmp / "solc"
+        solc.write_text("#!/bin/sh\necho 'Version: 0.8.24+commit.e11b9ed9'\necho '{}'\n", encoding="utf-8")
+        solc.chmod(0o755)
+        r = cli("artefacts", "verify", "--dir", out, "--solc", solc)
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertIn("TwoFactorToken.abi.json", r.stdout)
 

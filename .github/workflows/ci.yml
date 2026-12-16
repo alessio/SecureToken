@@ -36,6 +36,12 @@ jobs:
         run: python tools/import/verify_import.py
       - name: Dependency pin tool unit tests
         run: PYTHONPATH=tools/deps python -m unittest discover -s tools/deps/tests -v
+      # D1.2 (#66): the deploy tool's tests (the solc round trip runs in the deps job), then the check of
+      # every committed deployment record and release (tools/deploy/README.md).
+      - name: Deploy tool unit tests
+        run: PYTHONPATH=tools/deploy python -m unittest discover -s tools/deploy/tests -v
+      - name: Check deployment records and release artefacts
+        run: python tools/deploy/deploy_tool.py check
       # Exact versions in every tracked package.json, one root package-lock.json that pins them
       # all, solc 0.8.24 plus the root node_modules in every foundry.toml, the Kotlin port's apt
       # pins, and the Swift port's exact: requirements with Package.resolved (tools/deps/README.md).
@@ -95,6 +101,28 @@ jobs:
       - name: forge build (contracts)
         working-directory: contracts
         run: forge build
+      # D1.2 (#66): the release artefacts must recompile with plain solc to the bytes forge built.
+      # The solc is the one Foundry's installer put under svm; the step fails if it is not there.
+      - name: Release artefacts reproduce the build
+        run: |
+          solc=$(find "$HOME/.svm" "$HOME/.local/share/svm" -type f -name solc-0.8.24 2>/dev/null | head -n 1)
+          if [ -z "$solc" ] || [ ! -x "$solc" ]; then
+            echo "::error::solc 0.8.24 not found under the svm directories"
+            exit 1
+          fi
+          echo "solc: $solc"
+          "$solc" --version
+          out="$RUNNER_TEMP/artefacts"
+          python3 tools/deploy/deploy_tool.py artefacts export --artifact contracts/out/TwoFactorToken.sol/TwoFactorToken.json --project contracts --out "$out"
+          python3 tools/deploy/deploy_tool.py artefacts verify --dir "$out" --solc "$solc"
+          for d in releases/*/artefacts/; do
+            case "$d" in releases/_template/*) continue ;; esac
+            if [ -n "$(find "$d" -mindepth 1 ! -name .gitkeep -print -quit)" ]; then
+              echo "verifying $d"
+              python3 tools/deploy/deploy_tool.py artefacts verify --dir "$d" --solc "$solc"
+            fi
+          done
+          DEPLOY_TOOL_SOLC="$solc" PYTHONPATH=tools/deploy python3 -m unittest discover -s tools/deploy/tests -v
       - name: forge build (enterprise)
         working-directory: enterprise
         run: forge build

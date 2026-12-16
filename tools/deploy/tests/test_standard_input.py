@@ -1,5 +1,7 @@
 """Spec #66 test 8: standard_input from a temporary project tree."""
+import tempfile
 import unittest
+from pathlib import Path
 
 from deploytool.artefacts import standard_input
 
@@ -73,7 +75,9 @@ class TestStandardInput(TmpCase):
             self.build(art)
 
     def test_symlink_out_of_the_repo(self):
-        outside = self.sub("outside")
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        outside = Path(other.name)
         (outside / "x.sol").write_text("x", encoding="utf-8")
         f = self.project / "src" / "TwoFactorToken.sol"
         f.unlink()

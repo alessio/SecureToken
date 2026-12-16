@@ -78,6 +78,8 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - Run the script dry-run tests (the Deploy script on a local anvil chain), from `tools/script-dry-run`: `node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs`
 - Run the dependency pin tool tests: `PYTHONPATH=tools/deps python3 -m unittest discover -s tools/deps/tests`
 - Check the dependency pins: `python3 tools/deps/check_pins.py`
+- Run the deploy tool tests: `PYTHONPATH=tools/deploy python3 -m unittest discover -s tools/deploy/tests`
+- Check the deployment records and release artefacts: `python3 tools/deploy/deploy_tool.py check`
 
 ## 6. Development flow and where outputs live
 The product moves through four stages: testnet contract, mobile app, community feedback, EIP (plan 0002, `docs/plans/0002-development-flow.md`). Each stage's work still follows §1.
