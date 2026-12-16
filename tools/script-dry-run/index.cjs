@@ -24,10 +24,11 @@ const ALLOWED_FLAGS = new Map([
 ]);
 // -v to -vvvvv: forge's verbosity. At -vvvv the trace shows keys as <pk> (checked by D1.3a's test 18).
 const VERBOSITY = /^-v{1,5}$/;
-// The script variables of Deploy (D1.1) and Walkthrough (D1.3a); the helper sets FOUNDRY_BROADCAST itself.
+// The script variables of Deploy (D1.1), Walkthrough (D1.3a) and Checks (D1.3b, which adds HOLDER_ADDRESS); the
+// helper sets FOUNDRY_BROADCAST itself.
 const ALLOWED_ENV = new Set([
   'TOKEN_NAME', 'TOKEN_SYMBOL', 'TOKEN_SUPPLY', 'RECOVERY_DELAY', 'TARGET_CHAIN_ID', 'TOKEN_ADDRESS',
-  'WALKTHROUGH_MNEMONIC', 'WALKTHROUGH_GAS_TOPUP', 'WALKTHROUGH_STOP_AFTER',
+  'WALKTHROUGH_MNEMONIC', 'WALKTHROUGH_GAS_TOPUP', 'WALKTHROUGH_STOP_AFTER', 'HOLDER_ADDRESS',
 ]);
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;

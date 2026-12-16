@@ -13,7 +13,7 @@ abstract contract ForwardingToken {
         IMPLEMENTATION = implementation;
     }
 
-    fallback() external payable {
+    fallback() external {
         address impl = IMPLEMENTATION;
         assembly {
             calldatacopy(0, 0, calldatasize())

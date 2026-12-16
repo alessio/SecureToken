@@ -249,18 +249,34 @@ contract ChecksScriptTest {
         checks.checkAll(t, MNEMONIC, HOLDER);
     }
 
-    // 7
-    function test07_everyLineDecodesToItsCall() public {
-        _firstRun();
-        capture.checkAll(token, MNEMONIC, HOLDER);
+    /// The call the table of spec #71 gives for check `i` of the waiting state, recomputed from scratch.
+    function _expectedCall(uint256 i) internal view returns (address from, bytes memory data) {
         address l = capture.LOCKED_PROBE();
         address alice = _who(ALICE);
         address guardian = _who(GUARDIAN);
         uint256 deadline = block.timestamp + 1 hours;
-        uint256 holderKey = _key(HOLDER_DEVICE);
-        uint256 n = token.nonces(HOLDER);
-        require(n == 2, "the holder has enrolled and paid Alice");
+        uint256 n = token.nonces(HOLDER); // 2: the holder has enrolled and paid Alice
+        uint256 key = _key(HOLDER_DEVICE);
+        if (i == 0) return (l, abi.encodeCall(token.transfer, (HOLDER, 1)));
+        if (i == 1) return (HOLDER, abi.encodeCall(token.transfer, (alice, 1)));
+        if (i == 2) {
+            bytes memory sig = _transferSig(token, key, HOLDER, alice, n - 1, deadline);
+            return (l, abi.encodeCall(token.secureTransfer, (HOLDER, alice, 1, n - 1, deadline, sig)));
+        }
+        if (i == 3) {
+            bytes memory sig = _transferSig(token, key, HOLDER, alice, n, block.timestamp - 1);
+            return (l, abi.encodeCall(token.secureTransfer, (HOLDER, alice, 1, n, block.timestamp - 1, sig)));
+        }
+        if (i == 4) return (l, abi.encodeCall(token.enroll, (l, address(0), address(0), 0, deadline, "")));
+        if (i == 5) return (guardian, abi.encodeCall(token.proposeRecovery, (alice, guardian)));
+        return (l, abi.encodeCall(token.executeRecovery, (alice)));
+    }
 
+    // 7
+    function test07_everyLineDecodesToItsCall() public {
+        _firstRun();
+        capture.checkAll(token, MNEMONIC, HOLDER);
+        require(token.nonces(HOLDER) == 2, "the holder has enrolled and paid Alice");
         string[7] memory ids = [
             "locked-transfer", "two-factor-required", "replay", "expired", "collision-enroll", "collision-recovery",
             "early-execute"
@@ -269,32 +285,17 @@ contract ChecksScriptTest {
             "Locked", "TwoFactorRequired", "BadNonce", "Expired", "InvalidAuthenticator", "InvalidAuthenticator",
             "RecoveryNotReady"
         ];
-        address[7] memory froms = [l, HOLDER, l, l, l, guardian, l];
-        bytes[7] memory datas = [
-            abi.encodeCall(token.transfer, (HOLDER, 1)),
-            abi.encodeCall(token.transfer, (alice, 1)),
-            abi.encodeCall(
-                token.secureTransfer,
-                (HOLDER, alice, 1, n - 1, deadline, _transferSig(token, holderKey, HOLDER, alice, n - 1, deadline))
-            ),
-            abi.encodeCall(
-                token.secureTransfer,
-                (HOLDER, alice, 1, n, block.timestamp - 1, _transferSig(token, holderKey, HOLDER, alice, n, block.timestamp - 1))
-            ),
-            abi.encodeCall(token.enroll, (l, address(0), address(0), 0, deadline, "")),
-            abi.encodeCall(token.proposeRecovery, (alice, guardian)),
-            abi.encodeCall(token.executeRecovery, (alice))
-        ];
         require(capture.count() == 7, "seven passed checks");
         for (uint256 i = 0; i < 7; i++) {
+            (address from, bytes memory data) = _expectedCall(i);
             _same(capture.ids(i), ids[i], "id");
             _same(capture.errorNames(i), names[i], ids[i]);
-            require(capture.froms(i) == froms[i], string.concat(ids[i], ": from is the pranked sender"));
+            require(capture.froms(i) == from, string.concat(ids[i], ": from is the pranked sender"));
             require(capture.tos(i) == address(token), string.concat(ids[i], ": to is the token"));
-            require(keccak256(capture.datas(i)) == keccak256(datas[i]), string.concat(ids[i], ": data is the call"));
+            require(keccak256(capture.datas(i)) == keccak256(data), string.concat(ids[i], ": data is the call"));
             _same(
                 capture.lines(i),
-                capture.formatLine(ids[i], names[i], froms[i], address(token), block.number, datas[i]),
+                capture.formatLine(ids[i], names[i], from, address(token), block.number, data),
                 "the line"
             );
         }

@@ -6,7 +6,7 @@ Deploy and walkthrough scripts for the testnet stage. See `skills/testnet-deploy
 - Keys, RPC URLs and explorer keys come from the environment, never from files in the repo.
 - Broadcasting to a public network is the owner's action.
 
-Scripts are added by the Stage 1 specs on plan 0002: `Deploy.s.sol` (D1.1) and `Walkthrough.s.sol` (D1.3a).
+Scripts are added by the Stage 1 specs on plan 0002: `Deploy.s.sol` (D1.1), `Walkthrough.s.sol` (D1.3a) and `Checks.s.sol` (D1.3b).
 
 ## Deploy (`Deploy.s.sol`, D1.1)
 
@@ -39,10 +39,10 @@ The public command is the runbook's (D1.4), not this README's. CI runs the same 
 ### Tests
 
 ```sh
-FOUNDRY_TEST=script/test forge test # 44 tests
+FOUNDRY_TEST=script/test forge test # 55 tests
 ```
 
-Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`) and 31 for the walkthrough (`WalkthroughScript.t.sol`). The dry-run tests (23) are in `tools/script-dry-run`.
+Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`), 31 for the walkthrough (`WalkthroughScript.t.sol`) and 11 for Checks (`ChecksScript.t.sol`, with the test-only `LenientToken`, `WrongErrorToken` and their `ForwardingToken` base). The dry-run tests (30) are in `tools/script-dry-run`.
 
 ## Walkthrough (`Walkthrough.s.sol`, D1.3a)
 
@@ -114,3 +114,47 @@ cast rpc evm_mine --rpc-url http://127.0.0.1:8545
 ```
 
 CI runs the same flow through `tools/script-dry-run` (`walkthrough.dryrun.test.cjs`). The public command is the runbook's (D1.4), not this README's.
+
+## Checks (`Checks.s.sol`, D1.3b)
+
+`script/Checks.s.sol:Checks` checks the revert cases of the Stage 1 exit criteria against a deployed token's real state, as `eth_call`s: it sends nothing. Each check pranks a sender (`vm.prank`) and makes a low-level call that must revert with exactly one error; it passes only if the call reverted with that selector and no other data, and otherwise the script fails with `CheckFailed(id, expected, returned)` (`returned` is the call's return data when it succeeded). A check whose condition does not hold is skipped, not failed. The script never starts a broadcast (a test asserts it), so it needs no signer and writes no `run-latest.json`; and `--json` would leak the mnemonic, so its result is the log lines below, at default verbosity, which carry no secret.
+
+| Variable | Meaning |
+|---|---|
+| `TOKEN_ADDRESS` | The deployed `TwoFactorToken` (required) |
+| `TARGET_CHAIN_ID` | The chain you mean to use, 31337 or 11155111; must equal the connected chain (required) |
+| `WALKTHROUGH_MNEMONIC` | The walkthrough's mnemonic, for the same actors (required). Never logged, returned or written. |
+| `HOLDER_ADDRESS` | The deployer's address (required). Not `msg.sender`: this script has no signer. |
+
+The actors are the walkthrough's (same mnemonic, same indices; table above). `L` is `address(uint160(uint256(keccak256("TwoFactorToken.checks.locked"))))`, an address that never enrolls (`LOCKED_PROBE`). Deadlines are `block.timestamp + 1 hours` unless stated.
+
+| Id | Runs when | Call (from, function) | Must revert with | Rule |
+|---|---|---|---|---|
+| `locked-transfer` | always | `L`: `transfer(holder, 1)` | `Locked()` | R2 |
+| `two-factor-required` | the holder is enrolled | holder: `transfer(alice, 1)` | `TwoFactorRequired()` | R2 |
+| `replay` | the holder is on its device and `nonces(holder) >= 1` | `L`: `secureTransfer(holder, alice, 1, nonces(holder) - 1, deadline, sig by the holder's device)`: a valid signature over a consumed nonce | `BadNonce()` | R6 |
+| `expired` | the holder is on its device | `L`: `secureTransfer(holder, alice, 1, nonces(holder), block.timestamp - 1, sig)` | `Expired()` | R6 |
+| `collision-enroll` | always | `L`: `enroll(L, 0, 0, 0, deadline, "")` (the device is the account) | `InvalidAuthenticator()` | R4 |
+| `collision-recovery` | Alice is enrolled with the guardian | the guardian: `proposeRecovery(alice, guardian)` | `InvalidAuthenticator()` | R10 |
+| `early-execute` | a recovery is pending on Alice and `block.timestamp < executeAfter` | `L`: `executeRecovery(alice)` | `RecoveryNotReady()` | R12, R14 |
+| `revoked-device` | Alice is on her new device | `L`: `secureTransfer(alice, holder, 1, nonces(alice), deadline, sig by Alice's first device)` | `BadSignature()` | R7, R14 |
+
+Replay is the contract's exact-nonce rule: the check presents a correctly signed message whose nonce is already consumed. Repeating a mined transaction byte for byte is not used, because its 1-hour deadline has passed by then and it would fail with `Expired`, which the contract checks first.
+
+Each check that passes logs one line, the contract with D1.3c, and `passed` and `skipped` (in `== Return ==`, with `blockNumber`) are the space-separated ids:
+
+```
+CHECK <id> <ErrorName> block=<block.number> from=<EIP-55 address> to=<token> data=0x<calldata>
+```
+
+The calldata holds only public values and signatures by throwaway testnet keys over test transfers that cannot succeed. To repeat a line: `cast call --from <from> <to> <data> --block <block> --rpc-url <rpc>` must fail with the selector of `<ErrorName>` (`cast sig "<ErrorName>()"`); the dry-run tests do exactly that for every line.
+
+### Local dry run
+
+After the walkthrough's local dry run (above), from `contracts/`, with `TOKEN_ADDRESS`, `TARGET_CHAIN_ID=31337`, `WALKTHROUGH_MNEMONIC` (the public test mnemonic) and `HOLDER_ADDRESS` (anvil account 7) set:
+
+```sh
+forge script script/Checks.s.sol:Checks --rpc-url http://127.0.0.1:8545 --non-interactive
+```
+
+There is no `--broadcast`, `--unlocked` or `--sender`. Never add `--json`, `--debug`, `--dump` or `--decode-internal` (see the warning under the walkthrough). The Sepolia commands (run `Checks` once while waiting and once after completion, `tee` the log, then repeat each line with `cast call`) are the D1.4 runbook's, not this README's. CI runs the same flow through `tools/script-dry-run` (`checks.dryrun.test.cjs`).
