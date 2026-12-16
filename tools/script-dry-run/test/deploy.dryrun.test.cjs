@@ -70,7 +70,10 @@ test('14 happy path: one CREATE, the token is Locked with the supply on the send
   assert.match(read(c.rpcUrl, token, 'authenticatorOf(address)(address)', sender), /^0x0{40}$/);
   const t = cast(c.rpcUrl, ['call', token, 'transfer(address,uint256)(bool)', DEAD, '1', '--from', sender]);
   assert.notEqual(t.status, 0);
-  const selector = spawnSync('cast', ['sig', 'Locked()'], { encoding: 'utf8' }).stdout.trim();
+  const sig = spawnSync('cast', ['sig', 'Locked()'], { encoding: 'utf8' });
+  assert.equal(sig.status, 0, sig.stderr);
+  const selector = sig.stdout.trim();
+  assert.match(selector, /^0x[0-9a-f]{8}$/);
   assert.ok(out(t).includes(selector) || out(t).includes('Locked'), out(t));
   assert.match(r.stdout, /TwoFactorToken 0x[0-9a-fA-F]{40} chain 31337 deployer 0x[0-9a-fA-F]{40} name "Two Factor Token Dry Run" symbol "TFTDRY" supply 1000000000000000000000000 recoveryDelay 172800/);
 });
@@ -160,18 +163,101 @@ test('21 clean environment: the child sees only PATH, HOME, FOUNDRY_BROADCAST an
   }
 });
 
-test('22 refusals: an .env beside the project, and forbidden extra arguments', async () => {
+// Every spelling forge 1.9.0 has (read from `forge script --help`, plus its hidden aliases) that
+// would put a key, a remote chain, a broadcast or a leaky trace into a dry run.
+const FORBIDDEN_LONG = [
+  '--broadcast', '--rpc-url', '--fork-url', '--private-key', '--private-keys', '--account', '--accounts',
+  '--password', '--password-file', '--interactive', '--interactives', '--json', '--format-json',
+  '--debug', '--dump', '--decode-internal', '--ledger', '--trezor', '--aws', '--gcp', '--turnkey',
+  '--browser', '--etherscan-api-key', '--verifier-api-key', '--verify', '--verify-external',
+];
+// Prefix families: each member must be refused, with and without a value.
+const FORBIDDEN_FAMILIES = [
+  '--mnemonic', '--mnemonics', '--mnemonic-passphrases', '--mnemonic-derivation-paths', '--mnemonic-indexes',
+  '--keystore', '--keystore-x',
+  '--session', '--session-private-key', '--session-mnemonic', '--session-mnemonic-passphrase',
+  '--session-keystore', '--session-account', '--session-password', '--session-password-file',
+  '--session-interactive', '--session-ledger', '--session-trezor',
+  '--tempo.sponsor-signer', '--browser-port', '--verifier', '--verifier-url',
+];
+const FORBIDDEN_SHORT = ['-r', '-rhttp://127.0.0.1:1', '-l', '-t', '-i', '-vi'];
+const FORBIDDEN_ENV = [
+  'FOUNDRY_BROADCAST', 'ETH_KEYSTORE', 'ETH_KEYSTORE_ACCOUNT', 'ETH_PASSWORD', 'ETHERSCAN_API_KEY', 'VERIFIER_API_KEY',
+];
+const ALLOWED = [['-vvv'], ['--offline'], ['--gas-price', '1'], ['--timeout=5'], ['-j', '2'], ['--sig', 'run()']];
+
+test('22 refusals: an .env beside the project, every forbidden flag spelling and env name', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
   try {
+    const marker = path.join(dir, 'started');
     const bin = path.join(dir, 'forge');
-    fs.writeFileSync(bin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(bin, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+    const base = { target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin };
     // The project directory is injectable so that no real .env file is ever created: an entry
     // named .env (here a directory) is enough for the refusal.
     const project = path.join(dir, 'project');
     fs.mkdirSync(path.join(project, '.env'), { recursive: true });
-    await assert.rejects(runForgeScript({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, projectDir: project }), /\.env/);
-    for (const extraArgs of [['--json'], ['--private-key', 'x'], ['--broadcast']]) {
-      await assert.rejects(runForgeScript({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, extraArgs }), TypeError);
+    await assert.rejects(runForgeScript({ ...base, projectDir: project }), /\.env/);
+    const refused = async (what, extra) => {
+      await assert.rejects(runForgeScript({ ...base, ...extra }), TypeError, what);
+    };
+    for (const f of [...FORBIDDEN_LONG, ...FORBIDDEN_FAMILIES]) {
+      await refused(f, { extraArgs: [f] });
+      await refused(`${f}=0x01`, { extraArgs: [`${f}=0x01`] });
+      await refused(`${f} x`, { extraArgs: ['-vv', f, 'x'] });
     }
+    for (const f of FORBIDDEN_SHORT) await refused(f, { extraArgs: [f] });
+    for (const name of FORBIDDEN_ENV) await refused(`env ${name}`, { env: { [name]: 'x' } });
+    assert.equal(fs.existsSync(marker), false, 'a refused call started no process');
+    for (const extraArgs of ALLOWED) {
+      const r = await runForgeScript({ ...base, extraArgs });
+      assert.equal(r.code, 0, extraArgs.join(' '));
+    }
+    assert.equal(fs.existsSync(marker), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
+async function waitFor(fn, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!fn() && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
+  return fn();
+}
+// A fake forge that records its pid and sleeps.
+function sleepingForge(dir) {
+  const bin = path.join(dir, 'forge');
+  const pidFile = path.join(dir, 'pid');
+  fs.writeFileSync(bin, `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 60\n`, { mode: 0o755 });
+  return { bin, pidFile };
+}
+
+test('23 a timeout rejects and kills forge', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
+  try {
+    const { bin, pidFile } = sleepingForge(dir);
+    await assert.rejects(runForgeScript({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, timeoutMs: 700 }), /did not finish/);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.ok(await waitFor(() => !alive(pid)), 'forge was killed');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('24 forge is killed when the caller exits', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
+  try {
+    const { bin, pidFile } = sleepingForge(dir);
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'fixtures', 'exit-caller.cjs'), bin, pidFile], { encoding: 'utf8', timeout: 30000 });
+    assert.equal(r.status, 0, r.stderr);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.ok(await waitFor(() => !alive(pid)), 'forge was killed on exit');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('25 broadcast: false simulates, sends nothing and reads dry-run/run-latest.json', opts, async () => {
+  const { c, sender } = await chain();
+  const r = await runForgeScript({ target: TARGET, rpcUrl: c.rpcUrl, sender, env: ENV });
+  assert.equal(r.code, 0, out(r));
+  assert.ok(fs.existsSync(path.join(r.broadcastDir, 'Deploy.s.sol', '31337', 'dry-run', 'run-latest.json')));
+  assert.equal(r.run.transactions.length, 1);
+  assert.equal(r.run.transactions[0].transactionType, 'CREATE');
+  assert.equal(await nonce(c, sender), 0n);
 });
