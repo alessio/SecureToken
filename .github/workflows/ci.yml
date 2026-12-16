@@ -297,7 +297,7 @@ jobs:
           - {suite: console-abi, dir: apps/console, command: [bash, "-c", "npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs"]}
           - {suite: console-e2e, dir: apps/console, command: [npm, run, e2e], web_build: true}
           - {suite: test-chain, dir: tools/test-chain, command: [node, --test, test/launcher.test.cjs, test/anvil.integration.test.cjs]}
-          - {suite: script-dry-run, dir: tools/script-dry-run, command: [node, --test, --test-concurrency=1, --test-force-exit, test/deploy.dryrun.test.cjs]}
+          - {suite: script-dry-run, dir: tools/script-dry-run, command: [node, --test, --test-concurrency=1, --test-force-exit, test/deploy.dryrun.test.cjs, test/walkthrough.dryrun.test.cjs]}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}

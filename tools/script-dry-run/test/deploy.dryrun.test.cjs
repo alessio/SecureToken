@@ -190,7 +190,7 @@ const FORBIDDEN_ENV = [
   'FOUNDRY_ETH_RPC_URL', 'DAPP_ETH_RPC_URL', 'DAPP_TEST_ETH_RPC_URL', 'foundry_eth_rpc_url', 'Foundry_Eth_Rpc_Url',
   'FOUNDRY_PROFILE', 'FOUNDRY_CONFIG',
 ];
-const ALLOWED = [['-vvv'], ['--gas-price', '1'], ['--timeout=5'], ['-j', '2'], ['--sig', 'run()']];
+const ALLOWED = [['-vvv'], ['--gas-price', '1'], ['--timeout=5'], ['-j', '2']];
 
 test('22 refusals: an .env beside the project, every forbidden flag spelling and env name', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
@@ -219,6 +219,62 @@ test('22 refusals: an .env beside the project, every forbidden flag spelling and
       const r = await runForgeScript({ ...base, extraArgs });
       assert.equal(r.code, 0, extraArgs.join(' '));
     }
+    assert.equal(fs.existsSync(marker), true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// D1.3a (#67): allowlists. Forge keeps adding key-bearing flags and config variables (1.9.0 added the
+// --session-* family; FOUNDRY_ETH_RPC_URL overrode --rpc-url, review round 2 on #73), so a flag or an
+// environment name is refused unless it is listed.
+const ALLOWED_ENV = [
+  'TOKEN_NAME', 'TOKEN_SYMBOL', 'TOKEN_SUPPLY', 'RECOVERY_DELAY', 'TARGET_CHAIN_ID', 'TOKEN_ADDRESS',
+  'WALKTHROUGH_MNEMONIC', 'WALKTHROUGH_GAS_TOPUP', 'WALKTHROUGH_STOP_AFTER',
+];
+const ALLOWED_ARGS = [
+  ['-v'], ['-vv'], ['-vvv'], ['-vvvv'], ['-vvvvv'], ['--legacy'], ['--gas-price', '1'], ['--gas-price=1'],
+  ['--priority-gas-price', '1'], ['--gas-limit', '30000000'], ['--timeout', '5'], ['--timeout=5'],
+  ['-j', '2'], ['--threads', '2'], ['--gas-estimate-multiplier', '130'],
+  ['-vvvv', '--legacy'],
+];
+// Not on the list: flags forge has today that are harmless or not, flags it may add tomorrow, and
+// malformed uses of the listed ones.
+// Raw calldata for a public function of the script that takes the mnemonic (selector, then ABI-encoded
+// arguments): --sig would run it as the top-level call and the trace would print the mnemonic.
+const RAW_CALLDATA = `0x${'12345678'}${'00'.repeat(64)}`;
+const NOT_LISTED_ARGS = [
+  ['--evm-version', 'cancun'], ['--some-flag-forge-adds-next-year'], ['--skip-simulation'], ['--with-gas-price', '1'],
+  ['--chain', '1'], ['--chain-id', '1'], ['--sender', '0x0000000000000000000000000000000000000001'],
+  ['--unlocked'], ['--slow'], ['--resume'], ['--non-interactive'], ['--offline'], ['--ffi'], ['--root', '/'],
+  ['--config-path', '/x'], ['--out', '/x'], ['--cache-path', '/x'], ['-vvvvvv'], ['-V'], ['-vq'], ['-vv=1'],
+  ['--legacy=true'], ['--gas-price'], ['--sig'], ['--sig', '--json'], ['--sig', 'run()'], ['--sig=run()'], ['-vvvv', '--sig', 'run()', '--legacy'], ['--gas-price', '-1'], ['--gas-price', '--json'],
+  ['x'], ['--sig', 'run()', 'extra'], ['--sig', RAW_CALLDATA], ['-j2'], ['--THREADS', '2'], ['-J', '2'], ['--'], ['-'], [''],
+];
+const NOT_LISTED_ENV = [
+  'PATH', 'HOME', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'NODE_OPTIONS', 'RUST_LOG', 'RPC_URL', 'ETH_RPC_URL', 'SEPOLIA_RPC_URL',
+  'WALKTHROUGH_OTHER', 'WALKTHROUGH_PRIVATE_KEY', 'TOKEN_NAME_2', 'walkthrough_mnemonic', 'Token_Name', 'PRIVATE_KEY',
+  'MNEMONIC', 'ETH_FROM', 'ETHERSCAN_API_KEY_2', 'FOO',
+];
+
+test('22b allowlists: only the listed flags and environment names get through', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
+  try {
+    const marker = path.join(dir, 'started');
+    const bin = path.join(dir, 'forge');
+    fs.writeFileSync(bin, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+    const base = { target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin };
+    for (const extraArgs of NOT_LISTED_ARGS) {
+      await assert.rejects(runForgeScript({ ...base, extraArgs }), TypeError, `extraArgs ${JSON.stringify(extraArgs)}`);
+    }
+    for (const name of NOT_LISTED_ENV) {
+      await assert.rejects(runForgeScript({ ...base, env: { [name]: 'x' } }), TypeError, `env ${name}`);
+    }
+    assert.equal(fs.existsSync(marker), false, 'a refused call started no process');
+    for (const extraArgs of ALLOWED_ARGS) {
+      const r = await runForgeScript({ ...base, extraArgs });
+      assert.equal(r.code, 0, extraArgs.join(' '));
+    }
+    const r = await runForgeScript({ ...base, env: Object.fromEntries(ALLOWED_ENV.map((k) => [k, 'x'])) });
+    assert.equal(r.code, 0);
     assert.equal(fs.existsSync(marker), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

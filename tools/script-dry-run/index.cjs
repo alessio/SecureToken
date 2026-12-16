@@ -8,32 +8,28 @@ const path = require('node:path');
 
 const CONTRACTS_DIR = path.join(__dirname, '..', '..', 'contracts');
 const OPTIONS = ['target', 'rpcUrl', 'sender', 'broadcast', 'env', 'extraArgs', 'timeoutMs', 'bin', 'projectDir'];
-// Flags that would put a key, a remote chain, a broadcast or a leaky trace into a dry run, read from
-// forge 1.9.0's `forge script --help` plus its hidden aliases. --json and its alias --format-json
-// print the mnemonic and derived private keys in the trace (D1.3a explains); --decode-internal
-// prints internal-function arguments, keys included, in text traces. A denylist goes stale (1.9.0
-// added the --session-* family), so D1.3a should consider an allowlist.
-const FORBIDDEN = new Set([
-  '--broadcast', '--rpc-url', '--fork-url', '--private-key', '--private-keys', '--account', '--accounts',
-  '--password', '--password-file', '--interactive', '--interactives', '--json', '--format-json',
-  '--debug', '--dump', '--decode-internal', '--ledger', '--trezor', '--aws', '--gcp', '--turnkey',
-  '--browser', '--etherscan-api-key', '--verify', '--verify-external',
+// Allowlists (D1.3a, #67). Forge keeps adding flags and config variables that carry a key, redirect
+// the RPC or leak a trace (1.9.0 added the --session-* family; FOUNDRY_ETH_RPC_URL overrode
+// --rpc-url, review round 2 on #73), and a denylist is stale the day after it is written. So an
+// extraArgs flag or an env name is refused unless it is listed here. --json and --format-json (the
+// trace holds the mnemonic and the derived private keys), --decode-internal (internal-function
+// arguments, keys included), --debug, --dump, --broadcast, every signer flag, --rpc-url and every
+// FOUNDRY_*/DAPP_* name are simply not listed. A later spec that needs another flag or variable adds
+// it here, with its test, in the same PR. --sig is not listed: raw calldata can call a public function
+// of the script that takes the mnemonic (Walkthrough.advance), and the trace would print it.
+// flag -> does it take a value (`--flag=value` or `--flag value`)? Long flags only, plus -j.
+const ALLOWED_FLAGS = new Map([
+  ['--gas-price', true], ['--priority-gas-price', true], ['--gas-limit', true],
+  ['--gas-estimate-multiplier', true], ['--timeout', true], ['--threads', true], ['-j', true], ['--legacy', false],
 ]);
-// Families: a flag that starts with one of these is refused too (--mnemonics, --keystore-x, --session-*).
-const FORBIDDEN_PREFIXES = ['--mnemonic', '--keystore', '--session', '--tempo', '--hd-paths', '--sponsor-url', '--browser', '--verifier'];
-// Short flags: -r is --rpc-url, -l --ledger, -t --trezor, -i --interactive. A single-dash argument
-// may not contain any of them, which also refuses bundles such as -vi and values such as -rhttp://x.
-const FORBIDDEN_SHORT = /[rlti]/;
-// forge reads these as --keystore, --account, --password-file, --etherscan-api-key and
-// --verifier-api-key, and the helper sets FOUNDRY_BROADCAST itself.
-const FORBIDDEN_ENV = new Set([
-  'ETH_KEYSTORE', 'ETH_KEYSTORE_ACCOUNT', 'ETH_PASSWORD', 'ETHERSCAN_API_KEY', 'VERIFIER_API_KEY', 'TEMPO_SPONSOR_URL',
+// -v to -vvvvv: forge's verbosity. At -vvvv the trace shows keys as <pk> (checked by D1.3a's test 18).
+const VERBOSITY = /^-v{1,5}$/;
+// The script variables of Deploy (D1.1) and Walkthrough (D1.3a); the helper sets FOUNDRY_BROADCAST itself.
+const ALLOWED_ENV = new Set([
+  'TOKEN_NAME', 'TOKEN_SYMBOL', 'TOKEN_SUPPLY', 'RECOVERY_DELAY', 'TARGET_CHAIN_ID', 'TOKEN_ADDRESS',
+  'WALKTHROUGH_MNEMONIC', 'WALKTHROUGH_GAS_TOPUP', 'WALKTHROUGH_STOP_AFTER',
 ]);
-// forge reads any FOUNDRY_<key> or DAPP_<key>, in any letter case, as config, and eth_rpc_url there
-// wins over --rpc-url, so the caller's env may not hold one. The helper sets FOUNDRY_BROADCAST itself.
-const FORBIDDEN_ENV_PREFIX = /^(FOUNDRY|DAPP)_/i;
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 // Every forge still running when this process exits is killed.
@@ -68,21 +64,33 @@ function validate(options) {
   if (!Number.isSafeInteger(o.timeoutMs) || o.timeoutMs < 1) throw new TypeError('timeoutMs must be a positive integer');
   if (o.env === null || typeof o.env !== 'object' || Array.isArray(o.env)) throw new TypeError('env must be an object');
   for (const [k, v] of Object.entries(o.env)) {
-    if (!ENV_NAME.test(k)) throw new TypeError(`env name "${k}" is not valid`);
+    if (!ALLOWED_ENV.has(k)) throw new TypeError(`env may not set ${k}: it is not on the allowlist`);
     if (typeof v !== 'string') throw new TypeError(`env value of ${k} must be a string`);
-    if (FORBIDDEN_ENV.has(k) || FORBIDDEN_ENV_PREFIX.test(k)) throw new TypeError(`env may not set ${k}`);
   }
   if (!Array.isArray(o.extraArgs) || o.extraArgs.some((a) => typeof a !== 'string')) {
     throw new TypeError('extraArgs must be an array of strings');
   }
-  for (const a of o.extraArgs) {
-    const flag = a.split('=')[0];
-    const short = /^-[^-]/.test(flag) && FORBIDDEN_SHORT.test(flag);
-    if (FORBIDDEN.has(flag) || FORBIDDEN_PREFIXES.some((p) => flag.startsWith(p)) || short) {
-      throw new TypeError(`extraArgs may not contain ${flag}`);
+  checkExtraArgs(o.extraArgs);
+  return o;
+}
+
+// Every argument is a listed flag, a listed flag's value, or -v..-vvvvv; anything else is refused.
+function checkExtraArgs(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (VERBOSITY.test(a)) continue;
+    const eq = a.indexOf('=');
+    const flag = eq < 0 ? a : a.slice(0, eq);
+    if (!ALLOWED_FLAGS.has(flag)) throw new TypeError(`extraArgs may not contain ${flag === '' ? '""' : flag}: it is not on the allowlist`);
+    const takesValue = ALLOWED_FLAGS.get(flag);
+    if (eq >= 0) {
+      if (!takesValue || !flag.startsWith('--') || a.length === eq + 1) throw new TypeError(`extraArgs: bad use of ${flag}`);
+    } else if (takesValue) {
+      i += 1;
+      const value = args[i];
+      if (value === undefined || value === '' || value.startsWith('-')) throw new TypeError(`extraArgs: ${flag} needs a value`);
     }
   }
-  return o;
 }
 
 // Local only, so a test can never reach a public network.
