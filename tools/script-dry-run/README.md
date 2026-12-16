@@ -9,7 +9,7 @@ const r = await runForgeScript({ target: 'script/Deploy.s.sol:Deploy', rpcUrl: c
 // r = { code, signal, stdout, stderr, broadcastDir, run }
 ```
 
-It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive --offline [--broadcast --slow] [--unlocked --sender <sender>] [...extraArgs]` in `contracts/`, without a shell, with stdout and stderr captured.
+It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast --slow] [--unlocked --sender <sender>] [...extraArgs]` in `contracts/`, without a shell, with stdout and stderr captured.
 
 | Option | Default | Meaning |
 |---|---|---|

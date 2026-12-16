@@ -95,7 +95,7 @@ function validateRpcUrl(rpcUrl) {
 }
 
 function buildArgs(o) {
-  const args = ['script', o.target, '--rpc-url', o.rpcUrl, '--non-interactive', '--offline'];
+  const args = ['script', o.target, '--rpc-url', o.rpcUrl, '--non-interactive'];
   if (o.broadcast) args.push('--broadcast', '--slow');
   if (o.sender) args.push('--unlocked', '--sender', o.sender);
   return args.concat(o.extraArgs);
