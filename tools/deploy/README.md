@@ -2,7 +2,7 @@
 
 Deployment records and release artefacts (D1.2, #66). Python 3.11 or later, standard library only, the same shape as `tools/ci`, `tools/import` and `tools/deps`. It reads files and runs `solc`; it never contacts a network.
 
-**What it never touches.** No environment variable, no secret file, no forge `cache/` folder (forge keeps the RPC URL there), no keystore, no key and no URL. The CLI has no option that takes one, and a test (`tests/test_secrets.py`) scans every module for them. The only child process is the `solc` you name, which runs in `/` with an empty environment.
+**What it never touches.** No environment variable, no secret file, no forge `cache/` folder (forge keeps the RPC URL there), no keystore, no key and no URL. The CLI has no option that takes one, and a test (`tests/test_secrets.py`) scans every module for them. The only child process is the `solc` you name. It runs in `/` with an empty environment and with `--no-import-callback`: running in `/` alone does not stop solc reading files that the standard input names in `urls` or imports, and its parse errors quote what it read. Nothing is read or written through a symlink: `check`, `sums` and `artefacts` report or refuse a link (records, network and release folders, `RELEASE.md`, `artefacts/`, `SHA256SUMS`, the hex files, an `--out` folder). `SHA256SUMS` is split on `\n` only and every pattern is matched in full, so what `sha256sum --check --strict` rejects is rejected here too.
 
 ```sh
 python3 tools/deploy/deploy_tool.py record build --broadcast PATH --artifact PATH --network sepolia --release v0.1.0-testnet --commit <40-digit sha> [--out PATH]

@@ -5,7 +5,7 @@ import re
 
 SUMS_NAME = "SHA256SUMS"
 SKIPPED = (SUMS_NAME, ".gitkeep")
-_LINE = re.compile(r"^([0-9a-f]{64})  ([^/\n]+)$")
+_LINE = re.compile(r"([0-9a-f]{64})  ([^/\n]+)")
 
 
 def sha256_file(path: str) -> str:
@@ -39,9 +39,13 @@ def write_sums(directory: str) -> str:
 
     ValueError for a subdirectory or any other entry that is not a regular file.
     """
+    if os.path.islink(directory):
+        raise ValueError(f"{directory} is a symlink")
     files, others = _listing(directory)
     if others:
         raise ValueError(f"{directory}: not a regular file: {', '.join(others)}")
+    if os.path.islink(os.path.join(directory, SUMS_NAME)):
+        raise ValueError(f"{directory}/{SUMS_NAME} is a symlink")
     text = _expected(directory, files)
     with open(os.path.join(directory, SUMS_NAME), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -50,11 +54,15 @@ def write_sums(directory: str) -> str:
 
 def sums_problems(directory: str) -> list:
     """Problems of `directory`'s SHA256SUMS; [] when it matches the folder exactly."""
+    if os.path.islink(directory):
+        return [f"{directory}: is a symlink, not read"]
     if not os.path.isdir(directory):
         return [f"{directory}: not a directory"]
     files, others = _listing(directory)
     problems = [f"{directory}/{n}: not a regular file (SHA256SUMS covers regular files only)" for n in others]
     sums_path = os.path.join(directory, SUMS_NAME)
+    if os.path.islink(sums_path):
+        return problems + [f"{directory}/{SUMS_NAME}: is a symlink, not read"]
     if not os.path.isfile(sums_path):
         return problems + [f"{directory}/{SUMS_NAME}: missing"]
     with open(sums_path, "rb") as f:
@@ -66,8 +74,12 @@ def sums_problems(directory: str) -> list:
     if text and not text.endswith("\n"):
         problems.append(f"{directory}/{SUMS_NAME}: no newline at the end")
     listed, malformed = [], False
-    for number, line in enumerate(text.splitlines(), 1):
-        m = _LINE.match(line)
+    # Split on "\n" only: sha256sum --check --strict does, so \r, \x0b, \x1c, \x85 and \u2028 must fail.
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
+    for number, line in enumerate(lines, 1):
+        m = _LINE.fullmatch(line)
         if not m:
             problems.append(f"{directory}/{SUMS_NAME}: line {number} is malformed "
                             "(want 64 lower-case hex digits, two spaces, a file name)")

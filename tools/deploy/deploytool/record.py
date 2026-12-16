@@ -45,15 +45,14 @@ def build_record(run: dict, artifact: dict, *, network: str, release: str, commi
     if run.get("chain") != NETWORKS[network]["chainId"]:
         raise ValueError(f"run chain {run.get('chain')!r} is not the chain of {network} "
                          f"({NETWORKS[network]['chainId']})")
-    if not isinstance(commit, str) or not _COMMIT.match(commit):
+    if not isinstance(commit, str) or not _COMMIT.fullmatch(commit):
         raise ValueError("commit must be 40 lower-case hex digits (a full commit SHA)")
     short = run.get("commit")
     if not isinstance(short, str) or not short or not commit.startswith(short):
         raise ValueError(f"commit {commit} does not start with the run's commit {short!r}")
-    creates = [t for t in run.get("transactions", [])
-               if t.get("transactionType") == "CREATE" and t.get("contractName") == CONTRACT]
-    if len(creates) != 1:
-        raise ValueError(f"want exactly one CREATE of {CONTRACT}, found {len(creates)}")
+    creates = [t for t in run.get("transactions", []) if t.get("transactionType") == "CREATE"]
+    if len(creates) != 1 or creates[0].get("contractName") != CONTRACT:
+        raise ValueError(f"want exactly one CREATE in the run, and it of {CONTRACT}; found {len(creates)}")
     tx = creates[0]
     receipts = [r for r in run.get("receipts", []) if r.get("transactionHash") == tx.get("hash")]
     if len(receipts) != 1:
@@ -96,6 +95,13 @@ def build_record(run: dict, artifact: dict, *, network: str, release: str, commi
     }
 
 
+def _release_notes_exist(repo_root, release):
+    folder = os.path.join(repo_root, "releases", release)
+    notes = os.path.join(folder, "RELEASE.md")
+    return (os.path.isdir(folder) and not os.path.islink(folder)
+            and os.path.isfile(notes) and not os.path.islink(notes))
+
+
 def _keys_problems(obj, want, where):
     """Problems for a dict that must have exactly the keys `want`; the second item is True if it does."""
     if not isinstance(obj, dict):
@@ -112,7 +118,7 @@ def _check_args(a, where):
     for key in ("name", "symbol"):
         if not isinstance(a[key], str) or not a[key]:
             out.append(f"{where}.{key}: must be a non-empty string")
-    if not isinstance(a["supply"], str) or not _SUPPLY.match(a["supply"]):
+    if not isinstance(a["supply"], str) or not _SUPPLY.fullmatch(a["supply"]):
         out.append(f"{where}.supply: must be a positive decimal string without sign or leading zero")
     d = a["recoveryDelay"]
     if not _is_int(d) or not MIN_DELAY <= d <= MAX_DELAY:
@@ -157,18 +163,18 @@ def _check_list(items, keys, where, floor, block_key, checks):
 
 def _walk_checks(entry, w):
     out = []
-    if not isinstance(entry["step"], str) or not _STEP.match(entry["step"]):
+    if not isinstance(entry["step"], str) or not _STEP.fullmatch(entry["step"]):
         out.append(f"{w}.step: must match {_STEP.pattern}")
-    if not isinstance(entry["txHash"], str) or not _TX.match(entry["txHash"]):
+    if not isinstance(entry["txHash"], str) or not _TX.fullmatch(entry["txHash"]):
         out.append(f"{w}.txHash: must be 0x plus 64 lower-case hex digits")
     return out
 
 
 def _revert_checks(entry, w):
     out = []
-    if not isinstance(entry["check"], str) or not _STEP.match(entry["check"]):
+    if not isinstance(entry["check"], str) or not _STEP.fullmatch(entry["check"]):
         out.append(f"{w}.check: must match {_STEP.pattern}")
-    if not isinstance(entry["error"], str) or not _ERROR.match(entry["error"]):
+    if not isinstance(entry["error"], str) or not _ERROR.fullmatch(entry["error"]):
         out.append(f"{w}.error: must match {_ERROR.pattern}")
     return out
 
@@ -209,7 +215,7 @@ def record_problems(record: dict, *, path: str, repo_root: str, networks: dict =
                 bad(field, "must be an EIP-55 checksummed address")
             elif v == ZERO:
                 bad(field, "must not be the zero address")
-    if has("txHash") and (not isinstance(record["txHash"], str) or not _TX.match(record["txHash"])):
+    if has("txHash") and (not isinstance(record["txHash"], str) or not _TX.fullmatch(record["txHash"])):
         bad("txHash", "must be 0x plus 64 lower-case hex digits")
     block = 0
     if has("blockNumber"):
@@ -218,7 +224,7 @@ def record_problems(record: dict, *, path: str, repo_root: str, networks: dict =
             bad("blockNumber", "must be a non-negative integer")
         else:
             block = b
-    if has("commit") and (not isinstance(record["commit"], str) or not _COMMIT.match(record["commit"])):
+    if has("commit") and (not isinstance(record["commit"], str) or not _COMMIT.fullmatch(record["commit"])):
         bad("commit", "must be 40 lower-case hex digits")
     if has("constructorArgs"):
         problems += [f"{path}: {p}" for p in _check_args(record["constructorArgs"], "constructorArgs")]
@@ -226,9 +232,8 @@ def record_problems(record: dict, *, path: str, repo_root: str, networks: dict =
         problems += [f"{path}: {p}" for p in _check_compiler(record["compiler"], "compiler")]
     if has("release"):
         r = record["release"]
-        if not isinstance(r, str) or not _RELEASE.match(r) or not os.path.isfile(
-                os.path.join(repo_root, "releases", r, "RELEASE.md")):
-            bad("release", f"releases/{r}/RELEASE.md must exist")
+        if not isinstance(r, str) or not _RELEASE.fullmatch(r) or not _release_notes_exist(repo_root, r):
+            bad("release", f"releases/{r}/RELEASE.md must exist as a regular file in a real folder (no symlinks)")
     if has("verified"):
         v = record["verified"]
         want = f"{networks[folder]['explorer']}/address/{record.get('address')}#code"

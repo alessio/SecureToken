@@ -79,7 +79,7 @@ def hex_line(obj, what: str) -> str:
     if not isinstance(obj, str):
         raise ValueError(f"{what} is missing")
     body = obj.removeprefix("0x").lower()
-    if not body or len(body) % 2 or not _HEX.match(body):
+    if not body or len(body) % 2 or not _HEX.fullmatch(body):
         raise ValueError(f"{what} is not complete hex (an unlinked library?)")
     return "0x" + body + "\n"
 
@@ -90,6 +90,8 @@ def export_artefacts(artifact: dict, project_root: str, repo_root: str, out_dir:
     `out_dir` is created if missing and must be empty (ValueError). Nothing is written if any
     input is bad.
     """
+    if os.path.islink(out_dir):
+        raise ValueError(f"{out_dir} is a symlink")
     if os.path.exists(out_dir) and (not os.path.isdir(out_dir) or os.listdir(out_dir)):
         raise ValueError(f"{out_dir} is not an empty directory")
     try:
@@ -129,6 +131,9 @@ def compile_problems(artefacts_dir: str, solc: str, timeout: int = 300) -> list:
         return [f"{solc}: not solc {SOLC_VERSION} (reports {version.stdout.strip().splitlines()[-1:] or 'nothing'})"]
     problems, texts = [], {}
     for name in (STANDARD_INPUT, CREATION, RUNTIME):
+        if os.path.islink(os.path.join(artefacts_dir, name)):
+            problems.append(f"{artefacts_dir}/{name}: is a symlink, not read")
+            continue
         try:
             with open(os.path.join(artefacts_dir, name), encoding="utf-8") as f:
                 texts[name] = f.read()
@@ -136,7 +141,9 @@ def compile_problems(artefacts_dir: str, solc: str, timeout: int = 300) -> list:
             problems.append(f"{artefacts_dir}/{name}: missing, cannot recompile")
     if problems:
         return problems
-    run = _run([solc, "--standard-json"], stdin=texts[STANDARD_INPUT], timeout=timeout)
+    # --no-import-callback: solc would otherwise read any file named in `urls` or imported, and its parse
+    # errors quote the lines it read. Everything the compile needs is inline in the standard input.
+    run = _run([solc, "--standard-json", "--no-import-callback"], stdin=texts[STANDARD_INPUT], timeout=timeout)
     try:
         out = json.loads(run.stdout)
     except ValueError:
