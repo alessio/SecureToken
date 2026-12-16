@@ -24,7 +24,7 @@ All five are required, with no defaults. A missing or unparsable one fails with 
 
 Guards, checked before anything is sent, in this order (the first failure wins): `EmptyName`, `EmptySymbol`, `ZeroSupply`, `DelayTooShort(given, min)`, `DelayTooLong(given, max)`, `ChainNotAllowed(chainId)`, `ChainMismatch(expected, actual)`. `run()` first refuses the Foundry default sender with `DefaultSender` (no `--sender` or `--account` was given). After deploying, the script checks the name, symbol, supply, delay, the deployer's balance and that the deployer is Locked (`PostCondition(what)`), then logs one line with the address and the values.
 
-Never run these scripts with `--json`, `--debug` or `--dump`: `--json` prints the mnemonic and derived private keys in forge's trace. Keep `.env` at the repository root (forge loads `contracts/.env` into every run; the dry-run helper refuses to run beside one). The template is `deploy.env.example`.
+Never run these scripts with `--json` (or its alias `--format-json`), `--debug`, `--dump` or `--decode-internal`: `--json` prints the mnemonic and derived private keys in forge's trace, and `--decode-internal` prints internal-function arguments, keys included, in text traces. Keep `.env` at the repository root (forge loads `contracts/.env` into every run; the dry-run helper refuses to run beside one). The template is `deploy.env.example`.
 
 ### Local dry run
 
@@ -42,4 +42,4 @@ The public command is the runbook's (D1.4), not this README's. CI runs the same 
 FOUNDRY_TEST=script/test forge test # 13 tests
 ```
 
-Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. The dry-run tests (9) are in `tools/script-dry-run`.
+Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. The dry-run tests (12) are in `tools/script-dry-run`.
