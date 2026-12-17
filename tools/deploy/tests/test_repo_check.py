@@ -1,10 +1,12 @@
 """Spec #66 test 11: repo_problems on a temporary repository."""
 import unittest
+from pathlib import Path
 
 from deploytool.artefacts import export_artefacts
 from deploytool.repo_check import repo_problems
 
-from tests.helpers import NOTICE, RELEASE, TmpCase, artifact, make_project, make_repo, release_md, write
+from tests.helpers import (NOTICE, RELEASE, SCRIPT, TmpCase, artifact, make_project, make_repo, readme_md,
+                           release_md, write)
 
 
 class RepoCase(TmpCase):
@@ -84,6 +86,60 @@ class TestRepoCheck(RepoCase):
         probs = self.problems()
         self.assertEqual(len(probs), 1, probs)
         self.assertIn("v0.2.0", probs[0])
+
+
+README_NOTICE_PROBLEM = f"README.md: the first 5 lines must contain exactly: {NOTICE}"
+
+
+class TestRootReadme(RepoCase):
+    """Spec #84 tests 1 to 5: the root README.md."""
+
+    def test_missing(self):
+        (self.repo / "README.md").unlink()
+        self.assertEqual(self.problems(), ["README.md: missing"])
+
+    def test_missing_fails_the_cli(self):
+        import subprocess
+        import sys
+        (self.repo / "README.md").unlink()
+        r = subprocess.run([sys.executable, str(SCRIPT), "check", "--repo", str(self.repo)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("README.md: missing", r.stdout + r.stderr)
+
+    def test_notice_on_line_five_is_fine(self):
+        write(self.repo / "README.md", "1\n2\n3\n4\n" + NOTICE + "\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_notice_on_line_six(self):
+        write(self.repo / "README.md", "1\n2\n3\n4\n5\n" + NOTICE + "\n")
+        self.assertEqual(self.problems(), [README_NOTICE_PROBLEM])
+
+    def test_notice_altered(self):
+        for bad in (NOTICE.replace("testnet only", "testnet-only"), NOTICE[2:], NOTICE + " "):
+            with self.subTest(bad=bad):
+                write(self.repo / "README.md", f"# SecureToken\n\n{bad}\n")
+                self.assertEqual(self.problems(), [README_NOTICE_PROBLEM])
+
+    def test_symlink(self):
+        real = self.tmp / "elsewhere.md"
+        write(real, readme_md())
+        (self.repo / "README.md").unlink()
+        (self.repo / "README.md").symlink_to(real)
+        probs = self.problems()
+        self.assertEqual(len(probs), 1, probs)
+        self.assertTrue(probs[0].startswith("README.md: is a symlink"), probs)
+
+    def test_directory(self):
+        (self.repo / "README.md").unlink()
+        (self.repo / "README.md").mkdir()
+        self.assertEqual(self.problems(), ["README.md: not a regular file"])
+
+    def test_valid_readme_and_no_releases(self):
+        import shutil
+        shutil.rmtree(self.repo / "releases")
+        shutil.rmtree(self.repo / "deployments")
+        self.assertEqual(self.problems(), [])
 
 
 if __name__ == "__main__":
