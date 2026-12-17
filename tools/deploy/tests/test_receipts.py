@@ -212,6 +212,42 @@ class TestYDropped(FillCase):
         runs[2]["receipts"][0]["status"] = "0x0"
         self.entries_fail(runs, [], "run 3: recovery-execute: receipt status is '0x0', not 0x1")
 
+    def test_f16_later_errors_name_input_positions_when_the_input_is_not_in_timestamp_order(self):
+        yi, yf, yc = y_runs()
+        yc["receipts"][0]["status"] = "0x0"
+        self.entries_fail([yc, yi, yf], [], "run 1: recovery-execute: receipt status is '0x0', not 0x1")
+
+    def test_f15_the_receipt_goes_to_the_earliest_run_by_timestamp_in_any_input_order(self):
+        yi, yf, _ = y_runs()
+        rc = copy.deepcopy(yf["receipts"][0])
+        h = rc["transactionHash"]
+        yf["receipts"] = yf["receipts"][1:]
+        later = only(yf, "holder-enroll")
+        later["timestamp"] = yf["timestamp"] + 1
+        later["transactions"][0]["hash"] = "0x" + "ab" * 32
+        later["receipts"] = [{**rc, "transactionHash": "0x" + "ab" * 32}]
+        for runs in ([yf, yi, later], [later, yf, yi]):
+            with self.subTest(order=[r["timestamp"] for r in runs]):
+                out, notes = evidence.fill_receipts(runs, [rc], TOKEN)
+                self.assertEqual(out[0]["timestamp"], yi["timestamp"])
+                self.assertEqual(ids_of(out[0]), ["holder-enroll"])
+                self.assertEqual(out[0]["receipts"], [rc])
+                self.assertIn(left_out(runs.index(yf) + 1, "holder-enroll", h, runs.index(later) + 1), notes)
+
+    def test_f12_the_note_names_the_earliest_later_run_that_sent_the_step(self):
+        xi, xf, xc = x_runs()
+        again = only(xf, "holder-to-alice")
+        again["timestamp"] = xc["timestamp"] + 1
+        _, notes = evidence.fill_receipts([xi, xf, xc, again], [x_receipt()], TOKEN)
+        self.assertIn(left_out(1, "holder-to-alice", None, 2), notes)
+
+    def test_r8_the_result_shares_no_receipt_with_the_inputs(self):
+        runs, rcs = x_runs(), [x_receipt()]
+        snap = Snapshot(self, runs, rcs)
+        out, _ = evidence.fill_receipts(runs, rcs, TOKEN)
+        out[0]["receipts"][0]["status"] = "0x0"
+        snap.check()
+
     def test_3_a_receipt_for_the_hash_that_the_fresh_run_already_receipted_is_refused(self):
         runs = y_runs()
         rc = copy.deepcopy(runs[1]["receipts"][0])
@@ -803,6 +839,27 @@ class TestCli(TmpCase):
         main(self.exec_args(EVID / "walk-waiting.json"))
         main(self.exec_args(INT / "x-interrupted.json", INT / "x-fresh.json", receipts=[INT / "x-receipt.json"]))
         self.assertEqual([p.read_bytes() for p in paths], before)
+
+    def test_c2_a_bad_token_is_refused_before_any_file_is_read(self):
+        fifo = self.tmp / "fifo.json"
+        os.mkfifo(fifo)
+        for broadcast in (self.tmp / "missing.json", fifo, self.tmp):
+            with self.subTest(broadcast=broadcast.name):
+                code, out, err = main(["walkthrough", "execute-after", "--token", "0x" + "ab" * 32, "--chain-id",
+                                       str(CHAIN), "--broadcast", str(broadcast)])
+                self.assertEqual((code, out, err), (2, "", "error: --token is not a 0x address of 40 hex digits\n"))
+
+    def test_c8_an_execute_after_past_year_9999_is_2(self):
+        a = run("walk-waiting.json")
+        i = ids_of(a).index("recovery-repropose")
+        for lg in a["receipts"][i]["logs"]:
+            if lg["topics"][0] == evidence._PROPOSED:
+                lg["data"] = "0x" + format(253402300800, "064x")
+        path = write(self.tmp / "t.json", json.dumps(a))
+        code, out, err = main(["walkthrough", "execute-after", "--token", TOKEN, "--chain-id", str(CHAIN),
+                               "--broadcast", str(path)])
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, "error: recovery-repropose: executeAfter 253402300800 is not a date this tool can show\n")
 
     def test_11_the_help_names_the_options_and_no_key_or_url_option(self):
         import io
