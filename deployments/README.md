@@ -18,10 +18,37 @@ Fields of a record:
 | `commit` | `"<full sha>"` | Source commit |
 | `release` | `"v0.1.0-testnet"` | Folder in `releases/` |
 | `verified` | `"https://sepolia.etherscan.io/address/0x...#code"` | Empty until verified |
-| `walkthrough` | `[{"step": "enroll-alice", "txHash": "0x...", "blockNumber": 0}]` | Stage 1 evidence. `step` is lower-case words joined by `-`; no `txHash` repeats; `blockNumber` is at least the deployment's |
+| `walkthrough` | `[{"step": "alice-enroll", "txHash": "0x...", "blockNumber": 0}]` | Stage 1 evidence. `step` is lower-case words joined by `-`; no `txHash` repeats; `blockNumber` is at least the deployment's |
 | `revertChecks` | `[{"check": "replay", "error": "BadNonce", "block": 0}]` | Reverts confirmed with `eth_call`. `check` is written like `step`, `error` is a custom-error name (`^[A-Z][A-Za-z0-9]*$`), `block` is at least the deployment's |
 
 Bounds the check enforces: `recoveryDelay` from 172800 (2 days) to 2592000 (30 days), the Deploy script's guards; `supply` a positive decimal string without a sign or a leading zero; `commit` the full 40-digit lower-case SHA; `address` and `deployer` EIP-55 and not the zero address; `txHash` 0x plus 64 lower-case hex digits; `verified` empty or exactly `<explorer>/address/<address>#code`; `release` names a folder whose `RELEASE.md` exists. Only `deployments/<network>/<Contract>.json`, `.gitkeep` in a network folder and this README may exist here.
+
+`walkthrough` and `revertChecks` are filled from the D1.3a and D1.3b outputs, not by hand (`tools/deploy/README.md`, section Evidence). Each `walkthrough` entry is one of the eleven walkthrough steps (the top-up sends are left out), and the state each step shows is:
+
+| Step | State shown |
+|---|---|
+| `holder-enroll` | the holder is Enrolled |
+| `holder-to-alice` | Alice is **Locked** and receives 100 |
+| `alice-enroll` | Alice is **Enrolled** |
+| `alice-to-clare` | Clare is Locked and receives 40 |
+| `clare-enroll` | Clare is Enrolled |
+| `clare-spends-all` | Clare's whole balance is spendable |
+| `recovery-propose` | Alice is **Recovering** |
+| `recovery-veto` | the pending recovery is deleted (`vetoCount` 1) |
+| `recovery-repropose` | Alice is Recovering again, the wait is twice the delay |
+| `recovery-execute` | Alice is on the new device |
+| `alice-spends-new-device` | the new device signs and the old one is revoked |
+
+The eight `revertChecks` are `replay` (`BadNonce`), `expired` (`Expired`), `collision-enroll` and `collision-recovery` (`InvalidAuthenticator`), `locked-transfer` (`Locked`), `two-factor-required` (`TwoFactorRequired`), `early-execute` (`RecoveryNotReady`) and `revoked-device` (`BadSignature`). On Sepolia the walkthrough takes two runs days apart, so the transactions sit in two broadcast files and the checks in two logs:
+
+```sh
+python3 tools/deploy/deploy_tool.py record walkthrough --record deployments/sepolia/TwoFactorToken.json \
+  --broadcast <run 1 file> --broadcast <run 2 file>
+python3 tools/deploy/deploy_tool.py record checks --record deployments/sepolia/TwoFactorToken.json \
+  --log <log while waiting> --log <log after completion>
+```
+
+Both commands refuse a record whose list is not empty unless `--replace` is given, refuse any input that does not match the record's token and chain, and write nothing when the result fails `check`. `record checks` prints the `cast call` for each check; the owner repeats them and ticks them on #61.
 
 Build a record from forge's output, and check every record and release (`tools/deploy/README.md`):
 
