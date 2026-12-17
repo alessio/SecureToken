@@ -228,7 +228,7 @@ test('22 refusals: an .env beside the project, every forbidden flag spelling and
 // environment name is refused unless it is listed.
 const ALLOWED_ENV = [
   'TOKEN_NAME', 'TOKEN_SYMBOL', 'TOKEN_SUPPLY', 'RECOVERY_DELAY', 'TARGET_CHAIN_ID', 'TOKEN_ADDRESS',
-  'WALKTHROUGH_MNEMONIC', 'WALKTHROUGH_GAS_TOPUP', 'WALKTHROUGH_STOP_AFTER',
+  'WALKTHROUGH_MNEMONIC', 'WALKTHROUGH_GAS_TOPUP', 'WALKTHROUGH_STOP_AFTER', 'HOLDER_ADDRESS',
 ];
 const ALLOWED_ARGS = [
   ['-v'], ['-vv'], ['-vvv'], ['-vvvv'], ['-vvvvv'], ['--legacy'], ['--gas-price', '1'], ['--gas-price=1'],

@@ -11,6 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { startAnvil } = require(path.join(__dirname, '..', '..', 'test-chain', 'index.cjs'));
 const { runForgeScript } = require('../index.cjs');
+const { secretNeedles, leaks, filesUnder } = require('./secrets.cjs');
 
 const CONTRACTS = path.join(__dirname, '..', '..', '..', 'contracts');
 const DEPLOY = 'script/Deploy.s.sol:Deploy';
@@ -214,12 +215,6 @@ test('17 interrupted on chain: stopping after recovery-propose, then the rest, g
   assertFinalRoles(c, token, sender);
 });
 
-function filesUnder(dir) {
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile()).map((e) => path.join(e.parentPath ?? e.path, e.name));
-}
-
 test('18 no secret in any output: stdout, stderr, the broadcast files and forge\'s cache', opts, async () => {
   // its own flow, so that it holds when run alone; every run of tests 14 to 17 is in `seen` too
   const { c, sender } = await chain();
@@ -232,7 +227,7 @@ test('18 no secret in any output: stdout, stderr, the broadcast files and forge\
   const keys = [];
   for (let i = 0; i < 7; i += 1) keys.push(castOk(['wallet', 'private-key', MNEMONIC, String(i)]).replace(/^0x/i, ''));
   assert.ok(keys.every((k) => /^[0-9a-fA-F]{64}$/.test(k)));
-  const needles = secretNeedles(keys);
+  const needles = secretNeedles(MNEMONIC, keys);
   const haystacks = [];
   for (const r of seen) {
     haystacks.push(['stdout', r.stdout], ['stderr', r.stderr]);
@@ -246,28 +241,18 @@ test('18 no secret in any output: stdout, stderr, the broadcast files and forge\
   assert.deepEqual(leaks(haystacks, needles), []);
 });
 
-// The needles of test 18: the mnemonic as text and as hex, and each derived key in hex and in decimal
-// (forge prints a uint256 in decimal, in console output and in traces).
-function secretNeedles(keys) {
-  const dec = keys.map((k) => BigInt(`0x${k}`).toString());
-  return [MNEMONIC, Buffer.from(MNEMONIC, 'utf8').toString('hex'), ...keys, ...dec].map(lower);
-}
-// The names of the haystacks that hold a needle, bare or 0x-prefixed.
-function leaks(haystacks, needles) {
-  return haystacks.filter(([, text]) => {
-    const h = lower(text);
-    return needles.some((n) => h.includes(n) || h.includes(`0x${n}`));
-  }).map(([name]) => name);
-}
-
 test('18b the secret scan catches a key in decimal, in hex and the mnemonic, and passes clean output', opts, () => {
   const keys = [0, 1].map((i) => castOk(['wallet', 'private-key', MNEMONIC, String(i)]).replace(/^0x/i, ''));
-  const needles = secretNeedles(keys);
+  const needles = secretNeedles(MNEMONIC, keys);
   const dec = BigInt(`0x${keys[1]}`).toString();
   assert.deepEqual(leaks([['clean', 'steps: holder-enroll 12345 0xabc']], needles), []);
   assert.deepEqual(leaks([['dec', `Logs:\n  ${dec}\n`]], needles), ['dec']);
   assert.deepEqual(leaks([['hex', `key 0x${keys[0]}`]], needles), ['hex']);
   assert.deepEqual(leaks([['mnemonic', `phrase ${MNEMONIC}`]], needles), ['mnemonic']);
+  // forge prints the mnemonic hex-encoded in stdout (TD-003), and a key in either letter case
+  assert.deepEqual(leaks([['mnemonic-hex', `phrase ${Buffer.from(MNEMONIC, 'utf8').toString('hex')}`]], needles), ['mnemonic-hex']);
+  assert.deepEqual(leaks([['upper', `key 0x${keys[0].toUpperCase()}`]], needles), ['upper']);
+  assert.deepEqual(leaks([['upper-bare', `key ${keys[1].toUpperCase()}`]], needles), ['upper-bare']);
 });
 
 test('19 --json is refused before forge starts, because its trace holds the mnemonic and the derived keys', async () => {

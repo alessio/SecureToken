@@ -13,6 +13,8 @@ interface ScriptVm {
     function deriveKey(string calldata mnemonic, uint32 index) external pure returns (uint256 privateKey);
     function addr(uint256 privateKey) external pure returns (address);
     function sign(uint256 privateKey, bytes32 digest) external pure returns (uint8 v, bytes32 r, bytes32 s);
+    // D1.3b (#71): the checks run as pranked senders and send nothing.
+    function prank(address msgSender) external;
     function startBroadcast(address signer) external;
     function startBroadcast(uint256 privateKey) external;
     function stopBroadcast() external;

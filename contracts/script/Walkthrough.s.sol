@@ -10,9 +10,13 @@ import {VM, ScriptLog} from "./ScriptVm.sol";
 /// wait; run it again later and it does what is due, never repeating a step.
 ///
 /// The holder is the deployer (the broadcast sender, who holds the supply, R16). Every other actor is
-/// a throwaway key derived from WALKTHROUGH_MNEMONIC, which is read here and never logged, returned,
-/// written or sent across an external call by this script (`run` calls `advance` internally, never
-/// through `this.`). Never memoized (CLAUDE.md section 4), and never run with --json, --debug or
+/// a throwaway key derived from WALKTHROUGH_MNEMONIC, which this script never logs, returns, writes or
+/// sends across an external call (`run` calls `advance` internally, never through `this.`). Forge
+/// itself can: if every word is a BIP-39 word but the phrase is invalid (a word missing, two swapped,
+/// or one mistyped into another listed word), `vm.deriveKey` fails and forge prints the whole phrase
+/// at default verbosity, in plain text in both stdout (the failing call's trace) and stderr, and
+/// hex-encoded in stderr. Such a log holds the mnemonic: delete it
+/// and use a new throwaway mnemonic. Never memoized (CLAUDE.md section 4), and never run with --json, --debug or
 /// --dump: forge's JSON trace holds the mnemonic and the derived keys.
 contract Walkthrough {
     uint256 public constant TO_ALICE = 100e18; // holder -> Locked Alice
