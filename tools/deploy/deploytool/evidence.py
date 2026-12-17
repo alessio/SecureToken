@@ -48,7 +48,7 @@ RPC_URL_VARIABLE = '"$SEPOLIA_RPC_URL"'  # text for the owner's shell; this modu
 _ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
 _TX_HASH = re.compile(r"0x[0-9a-f]{64}")
 _HEX_NUMBER = re.compile(r"0x[0-9a-fA-F]+")
-_CHECK_LINE = re.compile(r"CHECK ([a-z0-9-]+) ([A-Z][A-Za-z0-9]*) block=(\d+) from=(0x[0-9a-fA-F]{40}) "
+_CHECK_LINE = re.compile(r"CHECK ([a-z0-9-]+) ([A-Z][A-Za-z0-9]*) block=([0-9]{1,20}) from=(0x[0-9a-fA-F]{40}) "
                          r"to=(0x[0-9a-fA-F]{40}) data=(0x[0-9a-f]*)")
 _PROPOSED = "0x" + keccak256(b"RecoveryProposed(address,address,uint64)").hex()
 _STEP_TABLE = {row[0]: row for row in WALKTHROUGH_STEPS}
@@ -118,7 +118,10 @@ def _run_steps(index: int, run, token: str, chain_id: int) -> list:
         receipt = found[0]
         if receipt.get("status") != "0x1":
             raise ValueError(f"{where}: {sid}: receipt status is {receipt.get('status')!r}, not 0x1")
-        _hex_int(receipt.get("blockNumber"), f"{where}: {sid}: receipt blockNumber")
+        if _hex_int(receipt.get("blockNumber"), f"{where}: {sid}: receipt blockNumber") >= 2 ** 64:
+            raise ValueError(f"{where}: {sid}: receipt blockNumber is out of range")
+        if not isinstance(receipt.get("logs"), list):
+            raise ValueError(f"{where}: {sid}: receipt logs must be a list")
         _check_call(where, sid, tx, receipt, token)
         out.append({"id": sid, "tx": tx, "receipt": receipt, "run": index, "timestamp": stamp})
     return out
@@ -152,7 +155,8 @@ def _ordered_steps(runs, token: str, chain_id: int) -> list:
     per_run = [_run_steps(i + 1, r, token, chain_id) for i, r in enumerate(runs)]
     stamps = [run[0]["timestamp"] for run in per_run if run]
     if len(set(stamps)) != len(stamps):
-        raise ValueError("two runs have the same timestamp: their order is unknown")
+        raise ValueError("two runs have the same timestamp: their order is unknown (run-latest.json is a copy of the "
+                         "newest run-<ms>.json: pass one of the two, not both)")
     steps = [s for run in sorted(per_run, key=lambda run: run[0]["timestamp"]) for s in run]
     return steps
 
@@ -170,7 +174,7 @@ def _check_order(steps: list, complete: bool) -> None:
     """The non-top-up ids must be the eleven ids in order, each once (a prefix when not `complete`)."""
     ids = [s["id"] for s in steps if s["id"] not in FUND_STEPS]
     for i, sid in enumerate(ids):
-        if sid != _STEP_IDS[i]:
+        if i >= len(_STEP_IDS) or sid != _STEP_IDS[i]:
             if sid in ids[:i]:
                 raise ValueError(f"step {sid} is repeated (second time at position {i + 1})")
             raise ValueError(f"step {_STEP_IDS[i]} is missing or out of order: position {i + 1} is {sid}")
@@ -180,9 +184,9 @@ def _check_order(steps: list, complete: bool) -> None:
 
 
 def _execute_after(steps: list, token: str) -> dict:
-    """`executeAfter` of each proposal, from the RecoveryProposed event in its receipt (not from a run's resumeAt,
-    which is the simulation's clock). Also: the execution must be in a block at or after the last one, when the
-    receipt's logs say what time that block has."""
+    """`{step: executeAfter}` of each proposal, read from the one RecoveryProposed event in its receipt (not from a
+    run's `resumeAt`, which is the simulation's clock). If a `recovery-execute` follows, its block must not be timed
+    before the last `executeAfter`; that is checked only when the receipt's logs carry `blockTimestamp`."""
     after = {}
     for s in steps:
         if s["id"] not in PROPOSAL_STEPS:

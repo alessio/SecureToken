@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import stat
 import sys
 
 from deploytool import evidence
@@ -91,14 +92,23 @@ def _record_build(a):
 
 
 def _read_input(path, what):
-    """The bytes of a regular file, never through a link, at most MAX_INPUT_BYTES."""
+    """The bytes of a regular file, never through a link or a pipe, at most MAX_INPUT_BYTES."""
     if is_link(path):
         raise Unusable(f"{what} {path} is a symlink; symlinks are not followed")
     try:
-        with open(path, "rb") as f:
+        # O_NONBLOCK so that a FIFO cannot hold the open; O_NOFOLLOW closes the race with the is_link check.
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as exc:
+        raise Unusable(f"cannot read {what} {path}: {exc.strerror}") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Unusable(f"{what} {path} is not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as f:
             data = f.read(MAX_INPUT_BYTES + 1)
     except OSError as exc:
         raise Unusable(f"cannot read {what} {path}: {exc.strerror}") from None
+    finally:
+        os.close(fd)
     if len(data) > MAX_INPUT_BYTES:
         raise Unusable(f"{what} {path} is larger than {MAX_INPUT_BYTES} bytes")
     return data

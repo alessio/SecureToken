@@ -18,7 +18,7 @@ Fields of a record:
 | `commit` | `"<full sha>"` | Source commit |
 | `release` | `"v0.1.0-testnet"` | Folder in `releases/` |
 | `verified` | `"https://sepolia.etherscan.io/address/0x...#code"` | Empty until verified |
-| `walkthrough` | `[{"step": "enroll-alice", "txHash": "0x...", "blockNumber": 0}]` | Stage 1 evidence. `step` is lower-case words joined by `-`; no `txHash` repeats; `blockNumber` is at least the deployment's |
+| `walkthrough` | `[{"step": "alice-enroll", "txHash": "0x...", "blockNumber": 0}]` | Stage 1 evidence. `step` is lower-case words joined by `-`; no `txHash` repeats; `blockNumber` is at least the deployment's |
 | `revertChecks` | `[{"check": "replay", "error": "BadNonce", "block": 0}]` | Reverts confirmed with `eth_call`. `check` is written like `step`, `error` is a custom-error name (`^[A-Z][A-Za-z0-9]*$`), `block` is at least the deployment's |
 
 Bounds the check enforces: `recoveryDelay` from 172800 (2 days) to 2592000 (30 days), the Deploy script's guards; `supply` a positive decimal string without a sign or a leading zero; `commit` the full 40-digit lower-case SHA; `address` and `deployer` EIP-55 and not the zero address; `txHash` 0x plus 64 lower-case hex digits; `verified` empty or exactly `<explorer>/address/<address>#code`; `release` names a folder whose `RELEASE.md` exists. Only `deployments/<network>/<Contract>.json`, `.gitkeep` in a network folder and this README may exist here.
