@@ -14,7 +14,8 @@ import {VM, ScriptLog} from "./ScriptVm.sol";
 /// sends across an external call (`run` calls `advance` internally, never through `this.`). Forge
 /// itself can: if every word is a BIP-39 word but the phrase is invalid (a word missing, two swapped,
 /// or one mistyped into another listed word), `vm.deriveKey` fails and forge prints the whole phrase
-/// in stderr at default verbosity and hex-encoded in stdout. Such a log holds the mnemonic: delete it
+/// at default verbosity, in plain text in both stdout (the failing call's trace) and stderr, and
+/// hex-encoded in stderr. Such a log holds the mnemonic: delete it
 /// and use a new throwaway mnemonic. Never memoized (CLAUDE.md section 4), and never run with --json, --debug or
 /// --dump: forge's JSON trace holds the mnemonic and the derived keys.
 contract Walkthrough {
