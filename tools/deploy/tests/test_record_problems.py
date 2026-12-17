@@ -255,7 +255,7 @@ class TestFolders(TmpCase):
         self.assertIn("deployments/sepolia/TwoFactorToken.json", probs[0])
         self.assertIn("chainId", probs[0])
 
-    def test_empty_repo_has_no_problems(self):
+    def test_repo_with_only_a_readme_has_no_problems(self):
         write(self.tmp / "README.md", readme_md())
         self.assertEqual(repo_problems(str(self.tmp)), [])
         json.dumps(1)

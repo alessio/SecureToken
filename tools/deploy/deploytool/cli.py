@@ -54,7 +54,7 @@ def _parser():
                    help="a Checks stdout saved with tee (repeat for each run)")
     k.add_argument("--replace", action="store_true", help="overwrite revertChecks that are not empty")
 
-    c = sub.add_parser("check", help="check every committed record and release")
+    c = sub.add_parser("check", help="check the root README.md, every committed record and every release")
     c.add_argument("--repo", default=DEFAULT_REPO, metavar="DIR", help="repository root (default: this repository)")
 
     art = sub.add_parser("artefacts", help="release artefacts").add_subparsers(dest="action", required=True)

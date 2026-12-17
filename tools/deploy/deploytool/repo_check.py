@@ -1,4 +1,4 @@
-"""The repository-wide check: every deployment record and every release.
+"""The repository-wide check: the root README.md, every deployment record and every release.
 
 Nothing is read through a symlink: a link anywhere in the walk is reported as a problem.
 """
@@ -89,7 +89,7 @@ def _readme_problems(repo_root):
     link = _link(path, "README.md")
     if link:
         return [link]
-    if os.path.isdir(path) or (os.path.lexists(path) and not os.path.isfile(path)):
+    if os.path.lexists(path) and not os.path.isfile(path):
         return ["README.md: not a regular file"]
     if not os.path.exists(path):
         return ["README.md: missing"]
