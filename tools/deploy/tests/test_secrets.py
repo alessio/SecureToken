@@ -9,9 +9,12 @@ from tests.helpers import SCRIPT, TOOL_DIR
 FORBIDDEN = ["os.environ", "getenv", "environ", ".env", "cache/", "keystore", "putenv"]
 OPTION = re.compile(r"--[a-z][a-z0-9-]*")
 BAD_OPTIONS = {"--key", "--private-key", "--url", "--rpc", "--rpc-url", "--mnemonic", "--keystore", "--password",
-               "--account", "--api-key", "--etherscan-api-key", "--token", "--secret", "--env", "--env-file"}
+               "--account", "--api-key", "--etherscan-api-key", "--api-token", "--access-token", "--auth-token", "--secret",
+               "--env", "--env-file"}
+# `walkthrough execute-after --token` is the token CONTRACT address (spec #83), so the bare option is allowed there
+# and nowhere else; its value is checked as an address before anything else (test_receipts.py).
 COMMANDS = [[], ["record"], ["record", "build"], ["record", "walkthrough"], ["record", "checks"], ["check"], ["artefacts"], ["artefacts", "export"],
-            ["artefacts", "verify"], ["sums"], ["sums", "write"], ["sums", "check"]]
+            ["artefacts", "verify"], ["sums"], ["sums", "write"], ["sums", "check"], ["walkthrough"], ["walkthrough", "execute-after"]]
 
 
 class TestSecrets(unittest.TestCase):
@@ -31,6 +34,15 @@ class TestSecrets(unittest.TestCase):
             seen |= set(OPTION.findall(r.stdout))
         self.assertTrue({"--broadcast", "--artifact", "--network"} <= seen, seen)
         self.assertEqual(seen & BAD_OPTIONS, set())
+        self.assertTrue({"--receipt", "--chain-id"} <= seen, seen)
+
+    def test_the_token_option_exists_only_on_execute_after_and_names_a_contract_address(self):
+        for cmd in COMMANDS:
+            r = subprocess.run([sys.executable, str(SCRIPT), *cmd, "--help"], capture_output=True, text=True)
+            has = "--token" in OPTION.findall(r.stdout)
+            self.assertEqual(has, cmd == ["walkthrough", "execute-after"], cmd)
+            if has:
+                self.assertIn("contract address", " ".join(r.stdout.split()))
 
     def test_the_tool_does_not_import_networking(self):
         for f in sorted((TOOL_DIR / "deploytool").glob("*.py")):
