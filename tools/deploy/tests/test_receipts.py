@@ -492,10 +492,23 @@ class TestExecuteAfterFromAFilledReceipt(FillCase):
         self.assertEqual(str(cm.exception), "run 1: recovery-repropose: function is 'cancelRecovery(address)', want "
                                             "proposeRecovery(address,address)")
 
+    def test_7_an_execute_after_of_2_pow_64_or_more_is_refused(self):
+        a = run("walk-waiting.json")
+        i = ids_of(a).index("recovery-repropose")
+        for lg in a["receipts"][i]["logs"]:
+            if lg["topics"][0] == evidence._PROPOSED:
+                lg["data"] = "0x" + format(2 ** 64, "064x")
+        with self.assertRaises(ValueError) as cm:
+            evidence.recovery_execute_after([a], TOKEN, CHAIN)
+        self.assertEqual(str(cm.exception), "recovery-repropose: executeAfter is out of range")
+
     def test_7_the_x_flow_gives_both_values_too(self):
         got = evidence.recovery_execute_after(x_runs(), TOKEN, CHAIN, [x_receipt()])
-        fresh = run_with(x_runs()[1], ids_of(x_runs()[1]), [pairs(x_runs()[1])[s] for s in ids_of(x_runs()[1])])
-        self.assertEqual(got, evidence.recovery_execute_after([fresh], TOKEN, CHAIN))
+        xf = x_runs()[1]
+        topic = evidence._PROPOSED
+        for step in got:
+            data = [lg["data"] for lg in pairs(xf)[step][1]["logs"] if lg["topics"][0] == topic]
+            self.assertEqual(got[step], int(data[0], 16))
         self.assertEqual(list(got), ["recovery-propose", "recovery-repropose"])
         with self.assertRaises(ValueError):
             evidence.recovery_execute_after(x_runs(), TOKEN, CHAIN)
@@ -617,7 +630,7 @@ class TestCli(TmpCase):
         os.mkfifo(fifo)
         cases = {"symlink": (link, "is a symlink; symlinks are not followed"),
                  "fifo": (fifo, "is not a regular file"),
-                 "directory": (self.tmp, "cannot read --receipt")}
+                 "directory": (self.tmp, "is not a regular file")}
         for name, (path, word) in cases.items():
             with self.subTest(name):
                 code, out, err = main(args[:-1] + [str(path)])
@@ -755,7 +768,8 @@ class TestCli(TmpCase):
         self.assertIn("is a symlink", err)
         code, out, err = main(self.exec_args(EVID / "walk-waiting.json", receipts=[self.tmp]))
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("cannot read --receipt", err)
+        self.assertIn("--receipt", err)
+        self.assertIn("is not a regular file", err)
 
     def test_11_an_execute_after_beyond_the_calendar_is_2(self):
         a = run("walk-waiting.json")
