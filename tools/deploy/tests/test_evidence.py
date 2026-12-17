@@ -941,10 +941,14 @@ class TestReviewRound1(TmpCase):
             "event data not text": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"][0].update(data=5)),
             "event address missing": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"][0].pop("address")),
         }
+        # the message each row must raise, so that an earlier guard cannot satisfy it
+        want = {"chain as text": "chain", "chain as bool": "chain", "empty steps": "is empty",
+                "to not an address": "no 0x `to` address", "timestamp text": "timestamp",
+                "no returns": "steps.value is missing", "block number not hex": "blockNumber"}
         for name, f in cases.items():
             with self.subTest(name):
                 a, b = waiting_and_complete()
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, want.get(name, ".")):
                     evidence.walkthrough_entries(f(a, b), TOKEN, CHAIN)
 
     def test_malformed_arguments_are_value_errors(self):
@@ -994,6 +998,89 @@ class TestReviewRound1(TmpCase):
     def test_deployments_readme_names_the_step_alice_enroll(self):
         text = (TOOL_DIR.parent.parent / "deployments" / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("enroll-alice", text)
+
+
+class TestReviewRound2(TmpCase):
+    """Review of PR #81, round 2: survivors on input-shape guards, each asserting its own message."""
+
+    def test_a_bool_timestamp_is_refused(self):
+        a, b = waiting_and_complete()
+        a["timestamp"] = True
+        with self.assertRaisesRegex(ValueError, "timestamp"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_float_chain_equal_to_the_wanted_one_is_refused(self):
+        a, b = waiting_and_complete()
+        a["chain"] = float(CHAIN)
+        with self.assertRaisesRegex(ValueError, "chain"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_top_up_to_that_is_not_an_address_is_refused(self):
+        a, b = waiting_and_complete()
+        tx, receipt = pairs(a)["fund-alice"]
+        tx["transaction"]["to"] = receipt["to"] = "0x12"
+        with self.assertRaisesRegex(ValueError, "fund-alice.*`to`"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_top_up_that_names_a_function_is_refused(self):
+        a, b = waiting_and_complete()
+        pairs(a)["fund-alice"][0]["function"] = "transfer(address,uint256)"
+        with self.assertRaisesRegex(ValueError, "fund-alice.*top-up"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_check_underscore_word_is_other_text(self):
+        self.assertEqual(len(evidence.check_entries(both_logs() + ["CHECK_NOTE x"], TOKEN)), 8)
+
+    def test_a_line_separator_inside_a_check_line_is_malformed(self):
+        _, rec = dev_repo(self.tmp)
+        before = rec.read_bytes()
+        lines = both_logs()
+        i = next(k for k, ln in enumerate(lines) if "CHECK replay " in ln)
+        lines[i] += "\u2028junk"
+        log = write(self.tmp / "sep.log", "\n".join(lines))
+        code, _, err = main(["record", "checks", "--record", str(rec), "--log", str(log)])
+        self.assertEqual(code, 2, err)
+        self.assertIn("malformed CHECK line", err)
+        self.assertEqual(rec.read_bytes(), before)
+
+    def test_a_link_that_appears_after_the_is_link_check_is_refused(self):
+        _, rec = dev_repo(self.tmp)
+        before = rec.read_bytes()
+        link = self.tmp / "link.json"
+        os.symlink(EVID / "walk-complete.json", link)
+        with mock.patch.object(cli, "is_link", return_value=False):
+            code, _, err = main(["record", "walkthrough", "--record", str(rec),
+                                 "--broadcast", str(EVID / "walk-waiting.json"), "--broadcast", str(link)])
+        self.assertEqual(code, 2, err)
+        self.assertEqual(rec.read_bytes(), before)
+
+    def test_the_block_number_bound_is_exactly_two_to_the_64(self):
+        a, b = waiting_and_complete()
+        a["receipts"][0]["blockNumber"] = hex(2 ** 64 - 1)
+        self.assertEqual(evidence.walkthrough_entries([a, b], TOKEN, CHAIN)[0]["blockNumber"], 2 ** 64 - 1)
+        a["receipts"][0]["blockNumber"] = hex(2 ** 64)
+        with self.assertRaisesRegex(ValueError, "blockNumber is out of range"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_the_input_file_is_closed_after_reading(self):
+        closed = []
+        real = os.close
+        with mock.patch.object(cli.os, "close", side_effect=lambda fd: (closed.append(fd), real(fd))[1]):
+            cli._read_input(str(EVID / "checks-waiting.log"), "--log")
+        self.assertEqual(len(closed), 1)
+
+    def test_a_read_error_after_opening_is_exit_2(self):
+        _, rec = dev_repo(self.tmp)
+        with mock.patch.object(cli.os, "fstat", side_effect=OSError(5, "Input/output error")):
+            code, _, err = main(["record", "checks", "--record", str(rec), "--log", str(EVID / "checks-waiting.log")])
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read", err)
+
+    def test_a_non_regular_file_is_named_as_such(self):
+        _, rec = dev_repo(self.tmp)
+        code, _, err = main(["record", "checks", "--record", str(rec), "--log", "/dev/null"])
+        self.assertEqual(code, 2)
+        self.assertIn("not a regular file", err)
 
 
 if __name__ == "__main__":
