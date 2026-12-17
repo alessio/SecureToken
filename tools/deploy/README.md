@@ -20,7 +20,7 @@ python3 tools/deploy/deploy_tool.py sums check DIR
 | `record build` | prints (or writes) the record of the one `TwoFactorToken` CREATE in forge's `run-latest.json`; refuses a run that holds any other CREATE (stricter than the spec's "one TwoFactorToken CREATE"); never overwrites `--out` | 0 ok, 2 bad input |
 | `record walkthrough` | fills the record's `walkthrough` in place (indent 2, `\n`) from D1.3a's Walkthrough run files (`run-latest.json`, `run-<ms>.json`, one per run that sent transactions), then runs `record_problems` on the result; refuses when `walkthrough` is not empty unless `--replace`; writes nothing when the result has problems | 0, 1 problems, 2 bad input |
 | `record checks` | fills `revertChecks` likewise from D1.3b's Checks logs, then prints one `cast call` per check for the owner to repeat as a literal `eth_call` (the tool never runs it) | 0, 1, 2 |
-| `check` | every `deployments/<network>/*.json` and every `releases/<v>/` (not `_template`), one problem per line | 0 none, 1 problems, 2 unusable |
+| `check` | the root `README.md` (a regular file holding the research-only notice in its first 5 lines), every `deployments/<network>/*.json` and every `releases/<v>/` (not `_template`), one problem per line | 0 none, 1 problems, 2 unusable |
 | `artefacts export` | writes the four artefacts and `SHA256SUMS`; refuses a non-empty `DIR` or a stale build | 0, 2 |
 | `artefacts verify` | `SHA256SUMS` check, then `solc --standard-json` on the release's input, compared with the two hex files | 0, 1, 2 |
 | `sums write` / `sums check` | as named | 0, 1, 2 |

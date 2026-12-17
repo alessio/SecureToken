@@ -17,7 +17,8 @@ from deploytool import cli, evidence
 from deploytool.keccak import keccak256
 from deploytool.repo_check import repo_problems
 
-from tests.helpers import FIXTURES, TOOL_DIR, TmpCase, expected_record, make_repo, release_md, write
+from tests.helpers import (FIXTURES, TOOL_DIR, TmpCase, expected_record, make_repo, readme_md, release_md,
+                           write)
 
 EVID = FIXTURES / "evidence"
 TOKEN = "0xaaF273Ae0509Ee3258c1d69afe6261cC7BF347c2"
@@ -513,6 +514,7 @@ def dev_record(**kw):
 def dev_repo(root, record=None):
     """A temporary repository with the record at deployments/devnet/ and its release folder."""
     root = Path(root)
+    write(root / "README.md", readme_md())
     rec = dev_record() if record is None else record
     write(root / "deployments" / "devnet" / "TwoFactorToken.json", json.dumps(rec, indent=2) + "\n")
     write(root / "releases" / rec.get("release", "v0.1.0-testnet") / "RELEASE.md", release_md())

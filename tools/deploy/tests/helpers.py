@@ -53,9 +53,14 @@ def make_project(root):
     return root / "contracts"
 
 
+def readme_md(extra=""):
+    return f"# SecureToken\n\nA token.\n\n{NOTICE}\n\n{extra}"
+
+
 def make_repo(root, record=None, release=True):
-    """A temporary repository with a record at deployments/sepolia/ and a release folder."""
+    """A temporary repository with a root README.md, a record at deployments/sepolia/ and a release folder."""
     root = Path(root)
+    write(root / "README.md", readme_md())
     rec = expected_record() if record is None else record
     write(root / "deployments" / "sepolia" / "TwoFactorToken.json", json.dumps(rec, indent=2) + "\n")
     if release:

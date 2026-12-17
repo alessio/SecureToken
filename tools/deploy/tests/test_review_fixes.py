@@ -15,7 +15,7 @@ from deploytool.repo_check import repo_problems
 from deploytool.sums import sums_problems, write_sums
 
 from tests.helpers import (FIXTURES, FULL_COMMIT, NOTICE, RELEASE, TmpCase, artifact, expected_record, make_project, make_repo,
-                           release_md, run_latest, write)
+                           readme_md, release_md, run_latest, write)
 
 SOLC = os.environ.get("DEPLOY_TOOL_SOLC")
 VERSION_LINE = "Version: 0.8.24+commit.e11b9ed9.Linux.g++"
@@ -388,6 +388,7 @@ class TestWalkMessages(TmpCase):
         self.addCleanup(self.far_dir.cleanup)
         self.far = Path(self.far_dir.name)
         self.repo = self.sub("repo")
+        write(self.repo / "README.md", readme_md())
 
     def test_symlinked_releases_folder(self):
         write(self.far / "v1" / "RELEASE.md", release_md())

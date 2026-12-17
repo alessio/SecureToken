@@ -1,4 +1,4 @@
-"""The repository-wide check: every deployment record and every release.
+"""The repository-wide check: the root README.md, every deployment record and every release.
 
 Nothing is read through a symlink: a link anywhere in the walk is reported as a problem.
 """
@@ -67,15 +67,33 @@ def _deployment_problems(repo_root, networks=NETWORKS):
     return problems
 
 
-def _notes_problems(notes, rel):
+def _notice_problems(path, label):
+    """Problems if `path` does not hold NOTICE exactly in its first NOTICE_LINES lines."""
     try:
-        with open(notes, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             head = [next(f, "").rstrip("\n") for _ in range(NOTICE_LINES)]
     except (OSError, ValueError) as exc:
-        return [f"{rel}/RELEASE.md: cannot be read as UTF-8 text ({exc.__class__.__name__})"]
+        return [f"{label}: cannot be read as UTF-8 text ({exc.__class__.__name__})"]
     if NOTICE not in head:
-        return [f"{rel}/RELEASE.md: the first {NOTICE_LINES} lines must contain exactly: {NOTICE}"]
+        return [f"{label}: the first {NOTICE_LINES} lines must contain exactly: {NOTICE}"]
     return []
+
+
+def _notes_problems(notes, rel):
+    return _notice_problems(notes, f"{rel}/RELEASE.md")
+
+
+def _readme_problems(repo_root):
+    """The root README.md must be a regular file, not a link, and carry the research-only notice."""
+    path = os.path.join(repo_root, "README.md")
+    link = _link(path, "README.md")
+    if link:
+        return [link]
+    if os.path.lexists(path) and not os.path.isfile(path):
+        return ["README.md: not a regular file"]
+    if not os.path.exists(path):
+        return ["README.md: missing"]
+    return _notice_problems(path, "README.md")
 
 
 def _release_problems(repo_root):
@@ -114,12 +132,12 @@ def _release_problems(repo_root):
 
 
 def repo_problems(repo_root: str, networks: dict = NETWORKS) -> list:
-    """Every problem in `deployments/` and `releases/` of the repository; [] when clean.
+    """Every problem in the root `README.md`, `deployments/` and `releases/` of the repository; [] when clean.
 
     `networks` is for tests only (a test network for chain 31337); the CLI never changes it.
     """
     problems = []
-    for check in (lambda root: _deployment_problems(root, networks), _release_problems):
+    for check in (_readme_problems, lambda root: _deployment_problems(root, networks), _release_problems):
         try:
             problems += check(repo_root)
         except OSError as exc:
