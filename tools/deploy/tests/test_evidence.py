@@ -1083,5 +1083,11 @@ class TestReviewRound2(TmpCase):
         self.assertIn("not a regular file", err)
 
 
+class TestReadmeNote(unittest.TestCase):
+    def test_the_readme_says_only_regular_files(self):
+        text = (TOOL_DIR / "README.md").read_text(encoding="utf-8")
+        self.assertIn("only regular files", text)
+
+
 if __name__ == "__main__":
     unittest.main()
