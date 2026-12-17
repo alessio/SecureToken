@@ -34,7 +34,7 @@ Start `anvil` in one terminal, set the five variables (`TARGET_CHAIN_ID=31337`),
 forge script script/Deploy.s.sol:Deploy --rpc-url http://127.0.0.1:8545 --broadcast --slow --non-interactive --unlocked --sender <anvil account 0>
 ```
 
-The public command is the runbook's (D1.4), not this README's. CI runs the same script against a real anvil chain through `tools/script-dry-run`.
+The public command is the runbook's (D1.4), not this README's. CI runs the same script against a real anvil chain through `tools/script-dry-run`, and also rehearses the keystore signing path (`--account`, `--password-file`, `--sender`, no `--unlocked`) there (`signer.dryrun.test.cjs`).
 
 ### Tests
 
@@ -42,7 +42,7 @@ The public command is the runbook's (D1.4), not this README's. CI runs the same 
 FOUNDRY_TEST=script/test forge test # 59 tests
 ```
 
-Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`), 31 for the walkthrough (`WalkthroughScript.t.sol`) and 15 for Checks (`ChecksScript.t.sol`, with the test-only `LenientToken`, `WrongErrorToken`, `PaddedLockedToken` and their `ForwardingToken` base). The dry-run tests (30) are in `tools/script-dry-run`.
+Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`), 31 for the walkthrough (`WalkthroughScript.t.sol`) and 15 for Checks (`ChecksScript.t.sol`, with the test-only `LenientToken`, `WrongErrorToken`, `PaddedLockedToken` and their `ForwardingToken` base). The dry-run tests (44) are in `tools/script-dry-run`.
 
 ## Walkthrough (`Walkthrough.s.sol`, D1.3a)
 
