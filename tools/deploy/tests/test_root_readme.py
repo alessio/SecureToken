@@ -31,13 +31,14 @@ class TestRootReadme(unittest.TestCase):
         held = section(README.read_text(encoding="utf-8"), "## Known risks")
         self.assertEqual([l for l in held if l.strip()][:4], risks)
         fifth = [l for l in held if l.strip()][4]
-        self.assertTrue(fifth.startswith("5. "), fifth)
-        self.assertIn("P-008", fifth)
-        self.assertIn("device", fifth)
+        self.assertEqual(fifth, "5. After enrollment the device key alone can spend and change roles, "
+                                "so the account is not two-factor after enrollment (P-008).")
 
     def test_links_resolve(self):
         text = README.read_text(encoding="utf-8")
         targets = re.findall(r"\]\(([^)\s]+)\)", text)
+        targets += re.findall(r"^\[[^\]]+\]:\s*(\S+)", text, re.M)
+        targets += re.findall(r"<((?:https?:|/)[^>\s]*)>", text)
         self.assertTrue(targets)
         for t in targets:
             with self.subTest(link=t):

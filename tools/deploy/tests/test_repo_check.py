@@ -1,4 +1,6 @@
 """Spec #66 test 11: repo_problems on a temporary repository."""
+import os
+import threading
 import unittest
 from pathlib import Path
 
@@ -134,6 +136,19 @@ class TestRootReadme(RepoCase):
         (self.repo / "README.md").unlink()
         (self.repo / "README.md").mkdir()
         self.assertEqual(self.problems(), ["README.md: not a regular file"])
+
+    def test_fifo_is_refused_and_does_not_block(self):
+        (self.repo / "README.md").unlink()
+        os.mkfifo(self.repo / "README.md")
+        result = []
+        t = threading.Thread(target=lambda: result.append(self.problems()), daemon=True)
+        t.start()
+        t.join(5)
+        if t.is_alive():  # unblock the stuck open so the thread ends
+            os.close(os.open(self.repo / "README.md", os.O_WRONLY | os.O_NONBLOCK))
+            t.join(5)
+            self.fail("a FIFO README.md blocked the check")
+        self.assertEqual(result, [["README.md: not a regular file"]])
 
     def test_valid_readme_and_no_releases(self):
         import shutil
