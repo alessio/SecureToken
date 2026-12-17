@@ -76,7 +76,7 @@ def enroll_digest(chain_id: int, contract: str, fields: dict) -> str: ...
 - Check that every known gap names an open `type:bug` (reads `GITHUB_REPOSITORY` and `GITHUB_TOKEN` when there are gaps): `python3 tools/ci/audit_gaps.py`
 - Run the test-chain (local anvil launcher) tests, from `tools/test-chain` (the anvil tests are skipped when `anvil` is not on `PATH`): `node --test test/launcher.test.cjs test/anvil.integration.test.cjs`
 - Run the deploy script's Foundry tests, from `contracts` (plain `forge test` does not run them): `FOUNDRY_TEST=script/test forge test`
-- Run the script dry-run tests (the Deploy, Walkthrough and Checks scripts on a local anvil chain), from `tools/script-dry-run`: `node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs`
+- Run the script dry-run tests (the Deploy, Walkthrough and Checks scripts on a local anvil chain), from `tools/script-dry-run`: `node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs`
 - Run the dependency pin tool tests: `PYTHONPATH=tools/deps python3 -m unittest discover -s tools/deps/tests`
 - Check the dependency pins: `python3 tools/deps/check_pins.py`
 - Run the deploy tool tests: `PYTHONPATH=tools/deploy python3 -m unittest discover -s tools/deploy/tests`

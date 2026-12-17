@@ -459,7 +459,12 @@ test('9 interrupted on the keystore path: the killed run, the refusal, --start-f
     assert.equal(r2.code, 0, out(r2));
     assert.equal(statusOf(r2), 'complete');
     assert.deepEqual(stepsOf(r2), SECOND);
-    assert.equal(fs.existsSync(recovery), false, 'no unfinished broadcast is left behind');
+    // nothing unfinished is left behind: one more run is not refused, and sends nothing
+    const r3 = track(await run([], 300000));
+    seen.push(r3);
+    assert.equal(r3.code, 0, out(r3));
+    assert.match(r3.stdout, /status: string "complete"/);
+    assert.equal(r3.run, null, 'no transaction sent');
     scan(seen);
   } finally {
     await c.request({ method: 'evm_setAutomine', params: [true] }).catch(() => {});

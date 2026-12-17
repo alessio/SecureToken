@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const CONTRACTS_DIR = path.join(__dirname, '..', '..', 'contracts');
-const OPTIONS = ['target', 'rpcUrl', 'sender', 'broadcast', 'env', 'extraArgs', 'timeoutMs', 'bin', 'projectDir'];
+const OPTIONS = ['target', 'rpcUrl', 'sender', 'broadcast', 'env', 'extraArgs', 'timeoutMs', 'bin', 'projectDir', 'signer', 'castBin'];
 // Allowlists (D1.3a, #67). Forge keeps adding flags and config variables that carry a key, redirect
 // the RPC or leak a trace (1.9.0 added the --session-* family; FOUNDRY_ETH_RPC_URL overrode
 // --rpc-url, review round 2 on #73), and a denylist is stale the day after it is written. So an
@@ -21,6 +21,7 @@ const OPTIONS = ['target', 'rpcUrl', 'sender', 'broadcast', 'env', 'extraArgs', 
 const ALLOWED_FLAGS = new Map([
   ['--gas-price', true], ['--priority-gas-price', true], ['--gas-limit', true],
   ['--gas-estimate-multiplier', true], ['--timeout', true], ['--threads', true], ['-j', true], ['--legacy', false],
+  ['--start-fresh', false], // the runbook's interruption procedure (D1.3d, #82)
 ]);
 // -v to -vvvvv: forge's verbosity. At -vvvv the trace shows keys as <pk> (checked by D1.3a's test 18).
 const VERBOSITY = /^-v{1,5}$/;
@@ -32,6 +33,16 @@ const ALLOWED_ENV = new Set([
 ]);
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+// The ten addresses of the public test mnemonic `abandon ... about` at m/44'/60'/0'/0/0..9 (D1.3d, #82). A
+// keystore signer is accepted only if it is one of these: a real key can never go through the helper.
+const DEV_ADDRESSES = Object.freeze([
+  '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', '0x6Fac4D18c912343BF86fa7049364Dd4E424Ab9C0',
+  '0xb6716976A3ebe8D39aCEB04372f22Ff8e6802D7A', '0xF3f50213C1d2e255e4B2bAD430F8A38EEF8D718E',
+  '0x51cA8ff9f1C0a99f88E86B8112eA3237F55374cA', '0xA40cFBFc8534FFC84E20a7d8bBC3729B26a35F6f',
+  '0xB191a13bfE648B61002F2e2135867015B71816a6', '0x593814d3309e2dF31D112824F0bb5aa7Cb0D7d47',
+  '0xB14c391e2bf19E5a26941617ab546FA620A4f163', '0x4C1C56443AbFe6dD33de31dAaF0a6E929DBc4971',
+]);
+const LOCAL_CHAIN_ID = '0x7a69'; // 31337
 
 // Every forge still running when this process exits is killed.
 const live = new Set();
@@ -50,7 +61,7 @@ function validate(options) {
     if (!OPTIONS.includes(k)) throw new TypeError(`unknown option "${k}"`);
   }
   const o = {
-    bin: 'forge', broadcast: false, env: {}, extraArgs: [], timeoutMs: 300000, projectDir: CONTRACTS_DIR, ...options,
+    bin: 'forge', broadcast: false, env: {}, extraArgs: [], timeoutMs: 300000, projectDir: CONTRACTS_DIR, castBin: 'cast', ...options,
   };
   if (typeof o.target !== 'string' || !/^[^\s:]+:[A-Za-z_][A-Za-z0-9_]*$/.test(o.target)) {
     throw new TypeError('target must be "<file>:<Contract>", for example script/Deploy.s.sol:Deploy');
@@ -59,6 +70,8 @@ function validate(options) {
   if (o.sender !== undefined && !(typeof o.sender === 'string' && ADDRESS.test(o.sender))) {
     throw new TypeError('sender must be a 0x address');
   }
+  if (typeof o.castBin !== 'string' || o.castBin === '') throw new TypeError('castBin must be a non-empty string');
+  if (o.signer !== undefined) validateSigner(o);
   if (typeof o.broadcast !== 'boolean') throw new TypeError('broadcast must be a boolean');
   if (typeof o.bin !== 'string' || o.bin === '') throw new TypeError('bin must be a non-empty string');
   if (typeof o.projectDir !== 'string' || o.projectDir === '') throw new TypeError('projectDir must be a non-empty string');
@@ -73,6 +86,20 @@ function validate(options) {
   }
   checkExtraArgs(o.extraArgs);
   return o;
+}
+
+// signer: { keystore, passwordFile }, absolute paths (D1.3d, #82). Never combined with --unlocked.
+function validateSigner(o) {
+  const s = o.signer;
+  if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new TypeError('signer must be an object { keystore, passwordFile }');
+  for (const k of Object.keys(s)) {
+    if (k !== 'keystore' && k !== 'passwordFile') throw new TypeError(`signer: unknown key "${k}"`);
+  }
+  for (const k of ['keystore', 'passwordFile']) {
+    if (typeof s[k] !== 'string' || !path.isAbsolute(s[k])) throw new TypeError(`signer.${k} must be an absolute path`);
+  }
+  if (o.sender !== undefined) throw new TypeError('signer cannot be combined with sender (--unlocked)');
+  if (o.broadcast !== true) throw new TypeError('signer requires broadcast: true');
 }
 
 // Every argument is a listed flag, a listed flag's value, or -v..-vvvvv; anything else is refused.
@@ -107,7 +134,56 @@ function buildArgs(o) {
   const args = ['script', o.target, '--rpc-url', o.rpcUrl, '--non-interactive'];
   if (o.broadcast) args.push('--broadcast', '--slow');
   if (o.sender) args.push('--unlocked', '--sender', o.sender);
+  if (o.signer) args.push('--account', o.signer.keystore, '--password-file', o.signer.passwordFile, '--sender', o.signerAddress);
   return args.concat(o.extraArgs);
+}
+
+function checkRegularFile(name, file) {
+  let st;
+  try { st = fs.lstatSync(file); } catch { throw new Error(`signer.${name} does not exist`); }
+  if (st.isSymbolicLink()) throw new Error(`signer.${name} is a symbolic link, not a regular file`);
+  if (!st.isFile()) throw new Error(`signer.${name} is not a regular file`);
+}
+
+// The keystore's address, from cast, in a clean environment. cast's own output is never echoed.
+function resolveSigner(o) {
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error('cannot open the keystore (cast could not resolve its address with the password file)'));
+    const env = { PATH: process.env.PATH };
+    if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
+    const child = spawn(o.castBin, ['wallet', 'address', '--account', o.signer.keystore, '--password-file', o.signer.passwordFile],
+      { cwd: os.tmpdir(), env, stdio: ['ignore', 'pipe', 'ignore'] });
+    let stdout = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), 60000);
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.once('error', () => { clearTimeout(timer); fail(); });
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      const address = stdout.trim();
+      if (code !== 0 || !ADDRESS.test(address)) return fail();
+      return resolve(address);
+    });
+  });
+}
+
+// Only the public dev accounts, only on the local chain 31337, all checked before forge starts.
+async function prepareSigner(o) {
+  checkRegularFile('keystore', o.signer.keystore);
+  checkRegularFile('passwordFile', o.signer.passwordFile);
+  const address = await resolveSigner(o);
+  const dev = DEV_ADDRESSES.find((a) => a.toLowerCase() === address.toLowerCase());
+  if (dev === undefined) throw new Error(`signer ${address} is not one of the public dev accounts`);
+  let result;
+  try {
+    const res = await fetch(o.rpcUrl, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+    });
+    result = (await res.json()).result;
+  } catch { throw new Error(`the RPC at ${o.rpcUrl} did not answer eth_chainId`); }
+  if (typeof result !== 'string' || !/^0x[0-9a-fA-F]+$/.test(result)) throw new Error(`the RPC at ${o.rpcUrl} did not answer eth_chainId with a chain id`);
+  if (result.toLowerCase() !== LOCAL_CHAIN_ID) throw new Error(`the RPC reports chain id ${BigInt(result)}, not 31337: only the local chain is allowed with a signer`);
+  return dev;
 }
 
 // The one numeric chain-id directory forge wrote, or null.
@@ -125,6 +201,7 @@ function readRun(broadcastDir, target, broadcast) {
 // Receipts are read only from run-latest.json, which forge writes after it has polled them.
 async function runForgeScript(options) {
   const o = validate(options);
+  if (o.signer) o.signerAddress = await prepareSigner(o);
   if (fs.existsSync(path.join(o.projectDir, '.env'))) {
     throw new Error(`${path.join(o.projectDir, '.env')} exists: forge would load it into every run. `
       + 'Keep .env at the repository root (template: deploy.env.example).');
@@ -142,7 +219,9 @@ async function runForgeScript(options) {
   const { code, signal } = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new Error(`${o.bin} did not finish within ${o.timeoutMs} ms and was killed`));
+      const e = new Error(`${o.bin} did not finish within ${o.timeoutMs} ms and was killed`);
+      e.broadcastDir = broadcastDir; // so a caller can read the killed run's run-latest.json and remove the folder
+      reject(e);
     }, o.timeoutMs);
     child.once('error', (e) => { clearTimeout(timer); live.delete(child); reject(new Error(`cannot start "${o.bin}": ${e.message}`)); });
     child.once('close', (c, s) => { clearTimeout(timer); live.delete(child); resolve({ code: c, signal: s }); });
@@ -150,4 +229,4 @@ async function runForgeScript(options) {
   return { code, signal, stdout, stderr, broadcastDir, run: readRun(broadcastDir, o.target, o.broadcast) };
 }
 
-module.exports = { runForgeScript };
+module.exports = { runForgeScript, DEV_ADDRESSES };
