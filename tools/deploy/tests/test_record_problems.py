@@ -7,7 +7,7 @@ from deploytool.networks import NETWORKS
 from deploytool.record import record_problems
 from deploytool.repo_check import repo_problems
 
-from tests.helpers import RELEASE, TmpCase, expected_record, make_repo, write
+from tests.helpers import RELEASE, TmpCase, expected_record, make_repo, readme_md, write
 
 PATH = "deployments/sepolia/TwoFactorToken.json"
 TX2 = "0x" + "ab" * 32
@@ -256,6 +256,7 @@ class TestFolders(TmpCase):
         self.assertIn("chainId", probs[0])
 
     def test_empty_repo_has_no_problems(self):
+        write(self.tmp / "README.md", readme_md())
         self.assertEqual(repo_problems(str(self.tmp)), [])
         json.dumps(1)
 

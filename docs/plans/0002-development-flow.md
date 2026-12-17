@@ -20,10 +20,13 @@ Four gated stages take the token from research code to an Ethereum standard. If 
 | D1.3a | #67 | `Walkthrough.s.sol`: the resumable flow-guide walkthrough and recovery |
 | D1.3b | #71 | `Checks.s.sol`: revert cases checked against the live token, with `cast call` lines |
 | D1.3c | #72 | `tools/deploy`: walkthrough and revert-check results written into the deployment record |
+| D1.3d | #82 | `tools/script-dry-run`: CI rehearsal of the Sepolia keystore signing path |
+| D1.3e | #83 | `tools/deploy`: `record walkthrough --receipt` for interrupted runs |
+| D1.4a | #84 | Top-level `README.md` with the research-only notice and the standing risks, checked by `check` |
 | D1.4 | #68 | Release `v0.1.0-testnet`: research-only notice, release folder, owner runbook |
 | D1.5 | #69 | Owner: broadcast on Sepolia, verify, run the walkthrough |
 
-D1.1 and D1.2 can run in parallel. D1.3a follows D1.1, D1.3b follows D1.3a, and D1.3c follows D1.2, D1.3a and D1.3b. D1.4 follows all of them. D1.5 is the owner's.
+D1.1 and D1.2 can run in parallel. D1.3a follows D1.1, D1.3b follows D1.3a, and D1.3c follows D1.2, D1.3a and D1.3b. D1.3d, D1.3e and D1.4a follow D1.3c and can run in parallel. D1.4 follows all of them. D1.5 is the owner's.
 
 ## Where the guide and the repo differ
 
