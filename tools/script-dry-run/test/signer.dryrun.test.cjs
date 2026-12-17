@@ -127,7 +127,7 @@ async function unusedPort() {
 function fake(name, body = '') {
   const file = fresh(name);
   const record = `${file}.argv`;
-  fs.writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}'\npwd > '${record}.pwd'\nenv | cut -d= -f1 | sort > '${record}.env'\n${body}\n`, { mode: 0o700 });
+  fs.writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}'\npwd > '${record}.pwd'\nenv | cut -d= -f1 | sort > '${record}.env'\nenv | sort > '${record}.envfull'\n${body}\n`, { mode: 0o700 });
   return { bin: file, record, argv: () => (fs.existsSync(record) ? fs.readFileSync(record, 'utf8').split('\n').slice(0, -1) : null) };
 }
 const fakeCast = (address = DEV7) => fake('cast', `echo ${address}`);
@@ -219,18 +219,22 @@ test('1 arguments: forge gets exactly the keystore argument list; the sender for
   assert.deepEqual(forge.argv(), ARGV(rpcUrl, signer));
   // the address is resolved by cast, in a clean environment, from the temporary folder
   assert.deepEqual(cst.argv(), ['wallet', 'address', '--account', signer.keystore, '--password-file', signer.passwordFile]);
-  assert.equal(fs.realpathSync(fs.readFileSync(`${cst.record}.pwd`, 'utf8').trim()), fs.realpathSync(os.tmpdir()));
+  // cast runs in a fresh folder of its own under the temporary directory (not the shared folder itself), removed afterwards
+  const castCwd = fs.readFileSync(`${cst.record}.pwd`, 'utf8').trim();
+  assert.equal(path.dirname(fs.realpathSync(path.dirname(castCwd)) + path.sep + path.basename(castCwd)), fs.realpathSync(os.tmpdir()));
+  assert.match(path.basename(castCwd), /^script-dry-run-cast-/);
+  assert.equal(fs.existsSync(castCwd), false, 'the folder is removed when cast exits');
   const names = fs.readFileSync(`${cst.record}.env`, 'utf8').split('\n').filter(Boolean);
   assert.deepEqual(names.filter((n) => !['PATH', 'HOME', 'PWD', 'SHLVL', '_', 'OLDPWD'].includes(n)), []);
 
   const forge2 = fake('forge');
-  await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge2.bin, castBin: cst.bin, extraArgs: ['-vvvv'] });
+  track(await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge2.bin, castBin: cst.bin, extraArgs: ['-vvvv'] }));
   assert.deepEqual(forge2.argv(), [...ARGV(rpcUrl, signer), '-vvvv']);
 
   // regression: the --unlocked --sender form
   const forge3 = fake('forge');
   const cast3 = fakeCast();
-  await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, sender: DEV7, bin: forge3.bin, castBin: cast3.bin });
+  track(await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, sender: DEV7, bin: forge3.bin, castBin: cast3.bin }));
   assert.deepEqual(forge3.argv(), ['script', DEPLOY, '--rpc-url', rpcUrl, '--non-interactive', '--broadcast', '--slow', '--unlocked', '--sender', DEV7]);
   assert.equal(cast3.argv(), null, 'cast is not used without a signer');
 });
@@ -496,4 +500,105 @@ test('11 a timeout rejection carries broadcastDir, the folder exists and the chi
     try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; }
   }
   assert.equal(alive, false, 'the child is gone');
+});
+
+test('12 the checked options are copied: changing env, extraArgs and signer after the call changes nothing', async () => {
+  const rpcUrl = await stub('0x7a69');
+  const dir = freshDir('mutate');
+  const signer = { keystore: path.join(dir, 'ks'), passwordFile: path.join(dir, 'pw') };
+  const other = path.join(dir, 'other');
+  for (const f of [signer.keystore, signer.passwordFile, other]) fs.writeFileSync(f, 'x');
+  const forge = fake('forge');
+  // the window: cast takes a moment, as decrypting a real keystore does
+  const slowCast = fake('slowcast', `sleep 1\necho ${DEV7}`);
+  const env = { ...DEPLOY_ENV };
+  const extraArgs = ['-v'];
+  const p = runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, env, extraArgs, bin: forge.bin, castBin: slowCast.bin });
+  env.FOUNDRY_ETH_RPC_URL = 'http://127.0.0.1:1';
+  env.TARGET_CHAIN_ID = '11155111';
+  extraArgs.push('--json', '--private-key', `0x${'11'.repeat(32)}`);
+  signer.keystore = other;
+  signer.passwordFile = other;
+  track(await p);
+  assert.deepEqual(forge.argv(), [...ARGV(rpcUrl, { keystore: path.join(dir, 'ks'), passwordFile: path.join(dir, 'pw') }), '-v']);
+  const seenEnv = fs.readFileSync(`${forge.record}.envfull`, 'utf8');
+  assert.ok(!seenEnv.includes('FOUNDRY_ETH_RPC_URL'), 'the later variable never reached forge');
+  assert.match(seenEnv, /^TARGET_CHAIN_ID=31337$/m);
+  assert.ok(!seenEnv.includes('11111111'), 'no later key');
+});
+
+test('13 cast does not run from the shared temporary folder: a planted cast is not executed', opts, async () => {
+  const tmp = freshDir('shared-tmp');
+  const marker = path.join(tmp, 'planted-ran');
+  fs.writeFileSync(path.join(tmp, 'cast'), `#!/bin/sh\ntouch '${marker}'\necho ${DEV7}\n`, { mode: 0o700 });
+  fs.writeFileSync(path.join(tmp, '.env'), 'ETH_KEYSTORE=/nonexistent\n');
+  const rpcUrl = await stub('0x7a69');
+  const signer = makeSigner();
+  const forge = fake('forge');
+  const saved = { TMPDIR: process.env.TMPDIR, PATH: process.env.PATH };
+  try {
+    process.env.TMPDIR = tmp;
+    process.env.PATH = `:${saved.PATH}`; // an empty PATH entry: the current directory
+    const r = await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge.bin });
+    tmpDirs.push(r.broadcastDir);
+    assert.equal(r.code, 0);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+  assert.equal(fs.existsSync(marker), false, 'the planted cast did not run');
+  assert.deepEqual(forge.argv(), ARGV(rpcUrl, signer));
+  assert.deepEqual(fs.readdirSync(tmp).filter((n) => n.startsWith('script-dry-run-cast-')), [], 'the cast folder is removed');
+  // a relative castBin is refused before anything runs
+  for (const castBin of ['./cast', 'bin/cast', '../cast']) {
+    await assert.rejects(runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge.bin, castBin }), TypeError, castBin);
+  }
+});
+
+test('14 the defensive branches: chain-id shape, redirects, a silent RPC, cast failures, cast stderr, the .env order', async () => {
+  const dir = freshDir('defensive');
+  const signer = { keystore: path.join(dir, 'ks'), passwordFile: path.join(dir, 'pw') };
+  for (const f of Object.values(signer)) fs.writeFileSync(f, 'x');
+  const forge = fake('forge');
+  const cst = fakeCast();
+  const go = (rpcUrl, extra = {}) => runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge.bin, castBin: cst.bin, ...extra });
+
+  // chain id of the wrong shape
+  for (const result of ['nope', '0x', 5, null]) await assert.rejects(go(await stub(result)), /did not answer eth_chainId with a chain id/, String(result));
+  // a redirect is not followed
+  const target = await stub('0x7a69');
+  const redirect = http.createServer((req, res) => { req.resume(); res.writeHead(307, { location: target }); res.end(); });
+  servers.push(redirect);
+  await new Promise((r) => redirect.listen(0, '127.0.0.1', r));
+  await assert.rejects(go(`http://127.0.0.1:${redirect.address().port}`), /did not answer/);
+  // an RPC that never answers: the 10 s timeout
+  const silent = http.createServer((req) => { req.resume(); });
+  servers.push(silent);
+  await new Promise((r) => silent.listen(0, '127.0.0.1', r));
+  await assert.rejects(go(`http://127.0.0.1:${silent.address().port}`), /did not answer/);
+  assert.equal(forge.argv(), null, 'forge never started');
+
+  // cast: a non-zero exit after printing a dev address, and output that is not an address
+  const rpcUrl = await stub('0x7a69');
+  await assert.rejects(go(rpcUrl, { castBin: fake('cast', `echo ${DEV7}\nexit 1`).bin }), /cannot open the keystore/);
+  await assert.rejects(go(rpcUrl, { castBin: fake('cast', 'echo not-an-address').bin }), /cannot open the keystore/);
+  await assert.rejects(go(rpcUrl, { castBin: fake('cast', `echo ${DEV7}extra`).bin }), /cannot open the keystore/);
+  assert.equal(forge.argv(), null);
+
+  // cast's stderr is never inherited: run in a child node so that its stderr can be read
+  const noisy = fake('cast', `echo CAST-STDERR-MARKER >&2\nexit 1`);
+  const code = `require(${JSON.stringify(path.join(__dirname, '..', 'index.cjs'))}).runForgeScript(${JSON.stringify({
+    target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge.bin, castBin: noisy.bin,
+  })}).catch((e) => console.log(e.message));`;
+  const child = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(child.status, 0, child.stderr);
+  assert.ok(!`${child.stdout}${child.stderr}`.includes('CAST-STDERR-MARKER'), 'cast stderr did not reach the caller');
+  assert.match(child.stdout, /cannot open the keystore/);
+
+  // the signer checks come before the .env refusal, which comes before forge
+  const project = freshDir('project');
+  fs.writeFileSync(path.join(project, '.env'), '');
+  const otherCast = fakeCast('0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'); // anvil account 0
+  await assert.rejects(go(rpcUrl, { projectDir: project, castBin: otherCast.bin }), /not one of the public dev accounts/);
+  await assert.rejects(go(rpcUrl, { projectDir: project }), /\.env exists/);
+  assert.equal(forge.argv(), null, 'forge never started');
 });
