@@ -71,12 +71,17 @@ function validate(options) {
     throw new TypeError('sender must be a 0x address');
   }
   if (typeof o.castBin !== 'string' || o.castBin === '') throw new TypeError('castBin must be a non-empty string');
+  if (o.castBin.includes('/') && !path.isAbsolute(o.castBin)) throw new TypeError('castBin must be a command name or an absolute path');
   if (o.signer !== undefined) validateSigner(o);
   if (typeof o.broadcast !== 'boolean') throw new TypeError('broadcast must be a boolean');
   if (typeof o.bin !== 'string' || o.bin === '') throw new TypeError('bin must be a non-empty string');
   if (typeof o.projectDir !== 'string' || o.projectDir === '') throw new TypeError('projectDir must be a non-empty string');
   if (!Number.isSafeInteger(o.timeoutMs) || o.timeoutMs < 1) throw new TypeError('timeoutMs must be a positive integer');
   if (o.env === null || typeof o.env !== 'object' || Array.isArray(o.env)) throw new TypeError('env must be an object');
+  // Everything checked below is a frozen copy, and only the copies are used afterwards: with a signer
+  // the helper awaits cast and the RPC before it starts forge, and the caller's own objects may change
+  // in that window (review of #86).
+  o.env = Object.freeze({ ...o.env });
   for (const [k, v] of Object.entries(o.env)) {
     if (!ALLOWED_ENV.has(k)) throw new TypeError(`env may not set ${k}: it is not on the allowlist`);
     if (typeof v !== 'string') throw new TypeError(`env value of ${k} must be a string`);
@@ -84,6 +89,7 @@ function validate(options) {
   if (!Array.isArray(o.extraArgs) || o.extraArgs.some((a) => typeof a !== 'string')) {
     throw new TypeError('extraArgs must be an array of strings');
   }
+  o.extraArgs = Object.freeze([...o.extraArgs]);
   checkExtraArgs(o.extraArgs);
   return o;
 }
@@ -100,6 +106,7 @@ function validateSigner(o) {
   }
   if (o.sender !== undefined) throw new TypeError('signer cannot be combined with sender (--unlocked)');
   if (o.broadcast !== true) throw new TypeError('signer requires broadcast: true');
+  o.signer = Object.freeze({ keystore: s.keystore, passwordFile: s.passwordFile });
 }
 
 // Every argument is a listed flag, a listed flag's value, or -v..-vvvvv; anything else is refused.
@@ -151,14 +158,19 @@ function resolveSigner(o) {
     const fail = () => reject(new Error('cannot open the keystore (cast could not resolve its address with the password file)'));
     const env = { PATH: process.env.PATH };
     if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
+    // A fresh, empty folder of its own: cast never runs in the shared temporary folder, where a relative
+    // PATH entry could find a planted binary and a stray .env would be loaded (review of #86).
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'script-dry-run-cast-'));
+    const done = () => fs.rmSync(cwd, { recursive: true, force: true });
     const child = spawn(o.castBin, ['wallet', 'address', '--account', o.signer.keystore, '--password-file', o.signer.passwordFile],
-      { cwd: os.tmpdir(), env, stdio: ['ignore', 'pipe', 'ignore'] });
+      { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] });
     let stdout = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), 60000);
     child.stdout.on('data', (d) => { stdout += d; });
-    child.once('error', () => { clearTimeout(timer); fail(); });
+    child.once('error', () => { clearTimeout(timer); done(); fail(); });
     child.once('close', (code) => {
       clearTimeout(timer);
+      done();
       const address = stdout.trim();
       if (code !== 0 || !ADDRESS.test(address)) return fail();
       return resolve(address);

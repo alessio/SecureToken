@@ -1,6 +1,6 @@
 # tools/script-dry-run
 
-Runs a Foundry script against a local anvil chain, in a clean environment, and returns the parsed broadcast file (D1.1, #65). It is a CommonJS module with no npm dependencies and no `package.json`, like `tools/test-chain`. It needs `forge` (and, for the tests, `anvil` and `cast`) from Foundry v1.9.0 on `PATH`.
+Runs a Foundry script against a local anvil chain, in a clean environment, and returns the parsed broadcast file (D1.1, #65). It is a CommonJS module with no npm dependencies and no `package.json`, like `tools/test-chain`. It needs `forge` (and, for the tests, `anvil` and `cast`) from Foundry v1.9.0 on `PATH`. With the `signer` option the helper itself also runs `cast` (see "The keystore signing path").
 
 ```js
 const { runForgeScript } = require(path.join(__dirname, '..', '..', 'tools', 'script-dry-run', 'index.cjs'));
@@ -9,7 +9,7 @@ const r = await runForgeScript({ target: 'script/Deploy.s.sol:Deploy', rpcUrl: c
 // r = { code, signal, stdout, stderr, broadcastDir, run }
 ```
 
-It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast --slow] [--unlocked --sender <sender>] [...extraArgs]` in `contracts/`, without a shell, with stdout and stderr captured.
+It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast --slow] [--unlocked --sender <sender>] [...extraArgs]` in `contracts/` (with `signer`: `--broadcast --slow --account <keystore> --password-file <passwordFile> --sender <address>` instead of `--unlocked --sender`, see below), without a shell, with stdout and stderr captured.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -23,12 +23,13 @@ It runs `forge script <target> --rpc-url <rpcUrl> --non-interactive [--broadcast
 | `bin` | `'forge'` | the executable (tests use a fake) |
 | `projectDir` | `contracts/` | the Foundry project; a test can point it elsewhere |
 | `signer` | none | `{ keystore, passwordFile }`: absolute paths of a Foundry keystore file and its password file, each a regular file and not a symlink. Requires `broadcast: true`, and cannot be combined with `sender`. Unknown keys are a `TypeError`. See "The keystore signing path" |
-| `castBin` | `'cast'` | the `cast` that resolves the signer's address (tests use a fake) |
+| `castBin` | `'cast'` | the `cast` that resolves the signer's address (tests use a fake); a command name or an absolute path, never a relative path |
 
 - **Clean environment.** The child gets only `PATH`, `HOME`, `FOUNDRY_BROADCAST` (a fresh temporary directory per call, returned as `broadcastDir`) and `env`. An owner's `SEPOLIA_RPC_URL`, `ETHERSCAN_API_KEY`, `ETH_RPC_URL`, `WALKTHROUGH_MNEMONIC` or any `FOUNDRY_*` in the parent shell never reaches a dry run.
 - **Refuses beside an `.env`.** If `<projectDir>/.env` exists, forge would load it into every run, so the call rejects. Keep `.env` at the repository root.
 - **Allowlists, not denylists** (D1.3a, #67). Forge keeps adding flags and config variables that carry a key, redirect the RPC or leak a trace, so a flag or an env name is refused unless it is listed in `index.cjs`. `--json` and `--format-json` are refused because forge 1.9.0 prints the mnemonic and derived private keys in its JSON trace; `--decode-internal` because it prints internal-function arguments, keys included. A spec that needs another flag or variable adds it to the list, with its test, in the same PR.
 - `run` is the parsed `<broadcastDir>/<Script>.s.sol/<chainId>/run-latest.json` (`dry-run/run-latest.json` without `broadcast`), or `null`. Receipts are read only from that file, which forge writes after it has polled them.
+- `env`, `extraArgs` and `signer` are copied (and frozen) before they are checked, and only the copies are used, so changing the caller's objects after the call cannot reach forge.
 - The child is killed when the parent exits. On a timeout the rejected `Error` carries `broadcastDir`, so a caller can read the killed run's `run-latest.json` and remove the folder.
 - `DEV_ADDRESSES` (exported) is the frozen list of the ten EIP-55 addresses of `abandon ... about` at `m/44'/60'/0'/0/0..9`.
 
@@ -38,7 +39,7 @@ On Sepolia the holder signs with forge's keystore signer and the derived actors 
 
 1. option checks (`TypeError`);
 2. both files exist, are regular files and are not links (`Error` naming the option, never the file's content);
-3. `cast wallet address --account <keystore> --password-file <passwordFile>` in a clean environment (`PATH`, `HOME` only), `cwd` the temporary folder, 60 s: a non-zero exit is "cannot open the keystore" (cast's output is not echoed);
+3. `cast wallet address --account <keystore> --password-file <passwordFile>` in a clean environment (`PATH`, `HOME` only), `cwd` a fresh empty folder of its own under the temporary directory (removed when cast exits, so a relative `PATH` entry cannot find a planted binary and no stray `.env` is loaded), 60 s; `castBin` must be a command name or an absolute path: a non-zero exit is "cannot open the keystore" (cast's output is not echoed);
 4. the address is one of `DEV_ADDRESSES`, else "signer <address> is not one of the public dev accounts" (a real key can never go through the helper);
 5. `eth_chainId` from `rpcUrl` is `0x7a69` (31337), else an `Error` naming the chain id it got, or that the RPC did not answer (so an anvil forking Sepolia is refused);
 6. the `.env` refusal above; then forge.
@@ -57,7 +58,7 @@ The tests make the keystore and the password file (a fixed, public test password
 ## Tests
 
 ```sh
-node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 41 tests, none skipped with Foundry on PATH
+node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 44 tests, none skipped with Foundry on PATH
 ```
 
 Run from this directory. `--test-concurrency=1` because the test files share one Foundry project and its `out/` and `cache/`; `--test-force-exit` so that a leaked child cannot hold the job. The terminal-prompt test (8) needs util-linux `script`, which the Ubuntu runner has. The tests skip when `anvil`, `cast` or `forge` is missing, and the CI baseline counts skips.
