@@ -1,14 +1,17 @@
 """Spec #72 (D1.3c): walkthrough and revert-check evidence into the deployment record.
 
 The fixtures in fixtures/evidence/ are the real output of D1.3a's and D1.3b's scripts on a local anvil
-chain (31337), saved by tools/deploy/tests/fixtures/evidence/README in tools/deploy/README.md."""
+chain (31337); how they were made is in the Fixtures section of tools/deploy/README.md."""
 import contextlib
 import copy
 import io
 import json
+import os
 import re
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from deploytool import cli, evidence
 from deploytool.keccak import keccak256
@@ -122,6 +125,9 @@ class TestWalkthroughEntries(unittest.TestCase):
             "enroll", "secureTransfer", "enroll", "secureTransfer", "enroll", "secureTransfer",
             "proposeRecovery", "cancelRecovery", "proposeRecovery", "executeRecovery", "secureTransfer")])
         states = {row[0]: row[2] for row in table}
+        self.assertEqual([row[2] for row in table],
+                         ["Enrolled", "Locked", "Enrolled", "Locked", "Enrolled", None, "Recovering", None,
+                          "Recovering", None, None])
         self.assertEqual(states["holder-to-alice"], "Locked")
         self.assertEqual(states["alice-enroll"], "Enrolled")
         self.assertEqual(states["recovery-propose"], "Recovering")
@@ -751,7 +757,7 @@ class TestStatic(unittest.TestCase):
                      "import os"):
             self.assertNotIn(word, text, word)
 
-    def test_8_the_cli_and_evidence_open_only_the_named_files(self):
+    def test_8_evidence_py_opens_no_file(self):
         text = (TOOL_DIR / "deploytool" / "evidence.py").read_text(encoding="utf-8")
         self.assertNotIn("open(", text)  # evidence.py works on parsed data; cli.py reads the files
 
@@ -762,6 +768,232 @@ class TestStatic(unittest.TestCase):
     def test_8_every_pattern_is_matched_in_full(self):
         text = (TOOL_DIR / "deploytool" / "evidence.py").read_text(encoding="utf-8")
         self.assertNotRegex(text, r"\.match\(|\.search\(")
+
+
+class TestReviewRound1(TmpCase):
+    """Review of PR #81, round 1: bugs, surviving mutants and shape guards."""
+
+    def tri(self):
+        a, b = waiting_and_complete()
+        c = copy.deepcopy(b)
+        c["timestamp"] += 1
+        tx, rc = copy.deepcopy(pairs(b)["alice-spends-new-device"])
+        tx["hash"] = rc["transactionHash"] = "0x" + "ab" * 32
+        return a, b, run_with(c, ["alice-spends-new-device"], [(tx, rc)])
+
+    def test_a_step_after_the_eleventh_is_a_repeat_named_as_such(self):
+        a, b, c = self.tri()
+        for fn in (evidence.walkthrough_entries, evidence.recovery_execute_after):
+            with self.subTest(fn.__name__), self.assertRaisesRegex(ValueError, "alice-spends-new-device.*repeated"):
+                fn([a, b, c], TOKEN, CHAIN)
+
+    def test_a_non_ascii_digit_in_a_block_is_malformed(self):
+        good = [ln for ln in both_logs() if "CHECK replay " in ln][0]
+        with self.assertRaisesRegex(ValueError, "CHECK"):
+            evidence.check_entries([good.replace("block=13", "block=1\u0663")], TOKEN)
+
+    def test_a_block_with_more_than_twenty_digits_is_malformed(self):
+        good = [ln for ln in both_logs() if "CHECK replay " in ln][0]
+        with self.assertRaisesRegex(ValueError, "CHECK"):
+            evidence.check_entries([good.replace("block=13", "block=" + "1" * 21)], TOKEN)
+
+    def test_logs_that_are_not_a_list_are_refused(self):
+        for bad in (1, True, "x", {}, None):
+            with self.subTest(bad=bad):
+                a, b = waiting_and_complete()
+                pairs(b)["recovery-execute"][1]["logs"] = bad
+                with self.assertRaisesRegex(ValueError, "logs"):
+                    evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_huge_block_number_is_refused_and_the_record_is_unchanged(self):
+        _, rec = dev_repo(self.tmp)
+        before = rec.read_bytes()
+        a, b = waiting_and_complete()
+        b["receipts"][1]["blockNumber"] = "0x" + "f" * 3700
+        bad = write(self.tmp / "huge.json", json.dumps(b))
+        code, _, err = main(["record", "walkthrough", "--record", str(rec), "--broadcast", str(EVID / "walk-waiting.json"),
+                             "--broadcast", str(bad)])
+        self.assertEqual(code, 2, err)
+        self.assertEqual(rec.read_bytes(), before)
+        with self.assertRaisesRegex(ValueError, "blockNumber"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_another_event_of_the_token_is_not_recovery_proposed(self):
+        a, b = waiting_and_complete()
+        pairs(a)["recovery-propose"][1]["logs"][0]["topics"][0] = _topic("Other(address,address,uint64)")
+        with self.assertRaisesRegex(ValueError, "recovery-propose.*RecoveryProposed"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_malformed_recovery_proposed_event(self):
+        for name, change in {"two topics": lambda lg: lg["topics"].pop(),
+                             "short data": lambda lg: lg.update(data=lg["data"][:-2])}.items():
+            with self.subTest(name):
+                a, b = waiting_and_complete()
+                change(pairs(a)["recovery-repropose"][1]["logs"][0])
+                with self.assertRaisesRegex(ValueError, "recovery-repropose.*malformed"):
+                    evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_execution_exactly_at_execute_after_is_allowed(self):
+        a, b = waiting_and_complete()
+        after = evidence.recovery_execute_after([a, b], TOKEN, CHAIN)["recovery-repropose"]
+        for lg in pairs(b)["recovery-execute"][1]["logs"]:
+            lg["blockTimestamp"] = hex(after)
+        self.assertEqual([e["step"] for e in evidence.walkthrough_entries([a, b], TOKEN, CHAIN)], STEPS)
+
+    def test_execute_after_from_the_waiting_run_alone(self):
+        a, b = waiting_and_complete()
+        self.assertEqual(evidence.recovery_execute_after([a], TOKEN, CHAIN),
+                         evidence.recovery_execute_after([a, b], TOKEN, CHAIN))
+
+    def test_lowest_block_wins_whatever_the_input_order(self):
+        lines = log_lines("checks-complete.log") + log_lines("checks-waiting.log")
+        self.assertEqual({e["check"]: e["block"] for e in evidence.check_entries(lines, TOKEN)}["replay"], 13)
+
+    def test_a_receipt_that_names_another_to(self):
+        a, b = waiting_and_complete()
+        pairs(a)["alice-enroll"][1]["to"] = "0x" + "11" * 20
+        with self.assertRaisesRegex(ValueError, "alice-enroll.*receipt"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_top_up_to_the_token_with_a_matching_receipt(self):
+        a, b = waiting_and_complete()
+        tx, rc = pairs(a)["fund-alice"]
+        tx["transaction"]["to"] = rc["to"] = TOKEN.lower()
+        with self.assertRaisesRegex(ValueError, "fund-alice.*token"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_the_same_timestamp_error_mentions_run_latest(self):
+        a, b = waiting_and_complete()
+        b["timestamp"] = a["timestamp"]
+        with self.assertRaisesRegex(ValueError, "run-latest.json"):
+            evidence.walkthrough_entries([a, b], TOKEN, CHAIN)
+
+    def test_a_failed_replace_leaves_the_record_whole_and_no_temp_file(self):
+        _, rec = dev_repo(self.tmp)
+        before = rec.read_bytes()
+        with mock.patch.object(cli.os, "replace", side_effect=OSError(28, "No space left on device")):
+            code, _, err = main(["record", "walkthrough", "--record", str(rec),
+                                 *broadcast_args("walk-waiting.json", "walk-complete.json")])
+        self.assertEqual(code, 2, err)
+        self.assertEqual(rec.read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in rec.parent.iterdir()), ["TwoFactorToken.json"])
+
+    def test_an_input_over_the_limit_is_refused(self):
+        _, rec = dev_repo(self.tmp)
+        big = write(self.tmp / "big.log", "x" * 101)
+        with mock.patch.object(cli, "MAX_INPUT_BYTES", 100):
+            code, _, err = main(["record", "checks", "--record", str(rec), "--log", str(big)])
+        self.assertEqual(code, 2)
+        self.assertIn("larger than", err)
+
+    def test_record_walkthrough_prints_both_execute_after_values(self):
+        _, rec = dev_repo(self.tmp)
+        code, out, _ = main(["record", "walkthrough", "--record", str(rec),
+                             *broadcast_args("walk-waiting.json", "walk-complete.json")])
+        self.assertEqual(code, 0)
+        for step, t in evidence.recovery_execute_after(waiting_and_complete(), TOKEN, CHAIN).items():
+            self.assertIn(f"{step} executeAfter {t}", out)
+
+    def test_a_fifo_is_refused_and_does_not_block(self):
+        _, rec = dev_repo(self.tmp)
+        fifo = self.tmp / "pipe.json"
+        os.mkfifo(fifo)
+        result = []
+        t = threading.Thread(target=lambda: result.append(main(["record", "walkthrough", "--record", str(rec),
+                                                                 "--broadcast", str(fifo)])), daemon=True)
+        t.start()
+        t.join(5)
+        if t.is_alive():  # unblock the stuck open so the thread ends
+            fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+            os.close(fd)
+            t.join(5)
+            self.fail("a FIFO blocked the tool")
+        self.assertEqual(result[0][0], 2)
+        self.assertIn("regular file", result[0][2])
+
+    def test_malformed_shapes_are_value_errors(self):
+        def edit(f):
+            def go(a, b):
+                f(a)
+                return [a, b]
+            return go
+        cases = {
+            "timestamp text": edit(lambda a: a.update(timestamp="1")),
+            "no returns": edit(lambda a: a.pop("returns")),
+            "returns not object": edit(lambda a: a.update(returns=[])),
+            "steps not text": edit(lambda a: a["returns"]["steps"].update(value=5)),
+            "empty steps": edit(lambda a: a["returns"]["steps"].update(value="")),
+            "transactions not list": edit(lambda a: a.update(transactions={})),
+            "receipts not list": edit(lambda a: a.update(receipts=None)),
+            "transaction not object": edit(lambda a: a["transactions"].__setitem__(0, [])),
+            "inner transaction missing": edit(lambda a: a["transactions"][0].pop("transaction")),
+            "hash not text": edit(lambda a: a["transactions"][0].update(hash=5)),
+            "receipt entries not objects": edit(lambda a: a["receipts"].__setitem__(0, 7)),
+            "block number missing": edit(lambda a: a["receipts"][0].pop("blockNumber")),
+            "block number not hex": edit(lambda a: a["receipts"][0].update(blockNumber="12")),
+            "to missing": edit(lambda a: a["transactions"][0]["transaction"].pop("to")),
+            "to not an address": edit(lambda a: a["transactions"][0]["transaction"].update(to="0x12")),
+            "chain as text": edit(lambda a: a.update(chain="31337")),
+            "chain as bool": edit(lambda a: a.update(chain=True)),
+            "event log not object": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"].__setitem__(0, 1)),
+            "event topics not list": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"][0].update(topics="x")),
+            "event topic not text": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"][0].update(topics=[5, 1, 2])),
+            "event data not text": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"][0].update(data=5)),
+            "event address missing": edit(lambda a: pairs(a)["recovery-propose"][1]["logs"][0].pop("address")),
+        }
+        for name, f in cases.items():
+            with self.subTest(name):
+                a, b = waiting_and_complete()
+                with self.assertRaises(ValueError):
+                    evidence.walkthrough_entries(f(a, b), TOKEN, CHAIN)
+
+    def test_malformed_arguments_are_value_errors(self):
+        for runs in (None, "x", {}, [None], [1]):
+            with self.subTest(runs=runs), self.assertRaises(ValueError):
+                evidence.walkthrough_entries(runs, TOKEN, CHAIN)
+        for chain in (None, True, 1.5):
+            with self.subTest(chain=chain), self.assertRaises(ValueError):
+                evidence.walkthrough_entries(waiting_and_complete(), TOKEN, chain)
+        for tok in (None, 5, "0x" + "g" * 40, TOKEN + "0"):
+            with self.subTest(token=tok), self.assertRaises(ValueError):
+                evidence.walkthrough_entries(waiting_and_complete(), tok, CHAIN)
+            with self.assertRaises(ValueError):
+                evidence.check_entries(both_logs(), tok)
+        for lines in (None, "CHECK", [1], [None]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                evidence.check_entries(lines, TOKEN)
+
+    def test_cli_record_shapes_are_exit_2(self):
+        cases = {"no address": {k: v for k, v in dev_record().items() if k != "address"},
+                 "chain as bool": dev_record(chainId=True), "chain as text": dev_record(chainId="31337"),
+                 "address as number": dev_record(address=5)}
+        for name, rec in cases.items():
+            with self.subTest(name):
+                root = self.sub(name.replace(" ", "-"))
+                _, path = dev_repo(root, record=rec)
+                before = path.read_bytes()
+                code, _, err = main(["record", "walkthrough", "--record", str(path),
+                                     *broadcast_args("walk-waiting.json", "walk-complete.json")])
+                self.assertEqual(code, 2, err)
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_cli_a_log_that_is_not_utf8_is_exit_2(self):
+        _, rec = dev_repo(self.tmp)
+        bad = self.tmp / "bad.log"
+        bad.write_bytes(b"\xff\xfe")
+        code, _, err = main(["record", "checks", "--record", str(rec), "--log", str(bad)])
+        self.assertEqual(code, 2)
+        self.assertIn("UTF-8", err)
+
+    def test_cli_deeply_nested_json_is_exit_2(self):
+        _, rec = dev_repo(self.tmp)
+        deep = write(self.tmp / "deep.json", "[" * 100000 + "]" * 100000)
+        code, _, _ = main(["record", "walkthrough", "--record", str(rec), "--broadcast", str(deep)])
+        self.assertEqual(code, 2)
+
+    def test_deployments_readme_names_the_step_alice_enroll(self):
+        text = (TOOL_DIR.parent.parent / "deployments" / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("enroll-alice", text)
 
 
 if __name__ == "__main__":
