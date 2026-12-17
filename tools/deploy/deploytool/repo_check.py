@@ -26,7 +26,7 @@ def _link(path, rel):
     return None
 
 
-def _deployment_problems(repo_root):
+def _deployment_problems(repo_root, networks=NETWORKS):
     base = os.path.join(repo_root, "deployments")
     link = _link(base, "deployments")
     if link:
@@ -43,8 +43,8 @@ def _deployment_problems(repo_root):
             if entry != "README.md":
                 problems.append(f"{rel}: only README.md may sit at the top of deployments/")
             continue
-        if entry not in NETWORKS:
-            problems.append(f"{rel}: not an allowed network folder (allowed: {', '.join(sorted(NETWORKS))})")
+        if entry not in networks:
+            problems.append(f"{rel}: not an allowed network folder (allowed: {', '.join(sorted(networks))})")
             continue
         for name in _entries(full):
             path = f"{rel}/{name}"
@@ -63,7 +63,7 @@ def _deployment_problems(repo_root):
             except (OSError, ValueError) as exc:
                 problems.append(f"{path}: cannot be read as JSON ({exc.__class__.__name__})")
                 continue
-            problems += record_problems(record, path=path, repo_root=repo_root)
+            problems += record_problems(record, path=path, repo_root=repo_root, networks=networks)
     return problems
 
 
@@ -113,10 +113,13 @@ def _release_problems(repo_root):
     return problems
 
 
-def repo_problems(repo_root: str) -> list:
-    """Every problem in `deployments/` and `releases/` of the repository; [] when clean."""
+def repo_problems(repo_root: str, networks: dict = NETWORKS) -> list:
+    """Every problem in `deployments/` and `releases/` of the repository; [] when clean.
+
+    `networks` is for tests only (a test network for chain 31337); the CLI never changes it.
+    """
     problems = []
-    for check in (_deployment_problems, _release_problems):
+    for check in (lambda root: _deployment_problems(root, networks), _release_problems):
         try:
             problems += check(repo_root)
         except OSError as exc:

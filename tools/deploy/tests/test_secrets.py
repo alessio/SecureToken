@@ -10,7 +10,7 @@ FORBIDDEN = ["os.environ", "getenv", "environ", ".env", "cache/", "keystore", "p
 OPTION = re.compile(r"--[a-z][a-z0-9-]*")
 BAD_OPTIONS = {"--key", "--private-key", "--url", "--rpc", "--rpc-url", "--mnemonic", "--keystore", "--password",
                "--account", "--api-key", "--etherscan-api-key", "--token", "--secret", "--env", "--env-file"}
-COMMANDS = [[], ["record"], ["record", "build"], ["check"], ["artefacts"], ["artefacts", "export"],
+COMMANDS = [[], ["record"], ["record", "build"], ["record", "walkthrough"], ["record", "checks"], ["check"], ["artefacts"], ["artefacts", "export"],
             ["artefacts", "verify"], ["sums"], ["sums", "write"], ["sums", "check"]]
 
 

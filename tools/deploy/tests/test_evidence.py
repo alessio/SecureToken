@@ -186,6 +186,19 @@ class TestWalkthroughErrors(unittest.TestCase):
         a["transactions"][3]["transaction"]["to"] = "0x" + "11" * 20
         self.fails([a, b], "alice-enroll", r"\bto\b")
 
+    def test_3_a_token_step_sent_to_another_address_with_a_matching_receipt(self):
+        a, b = waiting_and_complete()
+        other = "0x" + "11" * 20
+        a["transactions"][3]["transaction"]["to"] = other
+        a["receipts"][3]["to"] = other
+        msg = self.fails([a, b], "alice-enroll", r"\bto\b")
+        self.assertIn("not the token", msg)
+
+    def test_3_two_runs_with_the_same_timestamp(self):
+        a, b = waiting_and_complete()
+        b["timestamp"] = a["timestamp"]
+        self.fails([a, b], "timestamp")
+
     def test_3_a_fund_step_sent_to_the_token(self):
         a, b = waiting_and_complete()
         ids = a["returns"]["steps"]["value"].split(" ")
@@ -496,7 +509,7 @@ def dev_repo(root, record=None):
     root = Path(root)
     rec = dev_record() if record is None else record
     write(root / "deployments" / "devnet" / "TwoFactorToken.json", json.dumps(rec, indent=2) + "\n")
-    write(root / "releases" / rec["release"] / "RELEASE.md", release_md())
+    write(root / "releases" / rec.get("release", "v0.1.0-testnet") / "RELEASE.md", release_md())
     return root, root / "deployments" / "devnet" / "TwoFactorToken.json"
 
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Deployment records and release artefacts (D1.2, #66).
+"""Deployment records and release artefacts (D1.2, #66; walkthrough and revert-check evidence, D1.3c, #72).
 
     python3 tools/deploy/deploy_tool.py record build --broadcast PATH --artifact PATH --network N --release V --commit SHA
+    python3 tools/deploy/deploy_tool.py record walkthrough --record PATH --broadcast RUN [--broadcast RUN ...] [--replace]
+    python3 tools/deploy/deploy_tool.py record checks --record PATH --log LOG [--log LOG ...] [--replace]
     python3 tools/deploy/deploy_tool.py check [--repo DIR]
     python3 tools/deploy/deploy_tool.py artefacts export --artifact PATH --project contracts --out DIR
     python3 tools/deploy/deploy_tool.py artefacts verify --dir DIR --solc PATH
