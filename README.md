@@ -18,3 +18,7 @@ TwoFactorToken is an ERC20 token where every account starts Locked: it can recei
 - [Its Limits](docs/secure-erc20-README.md#limits)
 - [The path from testnet to an EIP](docs/plans/0002-development-flow.md)
 - [How the work is organised](CLAUDE.md)
+
+## Licence
+
+The project's own code and documentation are dedicated to the public domain under CC0 1.0 Universal: see [LICENSE](LICENSE). Third-party code keeps its own licence. This covers OpenZeppelin Contracts (MIT, installed from npm), the copies of it under `tools/deploy/tests/fixtures/sources/openzeppelin/`, and every npm, Cargo and Swift dependency. The cover photo (`assets/hacker-workstation.jpg`, also on the first page of `docs/guide/TwoFactorToken_flow_guide.pdf`) is by Julio Lopez on Unsplash, under the Unsplash licence, and is not covered by CC0 (credit in [docs/secure-erc20-README.md](docs/secure-erc20-README.md#image-credit)).

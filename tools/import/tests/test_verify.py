@@ -11,7 +11,10 @@ from fixture import changed_entry, entry, manifest_text, write_tree
 from importcheck.manifest import parse_manifest
 from importcheck.verify import find_unaccounted, verify, verify_sources, verify_targets
 
-SOL = b"// SPDX-License-Identifier: MIT\npragma solidity 0.8.24;\n"
+# A triple-quoted literal, so that the SPDX line ends right after the identifier (test_repo_licence scans this file).
+SOL = b"""// SPDX-License-Identifier: CC0-1.0
+pragma solidity 0.8.24;
+"""
 TOML = b'remappings = ["@openzeppelin/=../js/node_modules/@openzeppelin/"]\n'
 TOML_FIXED = b'remappings = ["@openzeppelin/=../packages/e2e-js/node_modules/@openzeppelin/"]\n'
 

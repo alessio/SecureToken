@@ -3,7 +3,7 @@ name = "twofa-authenticator"
 version = "0.1.0"
 edition = "2021"
 description = "Rust reference implementation of the TwoFactorToken authenticator signing core"
-license = "MIT"
+license = "CC0-1.0"
 rust-version = "1.85"
 
 [dependencies]
