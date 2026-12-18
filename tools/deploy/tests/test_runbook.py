@@ -51,7 +51,7 @@ def forge_commands():
 
 def flags(command):
     tokens = shlex.split(command.split("|")[0])
-    return tokens[3], [t for t in tokens[3:] if t.startswith("--")]
+    return tokens[2], [t for t in tokens[3:] if t.startswith("--")]
 
 
 class TestRunbook(unittest.TestCase):
@@ -74,6 +74,8 @@ class TestRunbook(unittest.TestCase):
             for line in lines:
                 with self.subTest(step=n, line=line):
                     for bad in FORBIDDEN:
+                        if bad == "--json" and "cast receipt " in line:
+                            continue  # `cast receipt <hash> --json` is a cast call that prints a public receipt
                         self.assertNotIn(bad, line)
                     for m in re.finditer(r"--mnemonic ", line):
                         self.assertIn("cast wallet address --mnemonic <file>", line)
