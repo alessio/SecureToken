@@ -80,6 +80,13 @@ def x_expected_entries():
     return [first] + expected_from([xf, xc])
 
 
+def t2x():
+    """executeAfter of recovery-repropose in the X flow, read from the raw event."""
+    xf = x_runs()[1]
+    _, rc = pairs(xf)["recovery-repropose"]
+    return int([lg["data"] for lg in rc["logs"] if lg["topics"][0] == evidence._PROPOSED][0], 16)
+
+
 def with_(rc, **kw):
     out = copy.deepcopy(rc)
     for k, v in kw.items():
@@ -217,7 +224,7 @@ class TestYDropped(FillCase):
         yc["receipts"][0]["status"] = "0x0"
         self.entries_fail([yc, yi, yf], [], "run 1: recovery-execute: receipt status is '0x0', not 0x1")
 
-    def test_f15_the_receipt_goes_to_the_earliest_run_by_timestamp_in_any_input_order(self):
+    def test_f15_the_receipt_goes_to_the_latest_run_by_timestamp_in_any_input_order(self):
         yi, yf, _ = y_runs()
         rc = copy.deepcopy(yf["receipts"][0])
         h = rc["transactionHash"]
@@ -226,13 +233,14 @@ class TestYDropped(FillCase):
         later["timestamp"] = yf["timestamp"] + 1
         later["transactions"][0]["hash"] = "0x" + "ab" * 32
         later["receipts"] = [{**rc, "transactionHash": "0x" + "ab" * 32}]
-        for runs in ([yf, yi, later], [later, yf, yi]):
+        for runs in ([yi, yf, later], [yf, yi, later], [later, yf, yi]):
             with self.subTest(order=[r["timestamp"] for r in runs]):
                 out, notes = evidence.fill_receipts(runs, [rc], TOKEN)
-                self.assertEqual(out[0]["timestamp"], yi["timestamp"])
-                self.assertEqual(ids_of(out[0]), ["holder-enroll"])
-                self.assertEqual(out[0]["receipts"], [rc])
-                self.assertIn(left_out(runs.index(yf) + 1, "holder-enroll", h, runs.index(later) + 1), notes)
+                self.assertEqual([r["timestamp"] for r in out], [yf["timestamp"], later["timestamp"]])
+                self.assertEqual(ids_of(out[0]), ids_of(yf))
+                self.assertEqual(out[0]["receipts"], [rc, *yf["receipts"]])
+                self.assertIn(left_out(runs.index(yi) + 1, "holder-enroll", h, runs.index(yf) + 1), notes)
+                self.assertEqual(notes[-1], f"dropped: run {runs.index(yi) + 1} has no transaction left")
 
     def test_f12_the_note_names_the_earliest_later_run_that_sent_the_step(self):
         xi, xf, xc = x_runs()
@@ -255,7 +263,7 @@ class TestYDropped(FillCase):
         self.assertEqual(h, runs[0]["pending"][0])
         self.entries_fail(runs, [rc], f"receipt 1 ({h}): run 2 already has a receipt; a receipt is never replaced")
 
-    def test_5_the_receipt_goes_to_the_earliest_run_that_holds_the_hash(self):
+    def test_5_the_receipt_goes_to_the_latest_run_that_holds_the_hash(self):
         yi, yf, yc = y_runs()
         rc = copy.deepcopy(yf["receipts"][0])
         h = rc["transactionHash"]
@@ -268,15 +276,67 @@ class TestYDropped(FillCase):
         runs = [yi, yf, later]
         snap = Snapshot(self, runs, [rc])
         out, notes = evidence.fill_receipts(runs, [rc], TOKEN)
-        self.assertEqual(ids_of(out[0]), ["holder-enroll"])
-        self.assertEqual(out[0]["receipts"], [rc])
-        self.assertEqual(ids_of(out[1]), ids_of(yf)[1:])
-        self.assertEqual(out[1]["receipts"], yf["receipts"])
-        self.assertEqual(out[2], later)
-        self.assertIn(left_out(2, "holder-enroll", h, 3), notes)
-        self.assertNotIn(left_out(1, "holder-enroll", h, 2), notes)
-        self.assertEqual(len([n for n in notes if n.startswith("left out: run 1 ")]), 11)
+        self.assertEqual(len(out), 2)
+        self.assertEqual(ids_of(out[0]), ids_of(yf))
+        self.assertEqual(out[0]["receipts"], [*yf["receipts"], rc])
+        self.assertEqual(out[1], later)
+        self.assertIn(left_out(1, "holder-enroll", h, 2), notes)
+        self.assertEqual(len([n for n in notes if n.startswith("left out: run 1 ")]), 12)
+        self.assertEqual(notes[-1], "dropped: run 1 has no transaction left")
         snap.check()
+
+
+class TestDoubleInterruption(FillCase):
+    """The same signed transaction pending in two killed runs, mined once: every run is passed (#83 decision a)."""
+
+    def runs(self):
+        yi, yf, yc = y_runs()
+        rc = copy.deepcopy(yf["receipts"][0])
+        run2 = restamped(yi, yi["timestamp"] + 1000)
+        run3 = copy.deepcopy(yf)
+        run3["returns"]["steps"]["value"] = " ".join(ids_of(yf)[1:])
+        run3["transactions"], run3["receipts"] = yf["transactions"][1:], yf["receipts"][1:]
+        return {"yi": yi, "run2": run2, "run3": run3, "yc": yc}, rc
+
+    def expected_notes(self, pos):
+        h = y_runs()[0]["pending"][0]
+        yi = y_runs()[0]
+        first = [left_out(pos["yi"], sid, tx["hash"], pos["run2"]) for sid, tx in zip(ids_of(yi), yi["transactions"])]
+        second = [left_out(pos["run2"], sid, None, pos["run3"]) for sid in ids_of(yi)[1:]]
+        self.assertEqual(first[0], left_out(pos["yi"], "holder-enroll", h, pos["run2"]))
+        return first + [f"dropped: run {pos['yi']} has no transaction left"] + second
+
+    def expected_entries(self, rc):
+        _, yf, yc = y_runs()
+        first = {"step": "holder-enroll", "txHash": rc["transactionHash"], "blockNumber": int(rc["blockNumber"], 16)}
+        return [first] + expected_from([yf, yc])[1:]
+
+    def test_the_receipt_goes_to_the_latest_holder_and_all_four_runs_record(self):
+        named, rc = self.runs()
+        order = ["yi", "run2", "run3", "yc"]
+        runs = [named[k] for k in order]
+        snap = Snapshot(self, runs, [rc])
+        got = evidence.walkthrough_entries(runs, TOKEN, CHAIN, [rc])
+        self.assertEqual(len(got), 11)
+        self.assertEqual(got, self.expected_entries(rc))
+        self.assertEqual(evidence.walkthrough_notes(runs, TOKEN, CHAIN, [rc]),
+                         self.expected_notes({k: i + 1 for i, k in enumerate(order)}))
+        snap.check()
+
+    def test_any_input_order_gives_the_same_entries_and_the_notes_in_timestamp_order(self):
+        named, rc = self.runs()
+        for order in (["yc", "run3", "run2", "yi"], ["run2", "yc", "yi", "run3"], ["run3", "yi", "yc", "run2"]):
+            with self.subTest(order=order):
+                runs = [copy.deepcopy(named[k]) for k in order]
+                self.assertEqual(evidence.walkthrough_entries(runs, TOKEN, CHAIN, [rc]), self.expected_entries(rc))
+                self.assertEqual(evidence.walkthrough_notes(runs, TOKEN, CHAIN, [rc]),
+                                 self.expected_notes({k: i + 1 for i, k in enumerate(order)}))
+
+    def test_without_the_receipt_the_latest_copy_is_refused(self):
+        named, rc = self.runs()
+        h = rc["transactionHash"]
+        runs = [named[k] for k in ("yi", "run2", "run3", "yc")]
+        self.entries_fail(runs, [], f"run 2: holder-enroll {h} " + FETCH.format(h=h))
 
 
 class TestReceiptRefusals(FillCase):
@@ -860,6 +920,92 @@ class TestCli(TmpCase):
                                "--broadcast", str(path)])
         self.assertEqual((code, out), (2, ""))
         self.assertEqual(err, "error: recovery-repropose: executeAfter 253402300800 is not a date this tool can show\n")
+
+    def test_10_the_double_interruption_records_with_every_run_and_the_receipt(self):
+        from deploytool.record import record_problems
+        from tests.test_evidence import DEV
+        named, rc = TestDoubleInterruption().runs()
+        repo, rec = dev_repo(self.tmp)
+        args = ["record", "walkthrough", "--record", str(rec)]
+        for i, k in enumerate(("yi", "run2", "run3", "yc")):
+            args += ["--broadcast", str(write(self.tmp / f"r{i}.json", json.dumps(named[k])))]
+        args += ["--receipt", str(write(self.tmp / "rc.json", json.dumps(rc)))]
+        code, out, err = main(args)
+        self.assertEqual((code, err), (0, ""), out)
+        written = json.loads(rec.read_text(encoding="utf-8"))
+        self.assertEqual(len(written["walkthrough"]), 11)
+        self.assertEqual(written["walkthrough"][0]["txHash"], rc["transactionHash"])
+        self.assertEqual(record_problems(written, path="deployments/devnet/TwoFactorToken.json", repo_root=str(repo),
+                                         networks=DEV), [])
+
+    # ---- walkthrough execute-after after a veto (#83 decision b) ----
+
+    VETO = ("error: no recovery is pending: recovery-veto cancelled recovery-propose; "
+            "the next Walkthrough run proposes again\n")
+
+    def trimmed(self, last):
+        a = run("walk-waiting.json")
+        ids = ids_of(a)[:ids_of(a).index(last) + 1]
+        return run_with(a, ids, [pairs(a)[s] for s in ids])
+
+    def test_b1_a_run_that_ends_at_the_veto_is_refused(self):
+        a = self.trimmed("recovery-veto")
+        snap = Snapshot(self, [a])
+        with self.assertRaises(ValueError) as cm:
+            evidence.recovery_wait([a], TOKEN, CHAIN)
+        self.assertEqual(str(cm.exception), self.VETO[len("error: "):-1])
+        snap.check()
+        path = write(self.tmp / "t.json", json.dumps(a))
+        code, out, err = main(self.exec_args(path))
+        self.assertEqual((code, out, err), (2, "", self.VETO))
+        work = self.sub("work")
+        r = subprocess.run([sys.executable, str(SCRIPT), *self.exec_args(path)], capture_output=True, text=True,
+                           cwd=work)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.VETO))
+        self.assertEqual(list(work.iterdir()), [])
+
+    def test_b2_the_veto_in_a_later_run_is_refused_in_either_input_order(self):
+        a = run("walk-waiting.json")
+        ids = ids_of(a)
+        cut = ids.index("recovery-veto")
+        first = run_with(a, ids[:cut], [pairs(a)[s] for s in ids[:cut]])
+        second = run_with(a, ["recovery-veto"], [pairs(a)["recovery-veto"]])
+        second["timestamp"] = first["timestamp"] + 1
+        for runs in ([first, second], [second, first]):
+            with self.assertRaises(ValueError) as cm:
+                evidence.recovery_wait(runs, TOKEN, CHAIN)
+            self.assertEqual(str(cm.exception), self.VETO[len("error: "):-1])
+            paths = [write(self.tmp / f"b{i}.json", json.dumps(r)) for i, r in enumerate(runs)]
+            code, out, err = main(self.exec_args(*paths))
+            self.assertEqual((code, out, err), (2, "", self.VETO))
+
+    def test_b3_the_veto_check_runs_after_the_receipts_are_filled(self):
+        a = self.trimmed("recovery-veto")
+        rc = a["receipts"].pop()
+        self.assertEqual(rc["transactionHash"], a["transactions"][-1]["hash"])
+        h = rc["transactionHash"]
+        path = write(self.tmp / "t.json", json.dumps(a))
+        code, out, err = main(self.exec_args(path, receipts=[write(self.tmp / "rc.json", json.dumps(rc))]))
+        self.assertEqual((code, out, err), (2, "", self.VETO))
+        code, out, err = main(self.exec_args(path))
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, f"error: run 1: recovery-veto {h} " + FETCH.format(h=h) + "\n")
+        with self.assertRaises(ValueError) as cm:
+            evidence.recovery_wait([a], TOKEN, CHAIN, [rc])
+        self.assertEqual(str(cm.exception), self.VETO[len("error: "):-1])
+
+    def test_b4_the_pending_proposal_is_the_last_one(self):
+        a = run("walk-waiting.json")
+        t1, t2 = self.event_value(a, "recovery-propose"), self.event_value(a, "recovery-repropose")
+        t = self.trimmed("recovery-propose")
+        self.assertEqual(evidence.recovery_wait([t], TOKEN, CHAIN), ("recovery-propose", t1))
+        self.assertEqual(evidence.recovery_wait([a], TOKEN, CHAIN), ("recovery-repropose", t2))
+        self.assertEqual(evidence.recovery_wait(x_runs(), TOKEN, CHAIN, [x_receipt()]), ("recovery-repropose", t2x()))
+        self.assertEqual(evidence.recovery_wait(x_runs()[:2] + [], TOKEN, CHAIN, [x_receipt()]),
+                         ("recovery-repropose", t2x()))
+        with self.assertRaises(ValueError) as cm:
+            evidence.recovery_wait([self.trimmed("holder-to-alice")], TOKEN, CHAIN)
+        self.assertEqual(str(cm.exception), "the runs hold no recovery proposal")
 
     def test_11_the_help_names_the_options_and_no_key_or_url_option(self):
         import io
