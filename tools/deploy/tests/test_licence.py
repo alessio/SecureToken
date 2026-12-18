@@ -30,6 +30,8 @@ class TestSpdxIds(unittest.TestCase):
     def test_ids(self):
         self.assertEqual(spdx_ids(MIT), ["MIT"])
         self.assertEqual(spdx_ids(f"/* {TAG} " + "CC0-1.0 */\n"), ["CC0-1.0"])
+        self.assertEqual(spdx_ids(f"<!-- {TAG} " + "CC0-1.0 -->\n"), ["CC0-1.0"])
+        self.assertEqual(spdx_ids(f"<!-- {TAG} " + "MIT -->\n"), ["MIT"])
         self.assertEqual(spdx_ids("pragma solidity 0.8.24;\n"), [])
         self.assertEqual(spdx_ids(MIT + "x\n" + CC0), ["MIT", "CC0-1.0"])
 
