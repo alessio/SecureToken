@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 
+> **Research code, not audited, testnet only.** Do not hold real value with this contract.
+
 <p align="center">
   <img src="assets/securetoken-logo.svg" alt="SecureToken — wallet and device verification shield" width="180">
 </p>
@@ -57,7 +59,15 @@ A configured guardian proposes a replacement authenticator. The waiting period s
 - **Device authority after enrollment:** the enrolled device key authorises spending and role changes. This is not a claim that two independent keys must approve every later transfer.
 - **Unaudited:** passing tests does not establish that the design or implementation is secure.
 
-Read the full [design, rules, tests, and limitations](docs/secure-erc20-README.md) before experimenting. The security review scope and integration notes are maintained under [docs/](docs/).
+Read the full [design, rules, tests, and limitations](docs/secure-erc20-README.md), including its [Limits](docs/secure-erc20-README.md#limits), before experimenting. The security review scope and integration notes are maintained under [docs/](docs/).
+
+## Known risks
+
+1. Unaudited code: testnet only until an independent audit (#15).
+2. A wallet-key thief acting before the owner enrolls can enroll their own device (#13).
+3. A device lost before enrollment leaves the tokens Locked for ever.
+4. Contract authenticators (ERC-1271) and EIP-7702 delegation (#7, DF-001).
+5. After enrollment the device key alone can spend and change roles, so the account is not two-factor after enrollment (P-008).
 
 ## Repository map
 
@@ -85,7 +95,7 @@ npm ci
 
 ### Solidity contracts (Foundry)
 
-Install [Foundry](https://getfoundry.sh/), then:
+Install Foundry (`https://getfoundry.sh/`), then:
 
 ```bash
 cd contracts
@@ -114,4 +124,4 @@ This is an experimental reference implementation, not a production-ready wallet,
 
 ## Licence
 
-The project's own code and documentation are dedicated to the public domain under [CC0 1.0 Universal](LICENSE). Third-party code and media retain their respective licences; see the detailed [licence and image credits](docs/secure-erc20-README.md#image-credit).
+The project's own code and documentation are dedicated to the public domain under CC0 1.0 Universal: see [LICENSE](LICENSE). Third-party code keeps its own licence. This covers OpenZeppelin Contracts (MIT, installed from npm), the copies of it under `tools/deploy/tests/fixtures/sources/openzeppelin/`, and every npm, Cargo and Swift dependency. The cover photo (`assets/hacker-workstation.jpg`, also on the first page of `docs/guide/TwoFactorToken_flow_guide.pdf`) is by Julio Lopez on Unsplash, under the Unsplash licence, and is not covered by CC0 (credit in [docs/secure-erc20-README.md](docs/secure-erc20-README.md#image-credit)).
