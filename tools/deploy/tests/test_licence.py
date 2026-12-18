@@ -1,10 +1,12 @@
 """Spec #87 tests 2 and 3: the licence rules (pure functions) and the LICENSE file check."""
 import hashlib
+import json
 import unittest
 from pathlib import Path
 
+from deploytool import artefacts
 from deploytool.licence import (EXEMPT, LICENCE_SHA256, LICENCE_SIZE, PROJECT_LICENCE, file_problems,
-                                licence_file_problems, spdx_ids)
+                                is_third_party, licence_file_problems, spdx_ids, standard_input_problems)
 
 ROOT = Path(__file__).resolve().parents[3]
 # Built in pieces, so that this file holds no SPDX line of its own (test_repo_licence scans it).
@@ -97,6 +99,78 @@ class TestLicenceFile(unittest.TestCase):
                 self.assertIn(LICENCE_SHA256, p)
                 self.assertIn(str(LICENCE_SIZE), p)
                 self.assertIn(f"got {len(data)} bytes with SHA-256 {hashlib.sha256(data).hexdigest()}", p)
+
+
+SOURCE_NAMES = sorted(json.loads((Path(__file__).parent / "fixtures" / "artifact.json").read_text())
+                      ["metadata"]["sources"])
+TOKEN = "src/TwoFactorToken.sol"
+RELEASE_INPUT = "releases/v9.9.9/artefacts/TwoFactorToken.standard-input.json"
+
+
+def export_shaped(token_licence=CC0, overrides=None):
+    """A file shaped like the export (`artefacts.dumps`): one source per name of the real build."""
+    sources = {}
+    for name in SOURCE_NAMES:
+        licence = token_licence if name == TOKEN else MIT
+        sources[name] = {"content": licence + "pragma solidity 0.8.24;\n"}
+    sources.update(overrides or {})
+    return artefacts.dumps({"language": "Solidity", "sources": sources, "settings": {}})
+
+
+def input_problems(text, path=RELEASE_INPUT):
+    return problems(path, text)
+
+
+class TestStandardInput(unittest.TestCase):
+    """Spec #68 test 6: a standard-JSON input is read as JSON, each embedded project source is checked."""
+
+    def test_6a_export_shaped_file_is_clean(self):
+        self.assertEqual(len(SOURCE_NAMES), 16)
+        self.assertEqual(sum(is_third_party(n) for n in SOURCE_NAMES), 15)
+        self.assertEqual(input_problems(export_shaped()), [])
+        self.assertEqual(standard_input_problems(RELEASE_INPUT, export_shaped()), [])
+
+    def test_6b_project_source_must_be_cc0(self):
+        [p] = input_problems(export_shaped(token_licence=MIT))
+        for part in (RELEASE_INPUT, "source src/TwoFactorToken.sol", "MIT", "expected CC0-1.0"):
+            self.assertIn(part, p)
+        mixed = export_shaped(overrides={TOKEN: {"content": CC0 + MIT}})
+        self.assertEqual(len(input_problems(mixed)), 1)
+        none = export_shaped(overrides={TOKEN: {"content": "pragma solidity 0.8.24;\n"}})
+        self.assertEqual(input_problems(none), [])
+
+    def test_6c_classification(self):
+        def one(name):
+            return input_problems(artefacts.dumps({"sources": {name: {"content": MIT}}}))
+        for name in ("node_modules/a.sol", "x/node_modules/b.sol"):
+            with self.subTest(name=name):
+                self.assertTrue(is_third_party(name))
+                self.assertEqual(one(name), [])
+        for name in ("src/node_modulesX/a.sol", "lib/a.sol", "node_modules.sol"):
+            with self.subTest(name=name):
+                self.assertFalse(is_third_party(name))
+                self.assertEqual(len(one(name)), 1)
+
+    def test_6d_malformed_input_is_one_problem(self):
+        cases = ["{", "[]", "{}", '{"sources": []}',
+                 '{"sources": {"src/A.sol": {"urls": ["x"]}}}',
+                 '{"sources": {"src/A.sol": {"content": 1}}}',
+                 '{"sources": {"node_modules/B.sol": {"urls": ["x"]}}}']
+        for text in cases:
+            with self.subTest(text=text):
+                [p] = input_problems(text)
+                self.assertIn(RELEASE_INPUT, p)
+        self.assertIn("not valid JSON", input_problems("{")[0])
+        self.assertIn("no sources object", input_problems("{}")[0])
+        self.assertIn("source src/A.sol has no content", input_problems('{"sources": {"src/A.sol": {}}}')[0])
+
+    def test_6e_scope(self):
+        self.assertEqual(input_problems(export_shaped(), "x/Foo.standard-input.json"), [])
+        self.assertEqual(len(input_problems(export_shaped(token_licence=MIT), "x/Foo.standard-input.json")), 1)
+        # Other JSON still gets the line scan: the identifier is read as `MIT\npragma ...`, so it is flagged.
+        self.assertGreaterEqual(len(input_problems(export_shaped(), "x/other.json")), 1)
+        self.assertEqual(input_problems(export_shaped(token_licence=MIT), FIXTURES + "a.standard-input.json"), [])
+        self.assertEqual(EXEMPT, (FIXTURES,))
 
 
 if __name__ == "__main__":
