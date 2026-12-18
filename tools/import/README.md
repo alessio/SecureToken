@@ -52,12 +52,12 @@ When a spec deliberately changes an imported file, it updates the file's entry i
 
 ### Change reasons
 
-Each reason starts with one of two prefixes and goes on with a description of what changed and why:
+Each reason starts with one of three prefixes and goes on with a description of what changed and why:
 
 | Prefix | Used by | Allowed on |
 |---|---|---|
 | `Path fix:` | S1.1 (#3) only | `.toml`, `.md` and `.sh` files, as the first reason only |
-| `S<id> (#<issue>): `, for example `S1.1b (#19): ` | every later spec | any file type |
+| `S<id> (#<issue>): `, for example `S1.1b (#19): ` | the later specs of plan 0001 | any file type |
 | `D<id> (#<issue>): `, for example `D1.4b (#87): ` | the specs of plan 0002 | any file type |
 
 A spec tag is `S<id>` (plan 0001) or `D<id>` (plan 0002). `<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`.

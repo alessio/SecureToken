@@ -27,8 +27,8 @@ Entry format:
 
 ### P-014 [decision] The project is CC0-1.0
 - Source: #69 (owner decision, 2026-12), #87
-- Detail: The project's own code and documentation are dedicated to the public domain under CC0 1.0 Universal (`LICENSE`, pinned by size and SHA-256 in `tools/deploy/deploytool/licence.py`). Third-party code and media keep their own licences: OpenZeppelin (MIT), the copies of it and the frozen build snapshot under `tools/deploy/tests/fixtures/sources/`, every package dependency, and the Unsplash cover photo. New project files carry the CC0 1.0 identifier on an SPDX line, and `tools/deploy/tests/test_repo_licence.py` enforces it for every tracked file outside the fixtures. Do not add a `license` field to a `package.json` without running the Lockfiles workflow, since it changes `package-lock.json`.
-- Status: done
+- Detail: The project's own code and documentation are dedicated to the public domain under CC0 1.0 Universal (`LICENSE`, pinned by size and SHA-256 in `tools/deploy/deploytool/licence.py`). Third-party code and media keep their own licences: OpenZeppelin (MIT) and its copies under `tools/deploy/tests/fixtures/sources/openzeppelin/`, every package dependency, and the Unsplash cover photo. The frozen token snapshot under `tools/deploy/tests/fixtures/sources/project/` is the project's own code and is covered by `LICENSE`; its MIT header is historical and stays because the export tests pin its hash. New project files carry the CC0 1.0 identifier on an SPDX line, and `tools/deploy/tests/test_repo_licence.py` enforces it for every tracked file outside `tools/deploy/tests/fixtures/sources/`. Do not add a `license` field to a `package.json` without running the Lockfiles workflow, since it changes `package-lock.json`.
+- Status: open
 
 ### P-013 [decision] Dependabot alerts are triaged on #42
 - Source: #42 (2026-11-20), skills update 2026-12-09

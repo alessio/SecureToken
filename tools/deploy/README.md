@@ -31,7 +31,7 @@ python3 tools/deploy/deploy_tool.py sums check DIR
 
 ## Licence check (D1.4b, #87)
 
-`deploytool/licence.py` holds the pure rules, and `tests/test_repo_licence.py` applies them to every tracked file (`git ls-files`). Each `SPDX-License-Identifier` must be exactly `CC0-1.0`, `Cargo.toml` and `package.json` may not name another licence, and `LICENSE` must match the pinned size and SHA-256 of the CC0 1.0 legal code. The one exemption is `tests/fixtures/sources/`: it holds the OpenZeppelin 5.0.2 copies (MIT) and the frozen snapshot of the token, whose Keccak-256 is recorded in `fixtures/artifact.json`, so editing it would break the export tests (see Fixtures below). A stale exemption, or tracked vendored code (`node_modules/`, `lib/`), fails the test.
+`deploytool/licence.py` holds the pure rules, and `tests/test_repo_licence.py` applies them to every tracked file (`git ls-files`). Each SPDX licence identifier must be exactly `CC0-1.0`, `Cargo.toml` and `package.json` may not name another licence, and `LICENSE` must match the pinned size and SHA-256 of the CC0 1.0 legal code. The one exemption is `tests/fixtures/sources/`: it holds the OpenZeppelin 5.0.2 copies (MIT) and the frozen snapshot of the token, whose Keccak-256 is recorded in `fixtures/artifact.json`, so editing it would break the export tests (see Fixtures below). A stale exemption, or tracked vendored code (`node_modules/`, `lib/`), fails the test.
 
 ## Library (`deploytool/`)
 
