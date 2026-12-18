@@ -11,6 +11,14 @@ TEMPLATE = ROOT / "releases" / "_template" / "RELEASE.md"
 DESIGN = ROOT / "docs" / "secure-erc20-README.md"
 
 
+def link_targets(text):
+    """Every link target in `text`: inline, reference-style and autolinks (not HTML tags or footnotes)."""
+    targets = re.findall(r"\]\(([^)\s]+)\)", text)
+    targets += re.findall(r"^\[(?!\^)[^\]]+\]:\s*(\S+)", text, re.M)
+    targets += re.findall(r"<(https?:[^>\s]*)>", text)
+    return targets
+
+
 def section(text, heading):
     """The lines under `heading` up to the next `## ` heading."""
     lines = text.split("\n")
@@ -36,9 +44,7 @@ class TestRootReadme(unittest.TestCase):
 
     def test_links_resolve(self):
         text = README.read_text(encoding="utf-8")
-        targets = re.findall(r"\]\(([^)\s]+)\)", text)
-        targets += re.findall(r"^\[[^\]]+\]:\s*(\S+)", text, re.M)
-        targets += re.findall(r"<((?:https?:|/)[^>\s]*)>", text)
+        targets = link_targets(text)
         self.assertTrue(targets)
         for t in targets:
             with self.subTest(link=t):
@@ -51,6 +57,25 @@ class TestRootReadme(unittest.TestCase):
                     self.assertIn(frag, headings)
         self.assertIn("docs/secure-erc20-README.md#limits", targets)
         self.assertIn("## Limits", DESIGN.read_text(encoding="utf-8").split("\n"))
+
+    def test_link_targets_probes(self):
+        self.assertEqual(link_targets("<details><summary>s</summary>x</details>"), [])
+        self.assertEqual(link_targets("[^1]: A footnote."), [])
+        self.assertEqual(link_targets("[a]: https://x"), ["https://x"])
+        self.assertEqual(link_targets("<https://x>"), ["https://x"])
+        self.assertEqual(link_targets("[a](https://x)"), ["https://x"])
+
+    def test_licence_section(self):
+        text = README.read_text(encoding="utf-8")
+        headings = [l for l in text.split("\n") if l.startswith("## ")]
+        self.assertEqual(headings[-1], "## Licence")
+        body = "\n".join(section(text, "## Licence"))
+        for needle in ("[LICENSE](LICENSE)", "CC0 1.0 Universal", "assets/hacker-workstation.jpg", "Unsplash"):
+            self.assertIn(needle, body)
+
+    def test_known_risks_are_still_five(self):
+        held = [l for l in section(README.read_text(encoding="utf-8"), "## Known risks") if re.match(r"\d\. ", l)]
+        self.assertEqual(len(held), 5)
 
 
 if __name__ == "__main__":
