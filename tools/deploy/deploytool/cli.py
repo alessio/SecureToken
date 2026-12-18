@@ -1,7 +1,9 @@
 """Command line of deploy_tool.py. Exit codes: 0 ok, 1 problems found, 2 unusable input."""
 import argparse
+import datetime
 import json
 import os
+import re
 import stat
 import sys
 
@@ -14,6 +16,8 @@ from deploytool.repo_check import repo_problems
 from deploytool.sums import sums_problems, write_sums
 
 MAX_INPUT_BYTES = 32 * 1024 * 1024
+_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
+_CHAIN_ID = re.compile(r"[0-9]{1,20}")
 DEFAULT_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
@@ -27,6 +31,12 @@ def _load(path, what):
             return json.load(f)
     except (OSError, ValueError) as exc:
         raise Unusable(f"cannot read {what} {path}: {exc.__class__.__name__}") from None
+
+
+def _chain_id(text):
+    if not _CHAIN_ID.fullmatch(text):
+        raise argparse.ArgumentTypeError("not a chain id (decimal digits only)")
+    return int(text)
 
 
 def _parser():
@@ -47,12 +57,25 @@ def _parser():
     w.add_argument("--record", required=True, metavar="PATH", help="deployments/<network>/<Contract>.json")
     w.add_argument("--broadcast", required=True, action="append", metavar="RUN",
                    help="a Walkthrough run-latest.json or run-<ms>.json (repeat for every run that sent transactions)")
+    w.add_argument("--receipt", action="append", metavar="FILE", default=[],
+                   help="the output of `cast receipt <hash> --json` for a sent transaction that has no receipt in its "
+                        "run (repeat for each); a transaction that never mined is left out only if a later run sends "
+                        "the same step again")
     w.add_argument("--replace", action="store_true", help="overwrite a walkthrough that is not empty")
     k = rec.add_parser("checks", help="fill the record's revertChecks from the Checks logs and print the cast commands")
     k.add_argument("--record", required=True, metavar="PATH", help="deployments/<network>/<Contract>.json")
     k.add_argument("--log", required=True, action="append", metavar="LOG",
                    help="a Checks stdout saved with tee (repeat for each run)")
     k.add_argument("--replace", action="store_true", help="overwrite revertChecks that are not empty")
+
+    wt = sub.add_parser("walkthrough", help="read-only walkthrough queries").add_subparsers(dest="action", required=True)
+    x = wt.add_parser("execute-after", help="print when each recovery proposal becomes executable (read-only)")
+    x.add_argument("--token", required=True, metavar="ADDR", help="the token contract address (a 0x address)")
+    x.add_argument("--chain-id", required=True, type=_chain_id, metavar="N", help="the chain id the runs were made on")
+    x.add_argument("--broadcast", required=True, action="append", metavar="RUN",
+                   help="a Walkthrough run-latest.json or run-<ms>.json (repeat for every run that sent transactions)")
+    x.add_argument("--receipt", action="append", metavar="FILE", default=[],
+                   help="the output of `cast receipt <hash> --json` (as for record walkthrough)")
 
     c = sub.add_parser("check", help="check the root README.md, every committed record and every release")
     c.add_argument("--repo", default=DEFAULT_REPO, metavar="DIR", help="repository root (default: this repository)")
@@ -185,17 +208,44 @@ def _print(lines):
 
 def _record_walkthrough(a):
     runs = [_read_json(p, "--broadcast") for p in a.broadcast]
+    receipts = [_read_json(p, "--receipt") for p in a.receipt]
 
     def build(token, chain_id):
-        entries = evidence.walkthrough_entries(runs, token, chain_id)
-        after = evidence.recovery_execute_after(runs, token, chain_id)
-        notes = [f"walkthrough: {len(entries)} steps from {len(runs)} run file(s)"]
+        left_out = evidence.walkthrough_notes(runs, token, chain_id, receipts)
+        entries = evidence.walkthrough_entries(runs, token, chain_id, receipts)
+        after = evidence.recovery_execute_after(runs, token, chain_id, receipts)
+        notes = [*left_out, f"walkthrough: {len(entries)} steps from {len(runs)} run file(s)"]
         notes += [f"{step} executeAfter {t} (from the RecoveryProposed event in its receipt)" for step, t in after.items()]
         return entries, notes
 
     code, lines = _fill(a, "walkthrough", build)
     _print(lines)
     return code
+
+
+def _utc(step, seconds):
+    try:
+        return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, OSError, ValueError):
+        raise Unusable(f"{step}: executeAfter {seconds} is not a date this tool can show") from None
+
+
+def _walkthrough_execute_after(a):
+    """Read-only: nothing is written. The proposals' `executeAfter` and the end of the wait, from the receipts."""
+    if not _ADDRESS.fullmatch(a.token):  # not echoed: a mistyped value may be a key
+        raise Unusable("--token is not a 0x address of 40 hex digits")
+    runs = [_read_json(p, "--broadcast") for p in a.broadcast]
+    receipts = [_read_json(p, "--receipt") for p in a.receipt]
+    try:
+        lines = evidence.walkthrough_notes(runs, a.token, a.chain_id, receipts)
+        after = evidence.recovery_execute_after(runs, a.token, a.chain_id, receipts)
+        last_step, last = evidence.recovery_wait(runs, a.token, a.chain_id, receipts)
+    except ValueError as exc:
+        raise Unusable(str(exc)) from None
+    lines += [f"{step} executeAfter {t} ({_utc(step, t)})" for step, t in after.items()]
+    lines.append(f"wait until {last} ({_utc(last_step, last)})")
+    _print(lines)
+    return 0
 
 
 def _record_checks(a):
@@ -266,7 +316,8 @@ def _sums_check(a):
 
 _HANDLERS = {("record", "build"): _record_build, ("record", "walkthrough"): _record_walkthrough,
              ("record", "checks"): _record_checks, ("check", None): _check, ("artefacts", "export"): _export,
-             ("artefacts", "verify"): _verify, ("sums", "write"): _sums_write, ("sums", "check"): _sums_check}
+             ("artefacts", "verify"): _verify, ("sums", "write"): _sums_write, ("sums", "check"): _sums_check,
+             ("walkthrough", "execute-after"): _walkthrough_execute_after}
 
 
 def main(argv=None, networks=NETWORKS) -> int:
