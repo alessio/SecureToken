@@ -43,6 +43,6 @@
 `artefacts/` holds `TwoFactorToken.abi.json`, `TwoFactorToken.standard-input.json`, `TwoFactorToken.bytecode.hex`, `TwoFactorToken.deployed-bytecode.hex` and `SHA256SUMS` over the other four. Check them with:
 
 ```sh
-cd releases/v0.1.0-testnet/artefacts && sha256sum --check --strict SHA256SUMS
+(cd releases/v0.1.0-testnet/artefacts && sha256sum --check --strict SHA256SUMS)
 python3 tools/deploy/deploy_tool.py artefacts verify --dir releases/v0.1.0-testnet/artefacts --solc <solc 0.8.24>
 ```

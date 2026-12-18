@@ -170,12 +170,17 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
    - `cp deploy.env.example .env` at the repository root. Never use `contracts/.env`: forge loads that file into every run, and `tools/script-dry-run` refuses to run beside it.
    - Import the deployer key into a Foundry keystore: `cast wallet import deployer --interactive`. The key is typed at a prompt, never on a command line or in a file in the repository. Set `DEPLOYER_ACCOUNT=deployer`, and set `HOLDER_ADDRESS` to the output of `cast wallet address --account deployer` (it asks for the keystore password).
    - Make the walkthrough mnemonic with `cast wallet new-mnemonic` **in a terminal that is not recorded**: it prints the phrase and the derived private keys. Put the phrase only in `.env`, then clear the scrollback.
-   - Check the phrase straight away, as "An invalid mnemonic is echoed" under Deploy says. Put the phrase alone in a file outside the repository, run `cast wallet address --mnemonic <file>`, then delete the file. **No later step `tee`s output to a file until this check passes.** If any run ever echoes the phrase (TD-003: every word is a BIP-39 word but the phrase is invalid), delete that log and the scrollback and make a new mnemonic: the logged phrase is one edit away from the real one.
+   - **`.env` is read by the shell** (`. ./.env` below), so a value with a space goes in single quotes: `WALKTHROUGH_MNEMONIC='word1 word2 ... word12'` and `TOKEN_NAME='My Token'`. Unquoted, the shell runs the second word as a command, leaves the variable unset, and can print words of the phrase (some BIP-39 words are shell commands).
    - Load the file from the repository root, then go to `contracts/`:
      ```sh
      set -a; . ./.env; set +a
      cd contracts
      ```
+   - Check the phrase straight away, on the value the shell loaded (not a second copy), as "An invalid mnemonic is echoed" under Deploy says. The phrase goes through a temporary file, never a command line. A valid phrase prints its address:
+     ```sh
+     f=$(mktemp) && printf '%s\n' "$WALKTHROUGH_MNEMONIC" > "$f" && cast wallet address --mnemonic "$f"; rm -f "$f"
+     ```
+     **No later step `tee`s output to a file until this check passes.** If any run ever echoes the phrase (TD-003: every word is a BIP-39 word but the phrase is invalid), delete that log and the scrollback and make a new mnemonic: the logged phrase is one edit away from the real one.
    - Check that no forge config variable is set, in the shell or in `.env`, in any letter case, printing names only. Both commands must print nothing, because `FOUNDRY_ETH_RPC_URL` silently overrides `--rpc-url` (TD-003):
      ```sh
      env | cut -d= -f1 | grep -i -E '^(foundry|dapp)_'
@@ -197,15 +202,16 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
    - Then build and export, so the bytecode you deploy is the released one. `diff -r` must print nothing:
      ```sh
      forge build
-     python3 ../tools/deploy/deploy_tool.py artefacts export --artifact out/TwoFactorToken.sol/TwoFactorToken.json --project . --out /tmp/v010
-     diff -r /tmp/v010 ../releases/v0.1.0-testnet/artefacts
+     out=$(mktemp -d)
+     python3 ../tools/deploy/deploy_tool.py artefacts export --artifact out/TwoFactorToken.sol/TwoFactorToken.json --project . --out "$out"
+     diff -r "$out" ../releases/v0.1.0-testnet/artefacts
      ```
 5. **Rehearse on a local fork** (optional, recommended).
    - In another terminal: `anvil --fork-url "$SEPOLIA_RPC_URL" --port 8545`. This puts the URL, with any API key in it, on that process's command line.
-   - Then run steps 6, 8 and 9 exactly as written, changing only the RPC option to `--rpc-url http://127.0.0.1:8545`.
+   - Then run the `forge script` commands of steps 6, 8 and 9 exactly as written, changing only the RPC option to `--rpc-url http://127.0.0.1:8545`.
    - The keystore signs and the derived keys sign locally. There is no impersonation and no unlocked account, and never start anvil with the real mnemonic.
    - For the wait, use `cast rpc evm_increaseTime <seconds> --rpc-url http://127.0.0.1:8545` and `cast rpc evm_mine --rpc-url http://127.0.0.1:8545`.
-   - A fork keeps chain id 11155111, so its run files and forge's recovery files go to the same `broadcast/<script>/11155111/` and `cache/<script>/11155111/` folders as the real run. **After the rehearsal and before step 6, move both folders out of the checkout**, and never pass a fork run file to `record` or `walkthrough execute-after`.
+   - A fork keeps chain id 11155111, so its run files and forge's recovery files go to the same `broadcast/<script>/11155111/` and `cache/<script>/11155111/` folders as the real run. **After the rehearsal and before step 6, move both folders out of the checkout**, together with the rehearsal's `checks-waiting.log` and `checks-waiting-cast.txt`, and never pass a fork run file to `record` or `walkthrough execute-after`.
    - The fork-signed deploy transaction is a valid Sepolia transaction at the same nonce. It is the same transaction step 6 sends, and a fork never forwards it.
 6. **Deploy** (public broadcast), with `TOKEN_NAME`, `TOKEN_SYMBOL`, `TOKEN_SUPPLY`, `RECOVERY_DELAY`, `TARGET_CHAIN_ID=11155111`, `DEPLOYER_ACCOUNT` and `HOLDER_ADDRESS` set:
    ```sh
@@ -232,7 +238,7 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
      - Wait until every transaction already sent is mined (look each hash up on Etherscan).
      - Run the same command with `--start-fresh` added. It archives the stopped run as `broadcast/Walkthrough.s.sol/11155111/run-latest.<ms>.json` and carries on from the chain.
      - Keep every run file that sent transactions: the archived `run-latest.<ms>.json` of the stopped run (forge writes no `run-<ms>.json` for a killed run) and each later `run-<ms>.json`. A run that sends nothing writes no run file.
-   - **Fetch only the receipts the tool names.** Run `walkthrough execute-after` (above) with every run file. For each transaction it reports as `has no receipt: fetch it with cast receipt <hash> --json and pass it with --receipt`, fetch that one receipt from the repository root, then run the command again with `--receipt` for each file:
+   - **Fetch only the receipts the tool names.** Run `walkthrough execute-after` (above) with every run file. For each transaction it reports as `has no receipt` (it names the `cast receipt` command to fetch it and says to pass the file with `--receipt`), fetch that one receipt from the repository root, then run the command again with `--receipt` for each file:
      ```sh
      cast receipt <hash> --json --rpc-url "$SEPOLIA_RPC_URL" > receipt-<n>.json
      ```
@@ -248,7 +254,11 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
      ```
    - Your RPC keeps no archive state (your answer to Q7 on #69: no), and the provider prunes a block's state after a short time. So repeat **each** `CHECK` line as soon as this Checks run ends, before anything else, and paste each result into `checks-waiting-cast.txt`. Do not leave it for later.
 10. **Wait** until the `wait until` time from step 8 has passed on Sepolia (at least 2 x `RECOVERY_DELAY`: 4 days with the minimum delay). Then run step 8's walkthrough command again as **run 2**. Expect `status: string "complete"`, and copy its run file aside. A run that comes too early only reports `waiting` again and sends nothing.
-11. **Checks after completion.** Run step 9's Checks command again, with its output going to `checks-complete.log`. Expect `revoked-device` in place of `early-execute`. Repeat each `CHECK` line with `cast call` immediately, as in step 9, and paste each result into `checks-complete-cast.txt`:
+11. **Checks after completion.** Run the Checks command with its own log, so that step 9's `checks-waiting.log` (the only record of `early-execute`, which cannot be repeated after run 2) is never overwritten. Expect `revoked-device` in place of `early-execute`:
+    ```sh
+    forge script script/Checks.s.sol:Checks --rpc-url "$SEPOLIA_RPC_URL" --non-interactive | tee checks-complete.log
+    ```
+    Then repeat each `CHECK` line with `cast call` immediately, as in step 9, and paste each result into `checks-complete-cast.txt`:
     ```sh
     cast call --from <from> <to> <data> --block <block> --rpc-url "$SEPOLIA_RPC_URL"
     ```
@@ -271,9 +281,9 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
       python3 tools/deploy/deploy_tool.py record checks --record deployments/sepolia/TwoFactorToken.json --log contracts/checks-waiting.log --log contracts/checks-complete.log
       ```
     - Set `verified` in the record to the explorer link. `python3 tools/deploy/deploy_tool.py check` must pass.
-    - The repository is public. Before D1.5's PR commits run files or receipts, check every file it will commit for a local path and for the RPC URL or a key. This prints only whether there is a match, and the values reach `grep` through a file descriptor, not its command line. Every line must say `clean`:
+    - The repository is public. Before D1.5's PR commits the evidence, scan the run files, the receipt files and the logs for a local path and for the RPC URL or a key, not the record or `RELEASE.md` (their explorer links contain `://`, so they would always match). Run it in the shell where `.env` is loaded: an unset variable gives an empty pattern, and every file then reports `MATCH`. It prints only whether there is a match, and the values reach `grep` through a file descriptor, not its command line. Every line must say `clean`:
       ```sh
-      for f in <files>; do if grep -q -i -E '://|/home/|/Users/|/root/|[A-Za-z]:\\' "$f" || grep -q -F -f <(printf '%s\n' "${SEPOLIA_RPC_URL#*://}" "$ETHERSCAN_API_KEY") "$f"; then echo "MATCH $f"; else echo "clean $f"; fi; done
+      for f in <run files, receipt files and logs>; do if grep -q -i -E '://|/home/|/Users/|/root/|[A-Za-z]:\\' "$f" || grep -q -F -f <(printf '%s\n' "${SEPOLIA_RPC_URL#*://}" "$ETHERSCAN_API_KEY") "$f"; then echo "MATCH $f"; else echo "clean $f"; fi; done
       ```
 13. **Hand back.** On #69, post:
     - the address, the record file and the explorer link;

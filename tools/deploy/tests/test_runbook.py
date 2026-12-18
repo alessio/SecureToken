@@ -75,11 +75,12 @@ class TestRunbook(unittest.TestCase):
         for line in scanned:
             with self.subTest(line=line):
                 for bad in FORBIDDEN:
-                    if bad == "--json" and line.startswith("cast receipt ") and not re.search(r";|&&|\|", line):
+                    if bad == "--json" and line.strip().startswith("cast receipt ") and not re.search(r";|&&|\|", line):
                         continue  # `cast receipt <hash> --json` is a cast call that prints a public receipt
                     self.assertNotIn(bad, line)
                 if "--mnemonic " in line:
-                    self.assertTrue(line.strip() == 'cast wallet address --mnemonic "$f"' or
+                    self.assertEqual(line.count("--mnemonic "), 1, line)
+                    self.assertTrue(line.strip().endswith('cast wallet address --mnemonic "$f"; rm -f "$f"') or
                                     "cast wallet address --mnemonic <file>" in line, line)
                 self.assertNotRegex(line, r"(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
                 self.assertNotRegex(line, r"://[^/\s]*@")
