@@ -56,6 +56,7 @@ class TestFileProblems(unittest.TestCase):
         self.assertEqual(problems(FIXTURES + "openzeppelin/x.sol", MIT), [])
         self.assertEqual(len(problems("tools/deploy/tests/fixtures/sourcesX/y.sol", MIT)), 1)
         self.assertEqual(len(problems("tools/deploy/tests/fixtures/x.sol", MIT)), 1)
+        self.assertEqual(len(problems("x/" + FIXTURES + "y.sol", MIT)), 1)
 
     def test_2e_binary_is_skipped(self):
         self.assertEqual(file_problems("a/x.bin", b"\0" + MIT.encode()), [])
@@ -68,6 +69,7 @@ class TestFileProblems(unittest.TestCase):
 
     def test_2f_package_json(self):
         self.assertEqual(len(problems("x/package.json", '{"license": "MIT"}')), 1)
+        self.assertEqual(len(problems("x/package.json", '{"license": null}')), 1)
         self.assertEqual(problems("x/package.json", '{"name": "x"}'), [])
         self.assertEqual(problems("x/package.json", '{"license": "CC0-1.0"}'), [])
         self.assertEqual(problems("x/package.json", '{"x": {"license": "MIT"}}'), [])
@@ -88,11 +90,13 @@ class TestLicenceFile(unittest.TestCase):
     def test_3_any_change_is_one_problem(self):
         for name, data in (("extra newline", self.data + b"\n"),
                            ("crlf", self.data.replace(b"\n", b"\r\n")),
-                           ("truncated", self.data[:-1]), ("empty", b"")):
+                           ("truncated", self.data[:-1]), ("empty", b""),
+                           ("same length, one byte changed", self.data[:-2] + b"!\n")):
             with self.subTest(name):
                 [p] = licence_file_problems(data)
                 self.assertIn(LICENCE_SHA256, p)
                 self.assertIn(str(LICENCE_SIZE), p)
+                self.assertIn(f"got {len(data)} bytes with SHA-256 {hashlib.sha256(data).hexdigest()}", p)
 
 
 if __name__ == "__main__":
