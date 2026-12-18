@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### EP-002 [decision] The reference implementation is already CC0-1.0
+- Source: #69 (owner decision, 2026-12), #87
+- Detail: The project's own files, including the reference implementation and test cases that Stage 4 copies into the proposal's assets folder, are licensed CC0 1.0 Universal from D1.4b (#87), so no relicensing step is left. The ERC text still needs its own CC0 copyright section. Third-party code in the assets, if any, keeps its licence. Check EIP-1's current wording before drafting.
+- Status: open
+
 ### EP-001 [decision] ERCs go to ethereum/ERCs, not ethereum/EIPs
 - Source: flow guide Stage 4 step 3, 2026-12-15
 - Detail: The guide says ethereum/EIPs. Standards Track ERC proposals are submitted to the ethereum/ERCs repository. Check the current EIP-1 process before submitting.

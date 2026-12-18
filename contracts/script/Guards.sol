@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: CC0-1.0
 pragma solidity ^0.8.24;
 
 /// Guards shared by the deployment scripts (D1.1, #65): the chain is a testnet or a local chain

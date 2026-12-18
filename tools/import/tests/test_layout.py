@@ -74,10 +74,13 @@ class LayoutTest(unittest.TestCase):
             with self.subTest(source=e.source):
                 self.assertEqual(e.target, expected_target(e.source))
 
-    def test_canonical_token_is_v5_with_erc1271_unchanged(self):
+    def test_canonical_token_is_v5_with_erc1271_and_only_the_licence_changed(self):
         e = self.by_target["contracts/src/TwoFactorToken.sol"]
         self.assertEqual(e.source, "foundry/src/TwoFactorToken.sol")
-        self.assertIsNone(e.change)
+        # D1.4b (#87) changed the SPDX line and nothing else, so the only reason is that spec's.
+        self.assertEqual(split_reasons(e.change), [
+            "D1.4b (#87): the licence identifier is CC0-1.0 (was MIT); "
+            "the owner licensed the project CC0-1.0 on #69. No other change."])
 
     def test_foundry_suite_and_tooling_are_imported(self):
         for name in ("test/EnrollmentTest.t.sol", "test/TwoFactorHandler.sol",

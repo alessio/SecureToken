@@ -29,7 +29,7 @@ Junk means `.DS_Store`, `__MACOSX` and AppleDouble `._*` entries anywhere in the
   "files": {
     "<repo path>": {"source": "<path in the ZIP>", "sha256": "<hex>"},
     "<repo path>": {"source": "...", "sha256": "<repo file hex>", "source_sha256": "<ZIP file hex>",
-                    "change": "S<id> (#<issue>): <what and why>"}
+                    "change": "S<id> or D<id> (#<issue>): <what and why>"}
   },
   "dropped": [
     {"reason": "<why>", "files": {"<path in the ZIP>": "<imported ZIP path it duplicates>" | null}}
@@ -52,14 +52,15 @@ When a spec deliberately changes an imported file, it updates the file's entry i
 
 ### Change reasons
 
-Each reason starts with one of two prefixes and goes on with a description of what changed and why:
+Each reason starts with one of three prefixes and goes on with a description of what changed and why:
 
 | Prefix | Used by | Allowed on |
 |---|---|---|
 | `Path fix:` | S1.1 (#3) only | `.toml`, `.md` and `.sh` files, as the first reason only |
-| `S<id> (#<issue>): `, for example `S1.1b (#19): ` | every later spec | any file type |
+| `S<id> (#<issue>): `, for example `S1.1b (#19): ` | the later specs of plan 0001 | any file type |
+| `D<id> (#<issue>): `, for example `D1.4b (#87): ` | the specs of plan 0002 | any file type |
 
-`<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`.
+A spec tag is `S<id>` (plan 0001) or `D<id>` (plan 0002). `<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`.
 
 A file changed by more than one spec keeps every reason, oldest first, joined by ` | `. A description must not contain ` | `. Two more rules keep that order (S1.2, #4):
 

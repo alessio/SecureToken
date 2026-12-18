@@ -141,6 +141,26 @@ class ReasonOrderTest(unittest.TestCase):
                 self.assertEqual(change_reason_problems("packages/e2e-js/test_v5.js", reason), [])
 
 
+class DeploymentTagTest(unittest.TestCase):
+    """D1.4b (#87), test case 1: a spec tag is `S<id>` (plan 0001) or `D<id>` (plan 0002)."""
+    SOL = "contracts/src/TwoFactorToken.sol"
+
+    def test_valid_tags(self):
+        for reason in ("D1.4b (#87): x", "D1.4 (#68): x", "S1.1b (#19): x", "S1.2 (#4): a | D1.4b (#87): b"):
+            with self.subTest(reason=reason):
+                self.assertEqual(change_reason_problems(self.SOL, reason), [])
+
+    def test_invalid_tags(self):
+        for reason in ("D (#68): x", "X1.4 (#68): x", "d1.4 (#68): x", "D1.4B (#68): x"):
+            with self.subTest(reason=reason):
+                self.assertNotEqual(change_reason_problems(self.SOL, reason), [])
+
+    def test_a_repeated_d_spec_is_reported(self):
+        [problem] = change_reason_problems(self.SOL, "D1.4b (#87): a | D1.4b (#87): b")
+        self.assertIn("repeats spec", problem)
+        self.assertIn("D1.4b", problem)
+
+
 class SplitReasonsTest(unittest.TestCase):
     def test_single_reason(self):
         self.assertEqual(split_reasons(S11B), [S11B])
