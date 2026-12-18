@@ -1,0 +1,39 @@
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">SecureToken</title>
+  <desc id="desc">A shield joining a wallet key and a device key above a verified token.</desc>
+  <defs>
+    <linearGradient id="shield" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#102B55"/>
+      <stop offset="1" stop-color="#07152F"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#35E0C0"/>
+      <stop offset="1" stop-color="#00AFA8"/>
+    </linearGradient>
+  </defs>
+  <path d="M256 24 456 100v145c0 112-78 197-200 243C134 442 56 357 56 245V100z" fill="url(#shield)"/>
+  <path d="M256 24 456 100v145c0 112-78 197-200 243C134 442 56 357 56 245V100z" fill="none" stroke="#24456F" stroke-width="8"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="18">
+    <circle cx="174" cy="174" r="57" stroke="#F5F8FC"/>
+    <path d="M174 231v104h25v-25h20v-24h-20v-23h20" stroke="#F5F8FC"/>
+    <circle cx="338" cy="174" r="57" stroke="url(#teal)"/>
+    <path d="M338 231v104h-25v-25h-20v-24h20v-23h-20" stroke="url(#teal)"/>
+  </g>
+  <g fill="#F5F8FC">
+    <path d="M145 153h58a10 10 0 0 1 10 10v35a10 10 0 0 1-10 10h-58a10 10 0 0 1-10-10v-35a10 10 0 0 1 10-10zm-4-10 61-12v13h-61z"/>
+    <circle cx="194" cy="180" r="6" fill="#102B55"/>
+  </g>
+  <g fill="none" stroke="url(#teal)" stroke-width="12" stroke-linejoin="round">
+    <rect x="319" y="139" width="38" height="70" rx="8"/>
+    <path d="M332 197h12"/>
+  </g>
+  <path d="M256 283c-39 0-70 31-70 70s31 70 70 70 70-31 70-70-31-70-70-70z" fill="#0B2144" stroke="#F5F8FC" stroke-width="13"/>
+  <path d="m225 352 21 21 43-47" fill="none" stroke="#9CF2CF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M256 423v15" stroke="#F5F8FC" stroke-width="12" stroke-linecap="round"/>
+  <g fill="#F5F8FC">
+    <path d="M195 438c0-11 27-20 61-20s61 9 61 20-27 20-61 20-61-9-61-20z"/>
+    <path d="M195 447c0 11 27 20 61 20s61-9 61-20v16c0 11-27 20-61 20s-61-9-61-20z"/>
+    <path d="M195 475c0 11 27 20 61 20s61-9 61-20v8c0 11-27 20-61 20s-61-9-61-20z"/>
+  </g>
+</svg>
