@@ -238,7 +238,7 @@ class TestYDropped(FillCase):
                 out, notes = evidence.fill_receipts(runs, [rc], TOKEN)
                 self.assertEqual([r["timestamp"] for r in out], [yf["timestamp"], later["timestamp"]])
                 self.assertEqual(ids_of(out[0]), ids_of(yf))
-                self.assertEqual(out[0]["receipts"], [rc, *yf["receipts"]])
+                self.assertEqual(out[0]["receipts"], [*yf["receipts"], rc])
                 self.assertIn(left_out(runs.index(yi) + 1, "holder-enroll", h, runs.index(yf) + 1), notes)
                 self.assertEqual(notes[-1], f"dropped: run {runs.index(yi) + 1} has no transaction left")
 
@@ -301,7 +301,8 @@ class TestDoubleInterruption(FillCase):
     def expected_notes(self, pos):
         h = y_runs()[0]["pending"][0]
         yi = y_runs()[0]
-        first = [left_out(pos["yi"], sid, tx["hash"], pos["run2"]) for sid, tx in zip(ids_of(yi), yi["transactions"])]
+        first = [left_out(pos["yi"], sid, tx["hash"], pos["run2"] if sid == "holder-enroll" else pos["run3"])
+                 for sid, tx in zip(ids_of(yi), yi["transactions"])]
         second = [left_out(pos["run2"], sid, None, pos["run3"]) for sid in ids_of(yi)[1:]]
         self.assertEqual(first[0], left_out(pos["yi"], "holder-enroll", h, pos["run2"]))
         return first + [f"dropped: run {pos['yi']} has no transaction left"] + second

@@ -262,6 +262,25 @@ def recovery_execute_after(runs: list, token: str, chain_id: int, receipts=()) -
     return _execute_after(steps, token)
 
 
+def recovery_wait(runs: list, token: str, chain_id: int, receipts=()) -> tuple:
+    """`(step, executeAfter)` of the pending proposal: the last of `recovery-propose` and `recovery-repropose` in the
+    checked steps, read from its receipt's event (#83). Refuses when no proposal is in the runs, and when the last
+    proposal was vetoed (`recovery-veto` with no `recovery-repropose`): nothing is pending then."""
+    token = _token(token)
+    steps, _ = _ordered_steps(runs, token, chain_id, receipts)
+    _check_order(steps, complete=False)
+    _check_hashes(steps)
+    after = _execute_after(steps, token)
+    if not after:
+        raise ValueError("the runs hold no recovery proposal")
+    ids = {s["id"] for s in steps}
+    if "recovery-veto" in ids and "recovery-repropose" not in ids:
+        raise ValueError("no recovery is pending: recovery-veto cancelled recovery-propose; "
+                         "the next Walkthrough run proposes again")
+    step = list(after)[-1]
+    return step, after[step]
+
+
 def walkthrough_notes(runs: list, token: str, chain_id: int, receipts=()) -> list:
     """The notes of `fill_receipts` (transactions left out because a later run sent the step again), for the CLI."""
     token = _token(token)
@@ -331,7 +350,7 @@ def _fill(runs, receipts, token) -> tuple:
         have = [k for k in range(len(work)) if _holds_receipt(work[k], h)]
         if have:
             raise ValueError(f"{where}: run {have[0] + 1} already has a receipt; a receipt is never replaced")
-        target = holders[0]
+        target = holders[-1]  # the same hash is the same signed transaction: the latest copy takes the receipt
         tx = next(t for t in work[target]["transactions"] if t.get("hash") == h)["transaction"]
         if not _same(rc["to"], tx.get("to")):
             raise ValueError(f"{where}: to {rc['to']} is not the transaction's to {tx.get('to')}")
@@ -374,7 +393,8 @@ def fill_receipts(runs: list, receipts: list, token: str) -> tuple:
     2. no hash twice;
     3. each receipt's hash is a transaction of a given run, and no given run has a receipt for it (never replaced);
     4. its `to` (and `from`, when present) is the transaction's, ignoring case;
-    5. it is added to the earliest run that holds the transaction;
+    5. it is added to the latest run (by timestamp) that holds the transaction: the same hash is the same signed
+       transaction, mined once, and rule 6 leaves out every earlier copy;
     6. each transaction that still has no receipt (its hash is null, or no receipt of its run carries it) is left out
        if a later run sent the same step with a hash, with a note, otherwise refused;
     7. a run left with no transaction is dropped, with a note.

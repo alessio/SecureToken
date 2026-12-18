@@ -239,13 +239,11 @@ def _walkthrough_execute_after(a):
     try:
         lines = evidence.walkthrough_notes(runs, a.token, a.chain_id, receipts)
         after = evidence.recovery_execute_after(runs, a.token, a.chain_id, receipts)
+        last_step, last = evidence.recovery_wait(runs, a.token, a.chain_id, receipts)
     except ValueError as exc:
         raise Unusable(str(exc)) from None
-    if not after:
-        raise Unusable("the runs hold no recovery proposal")
     lines += [f"{step} executeAfter {t} ({_utc(step, t)})" for step, t in after.items()]
-    last_step = list(after)[-1]
-    lines.append(f"wait until {after[last_step]} ({_utc(last_step, after[last_step])})")
+    lines.append(f"wait until {last} ({_utc(last_step, last)})")
     _print(lines)
     return 0
 
