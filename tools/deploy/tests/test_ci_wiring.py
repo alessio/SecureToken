@@ -37,6 +37,18 @@ class TestWiring(unittest.TestCase):
         self.assertIn("exit 1", step)
         self.assertIn("unittest discover -s tools/deploy/tests", step)
 
+    def test_deps_job_diffs_the_export_against_the_release_while_the_token_is_unchanged(self):
+        """Spec #68 test 4: a fresh export equals releases/v0.1.0-testnet/artefacts at the release's token."""
+        step = job("deps")
+        step = step[step.index("      - name: Release artefacts reproduce the build"):]
+        step = step[:step.index("      - name: forge build (enterprise)")]
+        self.assertIn("d136e621a15211cc174ab5bc606fcad23ef43c4ce86e01148cd74d568c30eb53", step)
+        self.assertIn("sha256sum contracts/src/TwoFactorToken.sol", step)
+        self.assertIn('diff -r "$out" releases/v0.1.0-testnet/artefacts', step)
+        # The diff only runs while the token still has the release's SHA-256; verify covers the rest.
+        self.assertLess(step.index("sha256sum contracts/src/TwoFactorToken.sol"), step.index("diff -r"))
+        self.assertGreater(step.index("diff -r"), step.index("artefacts verify --dir \"$out\""))
+
     def test_claude_md_lists_the_commands(self):
         text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("PYTHONPATH=tools/deploy python3 -m unittest discover -s tools/deploy/tests", text)
