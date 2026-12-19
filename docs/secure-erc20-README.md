@@ -2,7 +2,7 @@
 
 An ERC20 token where every account starts **Locked**. A Locked account can receive tokens but cannot spend them. An account activates by **enrolling**: its wallet key submits the transaction, and a new device key signs the roles. Enrolled accounts spend only with a device signature, and a lost device is recovered through a guardian with a delay and a bounded veto.
 
-**Status: research code, not audited.** Do not deploy with real value without an independent audit.
+**Status: research code, not audited, testnet only.** Do not deploy with real value without an independent audit.
 
 ## Contents
 
@@ -109,7 +109,7 @@ Mutation list: E1 enroll without device signature, E2 guardian equal to account 
 - **The deployer is the initial holder.** It must enroll before it can distribute the supply through `secureTransfer`.
 - **Test strength.** Enrollment tests check that a call reverts, not which error fires. The mutation runs compensate in part.
 - The fuzzer's model and the invariants encode the author's reading of the design. A wrong assumption in the spec would not be caught.
-- An authenticator must be an EOA. A contract wallet cannot validate as the device without an ERC-1271 path.
+- An authenticator may be an externally owned account or a contract that implements ERC-1271 isValidSignature. Contract authenticators and EIP-7702 delegation are open questions (#7, DF-001).
 
 ## Image credit
 

@@ -117,6 +117,13 @@ jobs:
           out="$RUNNER_TEMP/artefacts"
           python3 tools/deploy/deploy_tool.py artefacts export --artifact contracts/out/TwoFactorToken.sol/TwoFactorToken.json --project contracts --out "$out"
           python3 tools/deploy/deploy_tool.py artefacts verify --dir "$out" --solc "$solc"
+          # D1.4 (#68): while the token is the release's, the fresh export equals the committed release.
+          # A release is pinned to its own commit, so once the token changes only `verify` below applies.
+          token=$(sha256sum contracts/src/TwoFactorToken.sol | cut -d' ' -f1)
+          echo "sha256sum contracts/src/TwoFactorToken.sol: $token"
+          if [ "$token" = "d136e621a15211cc174ab5bc606fcad23ef43c4ce86e01148cd74d568c30eb53" ]; then
+            diff -r "$out" releases/v0.1.0-testnet/artefacts
+          fi
           for d in releases/*/artefacts/; do
             case "$d" in releases/_template/*) continue ;; esac
             if [ -n "$(find "$d" -mindepth 1 ! -name .gitkeep -print -quit)" ]; then

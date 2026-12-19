@@ -158,3 +158,137 @@ forge script script/Checks.s.sol:Checks --rpc-url http://127.0.0.1:8545 --non-in
 ```
 
 There is no `--broadcast`, `--unlocked` or `--sender`. Never add `--json`, `--debug`, `--dump` or `--decode-internal` (see the warning under the walkthrough). The Sepolia commands (run `Checks` once while waiting and once after completion, `tee` the log, then repeat each line with `cast call`) are the D1.4 runbook's, not this README's. CI runs the same flow through `tools/script-dry-run` (`checks.dryrun.test.cjs`).
+
+## Sepolia: the owner's steps
+
+D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is the owner's: a thread never runs one** (no tag, no broadcast, no verification; `skills/development-flow`, owner-only actions). Each step says the command, what to expect and what to paste back to #69. Run commands from `contracts/` unless a step says the repository root. The three `forge script` commands are, flag for flag, the ones `tools/script-dry-run` runs in CI on the keystore path (`signer.dryrun.test.cjs`, test 1), apart from the differences recorded there: `--rpc-url`, the `--account` value (a keystore name here, a file there) and `--password-file` (CI only: here you type the keystore password at forge's prompt, and never pass it as an argument). `tools/deploy/tests/test_runbook.py` checks this section.
+
+1. **Before you start.**
+   - Install Foundry v1.9.0 (`foundryup --install v1.9.0`; `forge --version` shows commit 6056c58), Node from `.nvmrc` with `npm ci` at the repository root, and Python 3.
+   - Confirm on #69 that Sepolia is still supported for the planned window (TD-002), and that at least 0.1 Sepolia ETH is on the deployer.
+2. **Secrets stay local.**
+   - `cp deploy.env.example .env` at the repository root. Never use `contracts/.env`: forge loads that file into every run, and `tools/script-dry-run` refuses to run beside it.
+   - Import the deployer key into a Foundry keystore: `cast wallet import deployer --interactive`. The key is typed at a prompt, never on a command line or in a file in the repository. Set `DEPLOYER_ACCOUNT=deployer`, and set `HOLDER_ADDRESS` to the output of `cast wallet address --account deployer` (it asks for the keystore password).
+   - Make the walkthrough mnemonic with `cast wallet new-mnemonic` **in a terminal that is not recorded**: it prints the phrase and the derived private keys. Put the phrase only in `.env`, then clear the scrollback.
+   - **`.env` is read by the shell** (`. ./.env` below), so a value with a space goes in single quotes: `WALKTHROUGH_MNEMONIC='word1 word2 ... word12'` and `TOKEN_NAME='My Token'`. Unquoted, the shell runs the second word as a command, leaves the variable unset, and can print words of the phrase (some BIP-39 words are shell commands).
+   - Load the file from the repository root, then go to `contracts/`:
+     ```sh
+     set -a; . ./.env; set +a
+     cd contracts
+     ```
+   - Check the phrase straight away, on the value the shell loaded (not a second copy), as "An invalid mnemonic is echoed" under Deploy says. The phrase goes through a temporary file, never a command line. A valid phrase prints its address:
+     ```sh
+     f=$(mktemp) && printf '%s\n' "$WALKTHROUGH_MNEMONIC" > "$f" && cast wallet address --mnemonic "$f"; rm -f "$f"
+     ```
+     **No later step `tee`s output to a file until this check passes.** If any run ever echoes the phrase (TD-003: every word is a BIP-39 word but the phrase is invalid), delete that log and the scrollback and make a new mnemonic: the logged phrase is one edit away from the real one.
+   - Check that no forge config variable is set, in the shell or in `.env`, in any letter case, printing names only. Both commands must print nothing, because `FOUNDRY_ETH_RPC_URL` silently overrides `--rpc-url` (TD-003):
+     ```sh
+     env | cut -d= -f1 | grep -i -E '^(foundry|dapp)_'
+     cut -d= -f1 ../.env | grep -i -E '^[[:space:]]*(export[[:space:]]+)?(foundry|dapp)_'
+     ```
+3. **Never do this.**
+   - Never add `--json`, `--format-json`, `--debug`, `--dump` or `--decode-internal` to a `forge script` command (TD-003: the JSON trace prints the mnemonic and the derived keys, and `--decode-internal` prints internal-call arguments, keys included).
+   - Never use `--sig`: raw calldata can call `Walkthrough.advance`, which takes the mnemonic, and the trace would print it.
+   - Never pass `--private-key`, `--mnemonic`, `--etherscan-api-key` or `--password` on a command line: it ends up in your shell history.
+   - The dry-run helper refuses all of these, and the commands in this section are the only ones to run.
+   - Never paste `.env`, anything under `contracts/cache/` (it holds the RPC URL) or terminal output from step 2 anywhere. `contracts/broadcast/` holds only public data, but it is gitignored: copy the files D1.5 needs into its PR.
+4. **Check out the release.**
+   - Tag the merge commit of the release PR with a plain annotated tag (your answer to Q1 on #69), then push it:
+     ```sh
+     git tag -a v0.1.0-testnet <sha> -m "v0.1.0-testnet"
+     git push origin v0.1.0-testnet
+     ```
+   - Deploy only from `git checkout v0.1.0-testnet`, with `git status --porcelain` empty.
+   - Then build and export, so the bytecode you deploy is the released one. `diff -r` must print nothing:
+     ```sh
+     forge build
+     out=$(mktemp -d)
+     python3 ../tools/deploy/deploy_tool.py artefacts export --artifact out/TwoFactorToken.sol/TwoFactorToken.json --project . --out "$out"
+     diff -r "$out" ../releases/v0.1.0-testnet/artefacts
+     ```
+5. **Rehearse on a local fork** (optional, recommended).
+   - In another terminal: `anvil --fork-url "$SEPOLIA_RPC_URL" --port 8545`. This puts the URL, with any API key in it, on that process's command line.
+   - Then run the `forge script` commands of steps 6, 8 and 9 exactly as written, changing only the RPC option to `--rpc-url http://127.0.0.1:8545`.
+   - The keystore signs and the derived keys sign locally. There is no impersonation and no unlocked account, and never start anvil with the real mnemonic.
+   - For the wait, use `cast rpc evm_increaseTime <seconds> --rpc-url http://127.0.0.1:8545` and `cast rpc evm_mine --rpc-url http://127.0.0.1:8545`.
+   - A fork keeps chain id 11155111, so its run files and forge's recovery files go to the same `broadcast/<script>/11155111/` and `cache/<script>/11155111/` folders as the real run. **After the rehearsal and before step 6, move both folders out of the checkout**, together with the rehearsal's `checks-waiting.log` and `checks-waiting-cast.txt`, and never pass a fork run file to `record` or `walkthrough execute-after`.
+   - The fork-signed deploy transaction is a valid Sepolia transaction at the same nonce. It is the same transaction step 6 sends, and a fork never forwards it.
+6. **Deploy** (public broadcast), with `TOKEN_NAME`, `TOKEN_SYMBOL`, `TOKEN_SUPPLY`, `RECOVERY_DELAY`, `TARGET_CHAIN_ID=11155111`, `DEPLOYER_ACCOUNT` and `HOLDER_ADDRESS` set:
+   ```sh
+   forge script script/Deploy.s.sol:Deploy --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
+   ```
+   Type the keystore password at `Enter keystore password:`. Expect the `TwoFactorToken <address> chain 11155111 ...` line and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. Keep `broadcast/Deploy.s.sol/11155111/run-latest.json`.
+7. **Verify on Etherscan** (`ETHERSCAN_API_KEY` comes from the environment, never from a flag):
+   ```sh
+   forge verify-contract <address> src/TwoFactorToken.sol:TwoFactorToken --chain sepolia --constructor-args "$(cast abi-encode 'constructor(string,string,uint256,uint256)' "$TOKEN_NAME" "$TOKEN_SYMBOL" "$TOKEN_SUPPLY" "$RECOVERY_DELAY")" --watch
+   ```
+   Expect `Pass - Verified`. The explorer link is `https://sepolia.etherscan.io/address/<address>#code`.
+8. **Walkthrough, run 1**, with `TOKEN_ADDRESS=<address>` and `WALKTHROUGH_MNEMONIC` set:
+   ```sh
+   forge script script/Walkthrough.s.sol:Walkthrough --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
+   ```
+   - Expect `status: string "waiting"`. Copy `broadcast/Walkthrough.s.sol/11155111/run-<ms>.json` aside.
+   - Then read the end of the wait from the receipts, from the repository root and with no mnemonic. Pass every run file that sent transactions (and, as below, a `--receipt` for each receipt the tool asks for):
+     ```sh
+     python3 tools/deploy/deploy_tool.py walkthrough execute-after --token "$TOKEN_ADDRESS" --chain-id 11155111 --broadcast <run file> [--broadcast <run file> ...] [--receipt <file> ...]
+     ```
+     It prints each proposal's `executeAfter` and then `wait until <unix> (<UTC>)`: the `executeAfter` of the pending proposal, from the `RecoveryProposed` event in its receipt. The `resume after` / `resumeAt` in forge's output is the simulation's clock and can be minutes early on Sepolia, so do not use it.
+   - If it exits 2 with `error: no recovery is pending: recovery-veto cancelled recovery-propose; the next Walkthrough run proposes again`, the runs stopped between the veto and the new proposal. Run the walkthrough command again (with `--start-fresh` if forge refuses, as below), then run the command above again. It never prints a wrong wait.
+   - **If a run stops part-way** (an RPC error, a closed terminal), the same command is refused with "previous broadcast has unfinished operations". Then:
+     - Wait until every transaction already sent is mined (look each hash up on Etherscan).
+     - Run the same command with `--start-fresh` added. It archives the stopped run as `broadcast/Walkthrough.s.sol/11155111/run-latest.<ms>.json` and carries on from the chain.
+     - Keep every run file that sent transactions: the archived `run-latest.<ms>.json` of the stopped run (forge writes no `run-<ms>.json` for a killed run) and each later `run-<ms>.json`. A run that sends nothing writes no run file.
+   - **Fetch only the receipts the tool names.** Run `walkthrough execute-after` (above) with every run file. For each transaction it reports as `has no receipt` (it names the `cast receipt` command to fetch it and says to pass the file with `--receipt`), fetch that one receipt from the repository root, then run the command again with `--receipt` for each file:
+     ```sh
+     cast receipt <hash> --json --rpc-url "$SEPOLIA_RPC_URL" > receipt-<n>.json
+     ```
+     Do not fetch others: a transaction that was dropped and sent again by a later run is left out (the tool prints `left out: ...`), and a receipt for it is refused ("already has a receipt"), even though `cast receipt` finds one. Keep the receipt files for step 12.
+9. **Checks while waiting**, with `TOKEN_ADDRESS`, `TARGET_CHAIN_ID=11155111`, `WALKTHROUGH_MNEMONIC` and `HOLDER_ADDRESS` set, and only after step 2's mnemonic check passed:
+   ```sh
+   forge script script/Checks.s.sol:Checks --rpc-url "$SEPOLIA_RPC_URL" --non-interactive | tee checks-waiting.log
+   ```
+   - There is no `--broadcast` and no account. Expect `passed` to be `locked-transfer two-factor-required replay expired collision-enroll collision-recovery early-execute`.
+   - **Right away**, repeat each `CHECK` line. Each one must fail with the selector of its `<ErrorName>` (`cast sig "<ErrorName>()"`). Every line carries `block`, `from`, `to` and `data`, so no tool is needed:
+     ```sh
+     cast call --from <from> <to> <data> --block <block> --rpc-url "$SEPOLIA_RPC_URL"
+     ```
+   - Your RPC keeps no archive state (your answer to Q7 on #69: no), and the provider prunes a block's state after a short time. So repeat **each** `CHECK` line as soon as this Checks run ends, before anything else, and paste each result into `checks-waiting-cast.txt`. Do not leave it for later.
+10. **Wait** until the `wait until` time from step 8 has passed on Sepolia (at least 2 x `RECOVERY_DELAY`: 4 days with the minimum delay). Then run step 8's walkthrough command again as **run 2**. Expect `status: string "complete"`, and copy its run file aside. A run that comes too early only reports `waiting` again and sends nothing.
+11. **Checks after completion.** Run the Checks command with its own log, so that step 9's `checks-waiting.log` (the only record of `early-execute`, which cannot be repeated after run 2) is never overwritten. Expect `revoked-device` in place of `early-execute`:
+    ```sh
+    forge script script/Checks.s.sol:Checks --rpc-url "$SEPOLIA_RPC_URL" --non-interactive | tee checks-complete.log
+    ```
+    Then repeat each `CHECK` line with `cast call` immediately, as in step 9, and paste each result into `checks-complete-cast.txt`:
+    ```sh
+    cast call --from <from> <to> <data> --block <block> --rpc-url "$SEPOLIA_RPC_URL"
+    ```
+    **Then delete forge's cache for this chain.** After this last Sepolia run, and only once no run needs `--resume` or `--start-fresh` again, run from `contracts/`:
+    ```sh
+    rm -rf cache/Deploy.s.sol/11155111 cache/Walkthrough.s.sol/11155111 cache/Checks.s.sol/11155111
+    ```
+    Forge's recovery files and the `--start-fresh` archives under `contracts/cache` store the RPC URL, which on Sepolia usually carries the provider's key. Never share, paste or commit anything under `contracts/cache` (it is gitignored). The run files under `contracts/broadcast/` hold no URL and are kept for step 12.
+12. **Record and evidence** (no network), from the repository root:
+    - Record the build. The commit comes from the tag, not from `HEAD`:
+      ```sh
+      python3 tools/deploy/deploy_tool.py record build --broadcast contracts/broadcast/Deploy.s.sol/11155111/run-latest.json --artifact contracts/out/TwoFactorToken.sol/TwoFactorToken.json --network sepolia --release v0.1.0-testnet --commit "$(git rev-parse 'v0.1.0-testnet^{commit}')" --out deployments/sepolia/TwoFactorToken.json
+      ```
+    - Record the walkthrough, with every run file that sent transactions and the receipt files from step 8. This works however the runs were interrupted, including one transaction pending in two stopped runs. It prints both `executeAfter` values and any left-out transaction:
+      ```sh
+      python3 tools/deploy/deploy_tool.py record walkthrough --record deployments/sepolia/TwoFactorToken.json --broadcast <run file> [--broadcast <run file> ...] [--receipt <file> ...]
+      ```
+    - Record the checks. It prints the same `cast call` lines for the record:
+      ```sh
+      python3 tools/deploy/deploy_tool.py record checks --record deployments/sepolia/TwoFactorToken.json --log contracts/checks-waiting.log --log contracts/checks-complete.log
+      ```
+    - Set `verified` in the record to the explorer link. `python3 tools/deploy/deploy_tool.py check` must pass.
+    - The repository is public. Before D1.5's PR commits the evidence, scan the run files, the receipt files and the logs for a local path and for the RPC URL or a key, not the record or `RELEASE.md` (their explorer links contain `://`, so they would always match). Run it in the shell where `.env` is loaded: an unset variable gives an empty pattern, and every file then reports `MATCH`. It prints only whether there is a match, and the values reach `grep` through a file descriptor, not its command line. Every line must say `clean`:
+      ```sh
+      for f in <run files, receipt files and logs>; do if grep -q -i -E '://|/home/|/Users/|/root/|[A-Za-z]:\\' "$f" || grep -q -F -f <(printf '%s\n' "${SEPOLIA_RPC_URL#*://}" "$ETHERSCAN_API_KEY") "$f"; then echo "MATCH $f"; else echo "clean $f"; fi; done
+      ```
+13. **Hand back.** On #69, post:
+    - the address, the record file and the explorer link;
+    - the `executeAfter` values `record walkthrough` printed, and any left-out transaction it reported;
+    - that each `cast call` reverted as listed in steps 9 and 11 (the two `*-cast.txt` files);
+    - that step 11 deleted the cache folders.
+
+    A thread then opens D1.5's PR with the record and the filled `RELEASE.md`, and ticks #61's exit criteria.

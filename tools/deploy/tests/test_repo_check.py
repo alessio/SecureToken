@@ -157,5 +157,39 @@ class TestRootReadme(RepoCase):
         self.assertEqual(self.problems(), [])
 
 
+ROOT = Path(__file__).resolve().parents[3]
+SHADOW = "GitHub shows it in place of the root README.md"
+
+
+class TestGithubReadme(RepoCase):
+    """Spec #68 test 1: a README directly in .github/ would hide the root README on GitHub."""
+
+    def test_readme_names_in_dot_github(self):
+        for name in ("README.md", "readme.rst", "README", "Readme.txt", "readme"):
+            with self.subTest(name=name):
+                write(self.repo / ".github" / name, "x\n")
+                self.assertEqual(self.problems(), [f".github/{name}: {SHADOW}"])
+                (self.repo / ".github" / name).unlink()
+
+    def test_other_files_are_fine(self):
+        write(self.repo / ".github" / "workflows" / "README.md", "x\n")
+        write(self.repo / "docs" / "README.md", "x\n")
+        write(self.repo / ".github" / "CONTRIBUTING.md", "x\n")
+        write(self.repo / ".github" / "readmes.md", "x\n")
+        write(self.repo / ".github" / "notreadme", "x\n")
+        self.assertEqual(self.problems(), [])
+
+    def test_symlink_gives_the_symlink_problem(self):
+        real = self.repo / "elsewhere.md"
+        write(real, "x\n")
+        (self.repo / ".github").mkdir()
+        (self.repo / ".github" / "README.md").symlink_to(real)
+        self.assertEqual(self.problems(),
+                         [".github/README.md: is a symlink; symlinks are not followed"])
+
+    def test_the_real_repository_gives_none(self):
+        self.assertEqual(repo_problems(str(ROOT)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

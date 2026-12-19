@@ -1,4 +1,4 @@
-"""The repository-wide check: the root README.md, every deployment record and every release.
+"""The repository-wide check: the root README.md, no README in .github/, every deployment record and every release.
 
 Nothing is read through a symlink: a link anywhere in the walk is reported as a problem.
 """
@@ -96,6 +96,21 @@ def _readme_problems(repo_root):
     return _notice_problems(path, "README.md")
 
 
+def _github_readme_problems(repo_root):
+    """A README directly in .github/ is shown by GitHub in place of the root README.md."""
+    base = os.path.join(repo_root, ".github")
+    if is_link(base) or not os.path.isdir(base):
+        return [link] if (link := _link(base, ".github")) else []
+    problems = []
+    for name in _entries(base):
+        lower = name.lower()
+        if lower != "readme" and not lower.startswith("readme."):
+            continue
+        link = _link(os.path.join(base, name), f".github/{name}")
+        problems.append(link or f".github/{name}: GitHub shows it in place of the root README.md")
+    return problems
+
+
 def _release_problems(repo_root):
     base = os.path.join(repo_root, "releases")
     link = _link(base, "releases")
@@ -137,7 +152,7 @@ def repo_problems(repo_root: str, networks: dict = NETWORKS) -> list:
     `networks` is for tests only (a test network for chain 31337); the CLI never changes it.
     """
     problems = []
-    for check in (_readme_problems, lambda root: _deployment_problems(root, networks), _release_problems):
+    for check in (_readme_problems, _github_readme_problems, lambda root: _deployment_problems(root, networks), _release_problems):
         try:
             problems += check(repo_root)
         except OSError as exc:

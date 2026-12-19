@@ -37,6 +37,30 @@ class TestWiring(unittest.TestCase):
         self.assertIn("exit 1", step)
         self.assertIn("unittest discover -s tools/deploy/tests", step)
 
+    def test_deps_job_diffs_the_export_against_the_release_while_the_token_is_unchanged(self):
+        """Spec #68 test 4: a fresh export equals releases/v0.1.0-testnet/artefacts at the release's token.
+
+        The block is asserted verbatim and contiguous, so an inverted guard, `|| true`, a commented-out diff,
+        a removed hash echo (the log line RELEASE.md cites) or a hard-coded hash each fail.
+        """
+        step = job("deps")
+        step = step[step.index("      - name: Release artefacts reproduce the build"):]
+        step = step[:step.index("      - name: forge build (enterprise)")]
+        block = (
+            "          token=$(sha256sum contracts/src/TwoFactorToken.sol | cut -d' ' -f1)\n"
+            '          echo "sha256sum contracts/src/TwoFactorToken.sol: $token"\n'
+            '          if [ "$token" = "d136e621a15211cc174ab5bc606fcad23ef43c4ce86e01148cd74d568c30eb53" ]; then\n'
+            '            diff -r "$out" releases/v0.1.0-testnet/artefacts\n'
+            "          fi\n")
+        self.assertIn(block, step + "\n")
+        diffs = [line for line in step.splitlines() if "diff -r" in line]
+        self.assertEqual(len(diffs), 1)
+        self.assertFalse(diffs[0].lstrip().startswith("#"))
+        self.assertFalse(diffs[0].rstrip().endswith("|| true"))
+        # The diff comes after the fresh export is verified, and before the loop over committed releases.
+        self.assertLess(step.index('artefacts verify --dir "$out"'), step.index(block))
+        self.assertLess(step.index(block), step.index("for d in releases/*/artefacts/; do"))
+
     def test_claude_md_lists_the_commands(self):
         text = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("PYTHONPATH=tools/deploy python3 -m unittest discover -s tools/deploy/tests", text)

@@ -227,7 +227,7 @@ class NoPackageLocalLookupsTest(unittest.TestCase):
 
 
 class S12ScopeTest(unittest.TestCase):
-    """Test case 12: the entries with an S1.2 reason are exactly the 15 listed files."""
+    """Test case 12: the entries with an S1.2 reason are exactly the 15 listed files (later reasons may follow)."""
 
     @classmethod
     def setUpClass(cls):
@@ -250,9 +250,10 @@ class S12ScopeTest(unittest.TestCase):
             with self.subTest(target=target):
                 reasons = self.reasons(target)
                 self.assertTrue(reasons, "the entry has no change reason")
-                self.assertEqual(reasons[:-1], earlier)
-                self.assertTrue(reasons[-1].startswith(S12_TAG), reasons[-1])
+                # Later specs (for example D1.4, #68) may append their own reasons after the S1.2 one.
                 self.assertEqual(sum(r.startswith(S12_TAG) for r in reasons), 1)
+                position = next(i for i, r in enumerate(reasons) if r.startswith(S12_TAG))
+                self.assertEqual(reasons[:position], earlier)
 
     def test_each_listed_file_keeps_its_source_hash(self):
         for target, (source_sha256, _) in sorted(BEFORE_S12.items()):
