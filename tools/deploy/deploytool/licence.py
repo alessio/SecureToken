@@ -22,8 +22,9 @@ def spdx_ids(text: str) -> list:
     for line in text.split("\n"):
         if _SPDX in line:
             rest = line.split(_SPDX, 1)[1].strip()
-            if rest.endswith("*/"):
-                rest = rest[:-2].strip()
+            for closer in ("*/", "-->"):
+                if rest.endswith(closer):
+                    rest = rest[:-len(closer)].strip()
             ids.append(rest)
     return ids
 
