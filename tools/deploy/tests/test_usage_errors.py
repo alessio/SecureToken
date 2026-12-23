@@ -1,0 +1,95 @@
+"""Bug #90: a usage error never prints what was typed, because a mistyped option can be followed by a secret."""
+import subprocess
+import sys
+import unittest
+
+from tests.helpers import SCRIPT
+
+VALUE = "0x" + "5ec7e7" * 10 + "abcd"
+HIDDEN = "error: unrecognised argument (not shown)"
+# Every subcommand with its required arguments, so that parsing gets as far as the argument it does not know.
+VALID = {
+    ("record", "build"): ["--broadcast", "b", "--artifact", "a", "--network", "n", "--release", "r", "--commit", "c"],
+    ("record", "walkthrough"): ["--record", "r", "--broadcast", "b"],
+    ("record", "checks"): ["--record", "r", "--log", "l"],
+    ("walkthrough", "execute-after"): ["--token", "0x" + "1" * 40, "--chain-id", "1", "--broadcast", "b"],
+    ("check",): [],
+    ("artefacts", "export"): ["--artifact", "a", "--project", "p", "--out", "o"],
+    ("artefacts", "verify"): ["--dir", "d", "--solc", "s"],
+    ("sums", "write"): ["d"],
+    ("sums", "check"): ["d"],
+}
+
+
+def run(*args):
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+
+
+class TestUsageErrors(unittest.TestCase):
+    def assert_hidden(self, args, *typed):
+        r = run(*args)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertEqual(r.stdout, "")
+        for text in (VALUE, *typed):
+            self.assertNotIn(text, r.stderr)
+        self.assertIn("usage: deploy_tool.py", r.stderr)
+        self.assertIn(HIDDEN, r.stderr)
+
+    def test_the_table_covers_every_subcommand(self):
+        from deploytool.cli import _HANDLERS
+        self.assertEqual({tuple(p for p in key if p) for key in _HANDLERS}, set(VALID))
+
+    def test_an_unknown_option_and_its_value_are_not_shown(self):
+        for cmd, valid in VALID.items():
+            for typed in (["--tokne", VALUE], [f"--tokne={VALUE}"]):
+                with self.subTest(cmd=cmd, typed=len(typed)):
+                    self.assert_hidden([*cmd, *valid, *typed], "tokne")
+
+    def test_a_stray_positional_is_not_shown(self):
+        for cmd, valid in VALID.items():
+            with self.subTest(cmd=cmd):
+                self.assert_hidden([*cmd, *valid, VALUE])
+
+    def test_an_unknown_subcommand_is_not_shown(self):
+        for group in ([], ["record"], ["walkthrough"], ["artefacts"], ["sums"]):
+            with self.subTest(group=group):
+                self.assert_hidden([*group, VALUE])
+
+    def test_a_value_given_to_a_flag_is_not_shown(self):
+        for cmd in (("record", "walkthrough"), ("record", "checks")):
+            with self.subTest(cmd=cmd):
+                self.assert_hidden([*cmd, *VALID[cmd], f"--replace={VALUE}"])
+        self.assert_hidden(["check", f"--help={VALUE}"])
+        self.assert_hidden(["check", f"-h{VALUE}"])
+
+    def test_an_abbreviated_option_is_unknown(self):
+        cmd = ("record", "walkthrough")
+        self.assert_hidden([*cmd, *VALID[cmd], f"--re={VALUE}"])  # more than one option starts with --re
+        self.assert_hidden(["check", "--r", VALUE])  # only --repo does
+        self.assert_hidden(["check", f"--rep={VALUE}"])
+
+    def test_missing_arguments_are_still_named_without_what_was_typed(self):
+        r = run("walkthrough", "execute-after", "--tokne", VALUE)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("the following arguments are required: --token, --chain-id, --broadcast", r.stderr)
+        self.assertNotIn(VALUE, r.stderr)
+        self.assertNotIn("tokne", r.stderr)
+
+    def test_messages_without_typed_text_are_kept(self):
+        r = run("check", "--repo")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("argument --repo: expected one argument", r.stderr)
+        r = run("walkthrough", "execute-after", "--token", "t", "--chain-id", VALUE, "--broadcast", "b")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("argument --chain-id: not a chain id (decimal digits only)", r.stderr)
+        self.assertNotIn(VALUE, r.stderr)
+
+    def test_typed_text_that_imitates_a_kept_message_is_not_shown(self):
+        for tail in ("argument --repo: expected one argument", "\nargument --repo: expected one argument"):
+            self.assert_hidden(["check", VALUE + tail])
+            self.assert_hidden(["record", "walkthrough", *VALID[("record", "walkthrough")],
+                                f"--replace={VALUE}: expected one argument"])
+
+
+if __name__ == "__main__":
+    unittest.main()
