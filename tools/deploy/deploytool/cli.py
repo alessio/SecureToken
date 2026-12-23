@@ -54,6 +54,14 @@ class _Parser(argparse.ArgumentParser):
     def __init__(self, **kwargs):
         super().__init__(**{**kwargs, "allow_abbrev": False})
 
+    def parse_args(self, args=None, namespace=None):
+        """Also refuses a value that starts with "-": argparse reads an unknown option with a space in it as a value."""
+        found = super().parse_args(args, namespace)
+        for value in vars(found).values():
+            if any(str(v).startswith("-") for v in (value if isinstance(value, list) else [value])):
+                self.error("a value starts with -")  # not a safe message, so it is replaced
+        return found
+
     def error(self, message):
         super().error(message if _SAFE_USAGE_ERROR.fullmatch(message) else "unrecognised argument (not shown)")
 
