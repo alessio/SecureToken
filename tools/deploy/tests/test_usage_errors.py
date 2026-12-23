@@ -1,8 +1,11 @@
 """Bug #90: a usage error never prints what was typed, because a mistyped option can be followed by a secret."""
+import contextlib
+import io
 import subprocess
 import sys
 import unittest
 
+from deploytool.cli import _HANDLERS, _parser
 from tests.helpers import SCRIPT
 
 VALUE = "0x" + "5ec7e7" * 10 + "abcd"
@@ -36,7 +39,6 @@ class TestUsageErrors(unittest.TestCase):
         self.assertIn(HIDDEN, r.stderr)
 
     def test_the_table_covers_every_subcommand(self):
-        from deploytool.cli import _HANDLERS
         self.assertEqual({tuple(p for p in key if p) for key in _HANDLERS}, set(VALID))
 
     def test_an_unknown_option_and_its_value_are_not_shown(self):
@@ -44,6 +46,30 @@ class TestUsageErrors(unittest.TestCase):
             for typed in (["--tokne", VALUE], [f"--tokne={VALUE}"]):
                 with self.subTest(cmd=cmd, typed=len(typed)):
                     self.assert_hidden([*cmd, *valid, *typed], "tokne")
+
+    def test_an_unknown_option_with_spaces_in_its_value_is_not_shown(self):
+        """argparse reads these as plain values, so they can take the place of DIR or of an option's value."""
+        phrase = "zebra1 zebra2 zebra3"
+        for typed in (f"--tokne={phrase}", f"--tokne {phrase}", f"-t={phrase}"):
+            for cmd, valid in VALID.items():
+                values = [i for i, arg in enumerate(valid) if not arg.startswith("--")]
+                lines = [[*valid, typed]] + [[*valid[:i], typed, *valid[i + 1:]] for i in values]
+                if cmd == ("check",):
+                    lines.append(["--repo", typed])
+                for args in lines:
+                    with self.subTest(cmd=cmd, args=args):
+                        r = run(*cmd, *args)
+                        self.assertEqual(r.returncode, 2, r.stdout)
+                        for text in ("zebra", "tokne", "-t="):
+                            self.assertNotIn(text, r.stdout + r.stderr)
+
+    def test_a_message_that_is_not_on_the_list_is_not_shown(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+            _parser().error(f"a new message: {VALUE}")
+        self.assertEqual(caught.exception.code, 2)
+        self.assertNotIn(VALUE, err.getvalue())
+        self.assertIn(HIDDEN, err.getvalue())
 
     def test_a_stray_positional_is_not_shown(self):
         for cmd, valid in VALID.items():
@@ -59,7 +85,9 @@ class TestUsageErrors(unittest.TestCase):
         for cmd in (("record", "walkthrough"), ("record", "checks")):
             with self.subTest(cmd=cmd):
                 self.assert_hidden([*cmd, *VALID[cmd], f"--replace={VALUE}"])
-        self.assert_hidden(["check", f"--help={VALUE}"])
+        for cmd in VALID:
+            with self.subTest(cmd=cmd):
+                self.assert_hidden([*cmd, f"--help={VALUE}"])
         r = run("check", f"-h{VALUE}")  # argparse shows the help here, so only the output matters
         self.assertNotIn(VALUE, r.stdout + r.stderr)
 
