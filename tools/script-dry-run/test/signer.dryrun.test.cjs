@@ -554,7 +554,7 @@ test('13 cast does not run from the shared temporary folder: a planted cast is n
   }
 });
 
-test('14 the defensive branches: chain-id shape, redirects, a silent RPC, cast failures, cast stderr, the .env order', async () => {
+test('14 the defensive branches: chain-id shape, redirects, a silent RPC, cast failures, cast stderr, the .env order', { timeout: 30000 }, async () => {
   const dir = freshDir('defensive');
   const signer = { keystore: path.join(dir, 'ks'), passwordFile: path.join(dir, 'pw') };
   for (const f of Object.values(signer)) fs.writeFileSync(f, 'x');
@@ -574,7 +574,10 @@ test('14 the defensive branches: chain-id shape, redirects, a silent RPC, cast f
   const silent = http.createServer((req) => { req.resume(); });
   servers.push(silent);
   await new Promise((r) => silent.listen(0, '127.0.0.1', r));
+  const t0 = Date.now();
   await assert.rejects(go(`http://127.0.0.1:${silent.address().port}`), /did not answer/);
+  const elapsed = Date.now() - t0;
+  assert.ok(elapsed < 20000, `silent RPC took ${elapsed} ms, expected the 10 s fetch timeout`);
   assert.equal(forge.argv(), null, 'forge never started');
 
   // cast: a non-zero exit after printing a dev address, and output that is not an address
@@ -601,4 +604,57 @@ test('14 the defensive branches: chain-id shape, redirects, a silent RPC, cast f
   await assert.rejects(go(rpcUrl, { projectDir: project, castBin: otherCast.bin }), /not one of the public dev accounts/);
   await assert.rejects(go(rpcUrl, { projectDir: project }), /\.env exists/);
   assert.equal(forge.argv(), null, 'forge never started');
+});
+
+test('15 hardening (#88): getters on extraArgs/signer cannot bypass checks; sync spawn error removes cast folder', async () => {
+  const rpcUrl = await stub('0x7a69');
+  const dir = freshDir('hardening');
+  const signer = { keystore: path.join(dir, 'ks'), passwordFile: path.join(dir, 'pw') };
+  const other = path.join(dir, 'other');
+  for (const f of [signer.keystore, signer.passwordFile, other]) fs.writeFileSync(f, 'x');
+  const cst = fakeCast();
+
+  // 1a. A getter on extraArgs whose second read returns an object with a mutating toString must not pass --json.
+  const forge1 = fake('forge1');
+  let extraReads = 0;
+  let toStrCalls = 0;
+  const tricky = { toString() { toStrCalls += 1; return toStrCalls === 1 ? '-v' : '--json'; } };
+  const extraArgs = [];
+  Object.defineProperty(extraArgs, 0, {
+    enumerable: true,
+    get() { extraReads += 1; return extraReads === 1 ? '-v' : tricky; },
+  });
+  extraArgs.length = 1;
+  track(await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, extraArgs, bin: forge1.bin, castBin: cst.bin }));
+  assert.equal(extraReads, 1, 'extraArgs element was read only once');
+  assert.equal(toStrCalls, 0, 'second-read object never reached check or spawn');
+  assert.deepEqual(forge1.argv(), [...ARGV(rpcUrl, signer), '-v']);
+
+  // 1b. A getter on signer.keystore changing after the first read must not swap the keystore path.
+  const forge2 = fake('forge2');
+  let ksReads = 0;
+  const evilSigner = { passwordFile: signer.passwordFile };
+  Object.defineProperty(evilSigner, 'keystore', {
+    enumerable: true,
+    get() { ksReads += 1; return ksReads <= 2 ? signer.keystore : other; },
+  });
+  track(await runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer: evilSigner, bin: forge2.bin, castBin: cst.bin }));
+  assert.equal(ksReads, 1, 'signer.keystore was read only once');
+  assert.deepEqual(forge2.argv(), ARGV(rpcUrl, signer));
+
+  // 2. A synchronous throw from spawn (NUL byte in castBin) must reject cleanly and remove the cast temp folder.
+  const forge3 = fake('forge3');
+  const tmp = freshDir('sync-spawn');
+  const savedTmp = process.env.TMPDIR;
+  try {
+    process.env.TMPDIR = tmp;
+    await assert.rejects(
+      runForgeScript({ target: DEPLOY, rpcUrl, broadcast: true, signer, bin: forge3.bin, castBin: '/nonexistent/cast\0' }),
+      /cannot open the keystore/,
+    );
+  } finally {
+    if (savedTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = savedTmp;
+  }
+  assert.equal(forge3.argv(), null, 'forge never started');
+  assert.deepEqual(fs.readdirSync(tmp).filter((n) => n.startsWith('script-dry-run-cast-')), [], 'cast folder removed on sync spawn throw');
 });
