@@ -33,7 +33,29 @@ async function chain(o = CHAIN) {
   const [sender] = await c.request({ method: 'eth_accounts' });
   return { c, sender };
 }
-test.after(async () => { await Promise.all(chains.map((c) => c.stop())); });
+const tmpDirs = [];
+const removedDirs = [];
+const track = (r) => { tmpDirs.push(r.broadcastDir); return r; };
+async function run(o) {
+  try {
+    return track(await runForgeScript(o));
+  } catch (e) {
+    if (e && typeof e.broadcastDir === 'string') tmpDirs.push(e.broadcastDir);
+    throw e;
+  }
+}
+function cleanTmpDirs() {
+  while (tmpDirs.length) {
+    const d = tmpDirs.pop();
+    fs.rmSync(d, { recursive: true, force: true });
+    removedDirs.push(d);
+  }
+}
+test.afterEach(cleanTmpDirs);
+test.after(async () => {
+  await Promise.all(chains.map((c) => c.stop()));
+  cleanTmpDirs();
+});
 
 const nonce = async (c, a) => BigInt(await c.request({ method: 'eth_getTransactionCount', params: [a, 'latest'] }));
 const cast = (rpcUrl, args) => spawnSync('cast', [...args, '--rpc-url', rpcUrl], { encoding: 'utf8' });
@@ -43,7 +65,7 @@ const read = (rpcUrl, to, sig, ...a) => {
   return r.stdout.trim();
 };
 const deploy = (c, sender, extra = {}) =>
-  runForgeScript({ target: TARGET, rpcUrl: c.rpcUrl, sender, broadcast: true, env: ENV, ...extra });
+  run({ target: TARGET, rpcUrl: c.rpcUrl, sender, broadcast: true, env: ENV, ...extra });
 const out = (r) => `${r.stdout}\n${r.stderr}`;
 function listing(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -83,7 +105,7 @@ test('15 each variable is required', opts, async () => {
   for (const name of Object.keys(ENV)) {
     const env = { ...ENV };
     delete env[name];
-    const r = await runForgeScript({ target: TARGET, rpcUrl: c.rpcUrl, sender, broadcast: true, env });
+    const r = await run({ target: TARGET, rpcUrl: c.rpcUrl, sender, broadcast: true, env });
     assert.notEqual(r.code, 0, name);
     assert.ok(out(r).includes(name), `${name}: ${out(r)}`);
     assert.equal(await nonce(c, sender), 0n, name);
@@ -93,7 +115,7 @@ test('15 each variable is required', opts, async () => {
 test('16 delay bounds', opts, async () => {
   const { c, sender } = await chain();
   for (const [delay, error] of [['172799', 'DelayTooShort'], ['2592001', 'DelayTooLong'], ['172800000', 'DelayTooLong']]) {
-    const r = await runForgeScript({ target: TARGET, rpcUrl: c.rpcUrl, sender, broadcast: true, env: { ...ENV, RECOVERY_DELAY: delay } });
+    const r = await run({ target: TARGET, rpcUrl: c.rpcUrl, sender, broadcast: true, env: { ...ENV, RECOVERY_DELAY: delay } });
     assert.notEqual(r.code, 0, delay);
     assert.ok(out(r).includes(error), `${delay}: ${out(r)}`);
     assert.equal(await nonce(c, sender), 0n, delay);
@@ -102,12 +124,12 @@ test('16 delay bounds', opts, async () => {
 
 test('17 chain guards', opts, async () => {
   const a = await chain();
-  const r1 = await runForgeScript({ target: TARGET, rpcUrl: a.c.rpcUrl, sender: a.sender, broadcast: true, env: { ...ENV, TARGET_CHAIN_ID: '11155111' } });
+  const r1 = await run({ target: TARGET, rpcUrl: a.c.rpcUrl, sender: a.sender, broadcast: true, env: { ...ENV, TARGET_CHAIN_ID: '11155111' } });
   assert.notEqual(r1.code, 0);
   assert.ok(out(r1).includes('ChainMismatch'), out(r1));
   assert.equal(await nonce(a.c, a.sender), 0n);
   const b = await chain({ ...CHAIN, chainId: 1 });
-  const r2 = await runForgeScript({ target: TARGET, rpcUrl: b.c.rpcUrl, sender: b.sender, broadcast: true, env: { ...ENV, TARGET_CHAIN_ID: '1' } });
+  const r2 = await run({ target: TARGET, rpcUrl: b.c.rpcUrl, sender: b.sender, broadcast: true, env: { ...ENV, TARGET_CHAIN_ID: '1' } });
   assert.notEqual(r2.code, 0);
   assert.ok(out(r2).includes('ChainNotAllowed'), out(r2));
   assert.equal(await nonce(b.c, b.sender), 0n);
@@ -115,7 +137,7 @@ test('17 chain guards', opts, async () => {
 
 test('18 the Foundry default sender is refused', opts, async () => {
   const { c, sender } = await chain();
-  const r = await runForgeScript({ target: TARGET, rpcUrl: c.rpcUrl, broadcast: true, env: ENV });
+  const r = await run({ target: TARGET, rpcUrl: c.rpcUrl, broadcast: true, env: ENV });
   assert.notEqual(r.code, 0);
   assert.ok(out(r).includes('DefaultSender'), out(r));
   assert.equal(await nonce(c, sender), 0n);
@@ -137,7 +159,7 @@ test('20 local only: a public or private-network RPC URL throws before any proce
     const bin = path.join(dir, 'forge');
     fs.writeFileSync(bin, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
     for (const rpcUrl of ['https://rpc.sepolia.org', 'http://10.0.0.1:8545']) {
-      await assert.rejects(runForgeScript({ target: TARGET, rpcUrl, bin }), TypeError);
+      await assert.rejects(run({ target: TARGET, rpcUrl, bin }), TypeError);
     }
     assert.equal(fs.existsSync(marker), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -153,7 +175,7 @@ test('21 clean environment: the child sees only PATH, HOME, FOUNDRY_BROADCAST an
   try {
     const bin = path.join(dir, 'forge');
     fs.writeFileSync(bin, '#!/bin/sh\nenv | sed "s/=.*//"\n', { mode: 0o755 });
-    const r = await runForgeScript({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, env: { TOKEN_NAME: 'x' } });
+    const r = await run({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, env: { TOKEN_NAME: 'x' } });
     const names = new Set(r.stdout.split('\n').filter(Boolean));
     for (const k of Object.keys(secret)) assert.equal(names.has(k), false, k);
     for (const k of ['PATH', 'HOME', 'FOUNDRY_BROADCAST', 'TOKEN_NAME']) assert.ok(names.has(k), k);
@@ -203,9 +225,9 @@ test('22 refusals: an .env beside the project, every forbidden flag spelling and
     // named .env (here a directory) is enough for the refusal.
     const project = path.join(dir, 'project');
     fs.mkdirSync(path.join(project, '.env'), { recursive: true });
-    await assert.rejects(runForgeScript({ ...base, projectDir: project }), /\.env/);
+    await assert.rejects(run({ ...base, projectDir: project }), /\.env/);
     const refused = async (what, extra) => {
-      await assert.rejects(runForgeScript({ ...base, ...extra }), TypeError, what);
+      await assert.rejects(run({ ...base, ...extra }), TypeError, what);
     };
     for (const f of [...FORBIDDEN_LONG, ...FORBIDDEN_FAMILIES]) {
       await refused(f, { extraArgs: [f] });
@@ -216,7 +238,7 @@ test('22 refusals: an .env beside the project, every forbidden flag spelling and
     for (const name of FORBIDDEN_ENV) await refused(`env ${name}`, { env: { [name]: 'x' } });
     assert.equal(fs.existsSync(marker), false, 'a refused call started no process');
     for (const extraArgs of ALLOWED) {
-      const r = await runForgeScript({ ...base, extraArgs });
+      const r = await run({ ...base, extraArgs });
       assert.equal(r.code, 0, extraArgs.join(' '));
     }
     assert.equal(fs.existsSync(marker), true);
@@ -263,17 +285,17 @@ test('22b allowlists: only the listed flags and environment names get through', 
     fs.writeFileSync(bin, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
     const base = { target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin };
     for (const extraArgs of NOT_LISTED_ARGS) {
-      await assert.rejects(runForgeScript({ ...base, extraArgs }), TypeError, `extraArgs ${JSON.stringify(extraArgs)}`);
+      await assert.rejects(run({ ...base, extraArgs }), TypeError, `extraArgs ${JSON.stringify(extraArgs)}`);
     }
     for (const name of NOT_LISTED_ENV) {
-      await assert.rejects(runForgeScript({ ...base, env: { [name]: 'x' } }), TypeError, `env ${name}`);
+      await assert.rejects(run({ ...base, env: { [name]: 'x' } }), TypeError, `env ${name}`);
     }
     assert.equal(fs.existsSync(marker), false, 'a refused call started no process');
     for (const extraArgs of ALLOWED_ARGS) {
-      const r = await runForgeScript({ ...base, extraArgs });
+      const r = await run({ ...base, extraArgs });
       assert.equal(r.code, 0, extraArgs.join(' '));
     }
-    const r = await runForgeScript({ ...base, env: Object.fromEntries(ALLOWED_ENV.map((k) => [k, 'x'])) });
+    const r = await run({ ...base, env: Object.fromEntries(ALLOWED_ENV.map((k) => [k, 'x'])) });
     assert.equal(r.code, 0);
     assert.equal(fs.existsSync(marker), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -297,7 +319,7 @@ test('23 a timeout rejects and kills forge', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
   try {
     const { bin, pidFile } = sleepingForge(dir);
-    await assert.rejects(runForgeScript({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, timeoutMs: 700 }), /did not finish/);
+    await assert.rejects(run({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin, timeoutMs: 700 }), /did not finish/);
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     assert.ok(await waitFor(() => !alive(pid)), 'forge was killed');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -307,7 +329,11 @@ test('24 forge is killed when the caller exits', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-bin-'));
   try {
     const { bin, pidFile } = sleepingForge(dir);
-    const r = spawnSync(process.execPath, [path.join(__dirname, 'fixtures', 'exit-caller.cjs'), bin, pidFile], { encoding: 'utf8', timeout: 30000 });
+    const r = spawnSync(
+      process.execPath,
+      [path.join(__dirname, 'fixtures', 'exit-caller.cjs'), bin, pidFile],
+      { encoding: 'utf8', timeout: 30000, env: { ...process.env, TMPDIR: dir, TEMP: dir, TMP: dir } },
+    );
     assert.equal(r.status, 0, r.stderr);
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     assert.ok(await waitFor(() => !alive(pid)), 'forge was killed on exit');
@@ -316,10 +342,27 @@ test('24 forge is killed when the caller exits', async () => {
 
 test('25 broadcast: false simulates, sends nothing and reads dry-run/run-latest.json', opts, async () => {
   const { c, sender } = await chain();
-  const r = await runForgeScript({ target: TARGET, rpcUrl: c.rpcUrl, sender, env: ENV });
+  const r = await run({ target: TARGET, rpcUrl: c.rpcUrl, sender, env: ENV });
   assert.equal(r.code, 0, out(r));
   assert.ok(fs.existsSync(path.join(r.broadcastDir, 'Deploy.s.sol', '31337', 'dry-run', 'run-latest.json')));
   assert.equal(r.run.transactions.length, 1);
   assert.equal(r.run.transactions[0].transactionType, 'CREATE');
   assert.equal(await nonce(c, sender), 0n);
+});
+
+test('26 cleanup: no temporary folders remain after deploy dry-run tests', () => {
+  for (const d of removedDirs) assert.equal(fs.existsSync(d), false, d);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-cleanup-'));
+  const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+  delete env.NODE_TEST_CONTEXT;
+  try {
+    const r = spawnSync(
+      process.execPath,
+      ['--test', '--test-name-pattern', '^2[0-4]', __filename],
+      { encoding: 'utf8', timeout: 60000, env },
+    );
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    assert.match(r.stdout, /# pass 6\b/, `${r.stdout}\n${r.stderr}`);
+    assert.deepEqual(fs.readdirSync(tmp).sort(), []);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

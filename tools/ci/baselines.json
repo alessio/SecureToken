@@ -90,8 +90,8 @@
     },
     "script-dry-run": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 44, "pass": 44, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 44 tests, none skipped with Foundry on PATH",
+      "expect": {"exit": 0, "tests": 45, "pass": 45, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 45 tests, none skipped with Foundry on PATH",
       "source": "tools/script-dry-run/README.md"
     },
     "console-abi": {
