@@ -62,6 +62,17 @@ def only(r, step):
     return out
 
 
+def head(r, last):
+    """A copy of run `r` that ends at its step `last`, with the receipts of the transactions that are kept."""
+    k = ids_of(r).index(last) + 1
+    out = copy.deepcopy(r)
+    out["returns"]["steps"]["value"] = " ".join(ids_of(r)[:k])
+    out["transactions"] = out["transactions"][:k]
+    kept = {t["hash"] for t in out["transactions"]}
+    out["receipts"] = [x for x in out["receipts"] if x["transactionHash"] in kept]
+    return out
+
+
 def left_out(n, step, h, m):
     return f"left out: run {n} {step} {h or 'not sent'} has no receipt; run {m} sent {step} again"
 
@@ -1007,6 +1018,43 @@ class TestCli(TmpCase):
         with self.assertRaises(ValueError) as cm:
             evidence.recovery_wait([self.trimmed("holder-to-alice")], TOKEN, CHAIN)
         self.assertEqual(str(cm.exception), "the runs hold no recovery proposal")
+
+    def test_b5_a_refusal_after_left_out_notes_prints_no_note(self):
+        """#91: these runs have notes, so a CLI that printed them before a late refusal would fail here."""
+        yi, yf, _ = y_runs()
+        far = copy.deepcopy(yf)
+        _, rc = pairs(far)["recovery-repropose"]
+        for lg in rc["logs"]:
+            if lg["topics"][0] == evidence._PROPOSED:
+                lg["data"] = "0x" + format(2 ** 63, "064x")
+        cases = {
+            "veto": ([head(yi, "recovery-veto"), head(yf, "recovery-veto")], self.VETO),
+            "date": ([yi, far], f"error: recovery-repropose: executeAfter {2 ** 63} is not a date this tool can show\n"),
+        }
+        for name, (runs, want) in cases.items():
+            with self.subTest(name):
+                self.assertNotEqual(evidence.walkthrough_notes(runs, TOKEN, CHAIN), [])
+                paths = [write(self.tmp / f"{name}{i}.json", json.dumps(r)) for i, r in enumerate(runs)]
+                self.assertEqual(main(self.exec_args(*paths)), (2, "", want))
+
+    def test_b6_both_recovery_functions_refuse_a_missing_step_and_a_repeated_hash(self):
+        """#91: called directly, because the CLI runs `recovery_execute_after` first and hides `recovery_wait`."""
+        a = run("walk-waiting.json")
+        gap = [s for s in ids_of(a) if s != "holder-to-alice"]
+        twice = copy.deepcopy(a)
+        h = twice["transactions"][0]["hash"]
+        twice["transactions"][1]["hash"] = h
+        cases = {
+            "order": (run_with(a, gap, [pairs(a)[s] for s in gap]),
+                      "step holder-to-alice is missing or out of order: position 2 is alice-enroll"),
+            "hash": (twice, f"transaction hash {h} appears twice (step {ids_of(a)[1]})"),
+        }
+        for name, (r, want) in cases.items():
+            for fn in (evidence.recovery_execute_after, evidence.recovery_wait):
+                with self.subTest(name, fn=fn.__name__):
+                    with self.assertRaises(ValueError) as cm:
+                        fn([r], TOKEN, CHAIN)
+                    self.assertEqual(str(cm.exception), want)
 
     def test_11_the_help_names_the_options_and_no_key_or_url_option(self):
         import io
