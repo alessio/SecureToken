@@ -25,6 +25,16 @@ Entry format:
 
 ## Open
 
+### T-014 [rule] Copy and freeze caller inputs before validating them in JS helpers
+- Source: #88, PR #101 (2026-12-23)
+- Detail: Checking `options`, `extraArgs` or nested objects before copying lets a crafted property getter return a safe value on the check and a different value (or an object with a mutating `toString`) on the copy. Always copy once into a frozen plain object/array (`Object.freeze({ ...obj })`, `Object.freeze([...arr])`) before running type or allowlist checks, and test with getters that change on second read.
+- Status: open
+
+### T-013 [lesson] Unset NODE_TEST_CONTEXT when spawning a child node --test process
+- Source: #80, PR #100 (2026-12-23)
+- Detail: A child `node --test` spawned from inside a `node:test` test inherits `NODE_TEST_CONTEXT` and can exit 0 without executing the matched tests, making a regression test pass vacuously. Delete `NODE_TEST_CONTEXT` from the child's environment and assert the expected `# pass N` count in stdout.
+- Status: open
+
 ### T-012 [decision] Repo layout and CI after Phase 1
 - Source: plan #1, PRs #18 to #43 (2026-11), skills update 2026-12-09
 - Detail: The ZIP layout (`foundry/`, `js/`, two contract copies) is gone. The canonical token is `contracts/src/`, the JS tooling lives in `packages/` and `apps/`, and every suite runs in CI against `tools/ci/baselines.json`. Mutant E1 was retargeted to the canonical token (#40). E6's survival is accepted (#37, decision 2); making a compile failure distinguishable from a survival is #8. T-001 and T-004 are tracked by #8.
