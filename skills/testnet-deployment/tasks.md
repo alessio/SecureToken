@@ -25,6 +25,24 @@ Entry format:
 
 ## Open
 
+### TD-006 [lesson] Concurrent broadcasts and RPC URLs in errors
+- Source: PR #93 reviews (2026-12-18, 2026-12-23), #97
+- Detail: Forge's recovery state for a script and chain lives in `contracts/cache/<Script>.s.sol/<chainId>/`, shared by every broadcast folder, so two broadcasts of one script to one chain must never run at once from one checkout (#97). In transport errors, forge and cast 1.9.0 print only `scheme://host:port` of the RPC URL; `cast ... --json` writes the error as a JSON envelope on stdout, so check a fetched receipt file before using it.
+- Status: open
+
+### TD-005 [decision] CI rehearses the Sepolia signing path with public dev keys only
+- Source: Adviser decision on #67 (https://github.com/alessio/SecureToken/issues/67#issuecomment-7810283338, 2026-12-17), implemented in D1.3d (#82, PR #86)
+- Detail: The runbook's public commands must be ones CI has run. The dry-run helper rehearses the keystore path (`--account` plus `--sender`, no `--unlocked`, `--broadcast --slow --non-interactive`, actors starting at zero ether) under these bounds: it accepts only the public test mnemonic's anvil accounts and resolves the keystore's address before spawning forge; it takes no other signer flag (`--private-key`, `--mnemonic*`, `--password`, `--sig`, the TD-003 flags); and it runs only against a local chain whose `eth_chainId` is 31337, so a local fork of Sepolia is refused.
+- Status: open
+
+### TD-004 [lesson] Keystore signing and interrupted broadcasts (D1.3d findings 1, 2 and 5)
+- Source: D1.3d findings on #82 (2026-12-17), Foundry v1.9.0
+- Detail:
+  - `--account` takes an absolute path: forge joins the name onto `~/.foundry/keystores`, and an absolute name replaces that folder, so CI passes `--account <absolute path>` without changing `HOME`, and the runbook passes a keystore name.
+  - `--non-interactive` does not stop the keystore password prompt. Without `--password-file`, forge simulates, then waits at `Enter keystore password:` in a terminal; without a terminal it fails after the simulation with `os error 6` and sends nothing. The runbook keeps `--non-interactive` and the owner types the password; CI adds `--password-file`.
+  - With a transaction that never mines, `--timeout` only prints a warning and forge waits for ever, so a kill is the only way to stop it. After the kill, every run of that script on that chain is refused with "unfinished operations" until `--start-fresh`, which archives the recovery state and carries on from the chain. The killed run's `run-latest.json` has hashes only for what was sent, and no receipts; `record walkthrough --receipt` and `walkthrough execute-after` handle such runs (D1.3e).
+- Status: open
+
 ### TD-003 [rule] Foundry and solc modes that leak secrets or read config the caller did not choose
 - Source: Researcher findings on #61 (2026-12-15), run on Foundry v1.9.0; extended 2026-12-16 with the review findings on PR #73 (D1.1, #65) and PR #74 (D1.2, #66), and on 2026-12-17 with the PR #79 (D1.3b, #71) reviews 6380603304 and 6380828904
 - Detail: `forge script --json` prints the mnemonic (hex) and derived private keys in its trace; text output, broadcast files and cache files do not. Never run scripts with `--json`, `--debug` or `--dump`. Forge auto-loads `contracts/.env` (not the root `.env`): the dry-run helper (`tools/script-dry-run`) refuses to run if `contracts/.env` exists and passes forge only an allowlisted environment; the scripts themselves do not check. `vm.setEnv` is process-global and Foundry tests run in parallel, so no Foundry test sets env.
