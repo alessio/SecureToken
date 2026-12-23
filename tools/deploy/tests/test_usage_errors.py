@@ -63,6 +63,17 @@ class TestUsageErrors(unittest.TestCase):
                         for text in ("zebra", "tokne", "-t="):
                             self.assertNotIn(text, r.stdout + r.stderr)
 
+    def test_no_value_may_start_with_a_dash(self):
+        """With --option=-x argparse always takes -x as the value, so this reaches every option."""
+        lines = [["check", "--repo=-x"], ["sums", "write", "--", "-x"], ["sums", "check", "--", "-x"],
+                 ["record", "walkthrough", *VALID[("record", "walkthrough")], "--broadcast=-x"]]  # a later list item
+        for cmd, valid in VALID.items():
+            lines += [[*cmd, *valid[:i], f"{arg}=-x", *valid[i + 2:]]
+                      for i, arg in enumerate(valid) if arg.startswith("--")]
+        for args in lines:
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                _parser().parse_args(args)
+
     def test_a_message_that_is_not_on_the_list_is_not_shown(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
