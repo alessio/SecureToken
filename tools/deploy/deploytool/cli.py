@@ -39,8 +39,35 @@ def _chain_id(text):
     return int(text)
 
 
+# The usage errors that hold only text from this file. argparse's other messages quote what was typed.
+_SAFE_USAGE_ERROR = re.compile(
+    r"the following arguments are required: [A-Za-z, -]+"
+    r"|argument [A-Za-z/-]+: (expected one argument|not a chain id \(decimal digits only\))")
+
+
+class _Parser(argparse.ArgumentParser):
+    """Never prints what was typed: a mistyped option can be followed by a secret (#90).
+
+    Abbreviated options are off, so that a mistyped name cannot pass as a real option. Subparsers inherit this class.
+    """
+
+    def __init__(self, **kwargs):
+        super().__init__(**{**kwargs, "allow_abbrev": False})
+
+    def parse_args(self, args=None, namespace=None):
+        """Also refuses a value that starts with "-": argparse reads an unknown option with a space in it as a value."""
+        found = super().parse_args(args, namespace)
+        for value in vars(found).values():
+            if any(str(v).startswith("-") for v in (value if isinstance(value, list) else [value])):
+                self.error("a value starts with -")  # not a safe message, so it is replaced
+        return found
+
+    def error(self, message):
+        super().error(message if _SAFE_USAGE_ERROR.fullmatch(message) else "unrecognised argument (not shown)")
+
+
 def _parser():
-    p = argparse.ArgumentParser(prog="deploy_tool.py", description=(
+    p = _Parser(prog="deploy_tool.py", description=(
         "Deployment records and release artefacts (D1.2, #66). Reads files only: no network, no keys."))
     sub = p.add_subparsers(dest="command", required=True)
 
