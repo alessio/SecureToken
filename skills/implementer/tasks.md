@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### IM-006 [lesson] Use --json for gh issue view and explicit --base/--head for gh pr create
+- Source: #80 / PR #100, #88 / PR #101 (2026-12-23)
+- Detail: In non-TTY shells, `gh issue view <N> --comments` can return empty output; pass `--json number,title,state,labels,body,comments` instead. `gh pr create` can also abort even after `git push -u` unless `--base main --head <branch>` is passed explicitly.
+- Status: open
+
 ### IM-005 [rule] A missed baseline follows the first-run procedure
 - Source: #5, `tools/ci/README.md` (2026-11)
 - Detail: Re-run on the same commit. If flaky, file a `type:bug` and register nothing. If stable, file a `type:bug`, register the gap and list it in the PR body. Never lower a `forge` or `echidna` baseline, never add `continue-on-error`, and never change a test or toolchain to pass.

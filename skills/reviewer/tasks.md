@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### RV-022 [rule] Delegate review to a separate subagent when invoked from the implementer's thread
+- Source: PR #100, PR #101 (2026-12-23)
+- Detail: If `/reviewer` is invoked in the same conversation that authored the PR, do not review or merge the PR in that thread (`CLAUDE.md` §2). Spawn an independent subagent thread with no implementer context to perform the sceptical review, verify primary-source CI logs, post the COMMENT review, and squash-merge once green (reusing that Reviewer subagent for follow-up merge checks on the same PR).
+- Status: open
+
 ### RV-021 [lesson] Read the squash message from the commits, not the PR body
 - Source: PR #89 round-2 review (2026-12-18)
 - Detail: This repository squash-merges with the commit messages as the message. Check the commit messages for accuracy; a stale PR body does not reach `main`. When a job was re-run, list check runs with `filter=all`: the default `filter=latest` hides the failed attempt and its log. The ports-deps Maven flake (RV-005) can also be an HTTP 429, not only a 404.
