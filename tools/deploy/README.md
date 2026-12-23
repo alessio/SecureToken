@@ -16,6 +16,8 @@ python3 tools/deploy/deploy_tool.py sums write DIR
 python3 tools/deploy/deploy_tool.py sums check DIR
 ```
 
+**Usage errors never show what was typed.** A mistyped option can be followed by a secret, so an unknown option, subcommand or extra argument exits 2 with `error: unrecognised argument (not shown)` after the usage line. Only messages made of the tool's own text are kept, such as a missing required option. Options must be written in full: abbreviations are refused (#90, `tests/test_usage_errors.py`). The values of valid options are a different case: paths are shown in errors.
+
 | Command | Does | Exit |
 |---|---|---|
 | `record build` | prints (or writes) the record of the one `TwoFactorToken` CREATE in forge's `run-latest.json`; refuses a run that holds any other CREATE (stricter than the spec's "one TwoFactorToken CREATE"); never overwrites `--out` | 0 ok, 2 bad input |

@@ -60,7 +60,8 @@ class TestUsageErrors(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assert_hidden([*cmd, *VALID[cmd], f"--replace={VALUE}"])
         self.assert_hidden(["check", f"--help={VALUE}"])
-        self.assert_hidden(["check", f"-h{VALUE}"])
+        r = run("check", f"-h{VALUE}")  # argparse shows the help here, so only the output matters
+        self.assertNotIn(VALUE, r.stdout + r.stderr)
 
     def test_an_abbreviated_option_is_unknown(self):
         cmd = ("record", "walkthrough")
