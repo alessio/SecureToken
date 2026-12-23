@@ -39,7 +39,7 @@ On Sepolia the holder signs with forge's keystore signer and the derived actors 
 
 1. option checks (`TypeError`);
 2. both files exist, are regular files and are not links (`Error` naming the option, never the file's content);
-3. `cast wallet address --account <keystore> --password-file <passwordFile>` in a clean environment (`PATH`, `HOME` only), `cwd` a fresh empty folder of its own under the temporary directory (removed when cast exits, so a relative `PATH` entry cannot find a planted binary and no stray `.env` is loaded), 60 s; `castBin` must be a command name or an absolute path: a non-zero exit is "cannot open the keystore" (cast's output is not echoed);
+3. `cast wallet address --account <keystore> --password-file <passwordFile>` in a clean environment (`PATH`, `HOME` only), `cwd` a fresh empty folder of its own under the temporary directory (removed when cast exits, so a relative `PATH` entry cannot find a planted binary and no `.env` in the shared temporary folder is loaded; a `foundry.toml` in an ancestor directory can still make cast load the `.env` beside it, which fails closed), 60 s; `castBin` must be a command name or an absolute path: a non-zero exit is "cannot open the keystore" (cast's output is not echoed);
 4. the address is one of `DEV_ADDRESSES`, else "signer <address> is not one of the public dev accounts" (a real key can never go through the helper);
 5. `eth_chainId` from `rpcUrl` is `0x7a69` (31337), else an `Error` naming the chain id it got, or that the RPC did not answer (so an anvil forking Sepolia is refused);
 6. the `.env` refusal above; then forge.
@@ -58,7 +58,7 @@ The tests make the keystore and the password file (a fixed, public test password
 ## Tests
 
 ```sh
-node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 45 tests, none skipped with Foundry on PATH
+node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 46 tests, none skipped with Foundry on PATH
 ```
 
 Run from this directory. `--test-concurrency=1` because the test files share one Foundry project and its `out/` and `cache/`; `--test-force-exit` so that a leaked child cannot hold the job. The terminal-prompt test (8) needs util-linux `script`, which the Ubuntu runner has. The tests skip when `anvil`, `cast` or `forge` is missing, and the CI baseline counts skips.

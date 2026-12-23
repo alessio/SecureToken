@@ -57,11 +57,15 @@ function trackForExit(child) {
 
 function validate(options) {
   if (options === null || typeof options !== 'object') throw new TypeError('options must be an object');
-  for (const k of Object.keys(options)) {
+  // Everything checked below is copied once and frozen before validation, and only the copies are
+  // used afterwards: a crafted getter cannot return one value during validation and another on copy
+  // (#88), and caller mutations during async signer checks cannot reach forge (review of #86).
+  const raw = { ...options };
+  for (const k of Object.keys(raw)) {
     if (!OPTIONS.includes(k)) throw new TypeError(`unknown option "${k}"`);
   }
   const o = {
-    bin: 'forge', broadcast: false, env: {}, extraArgs: [], timeoutMs: 300000, projectDir: CONTRACTS_DIR, castBin: 'cast', ...options,
+    bin: 'forge', broadcast: false, env: {}, extraArgs: [], timeoutMs: 300000, projectDir: CONTRACTS_DIR, castBin: 'cast', ...raw,
   };
   if (typeof o.target !== 'string' || !/^[^\s:]+:[A-Za-z_][A-Za-z0-9_]*$/.test(o.target)) {
     throw new TypeError('target must be "<file>:<Contract>", for example script/Deploy.s.sol:Deploy');
@@ -78,26 +82,24 @@ function validate(options) {
   if (typeof o.projectDir !== 'string' || o.projectDir === '') throw new TypeError('projectDir must be a non-empty string');
   if (!Number.isSafeInteger(o.timeoutMs) || o.timeoutMs < 1) throw new TypeError('timeoutMs must be a positive integer');
   if (o.env === null || typeof o.env !== 'object' || Array.isArray(o.env)) throw new TypeError('env must be an object');
-  // Everything checked below is a frozen copy, and only the copies are used afterwards: with a signer
-  // the helper awaits cast and the RPC before it starts forge, and the caller's own objects may change
-  // in that window (review of #86).
   o.env = Object.freeze({ ...o.env });
   for (const [k, v] of Object.entries(o.env)) {
     if (!ALLOWED_ENV.has(k)) throw new TypeError(`env may not set ${k}: it is not on the allowlist`);
     if (typeof v !== 'string') throw new TypeError(`env value of ${k} must be a string`);
   }
-  if (!Array.isArray(o.extraArgs) || o.extraArgs.some((a) => typeof a !== 'string')) {
-    throw new TypeError('extraArgs must be an array of strings');
-  }
+  if (!Array.isArray(o.extraArgs)) throw new TypeError('extraArgs must be an array of strings');
   o.extraArgs = Object.freeze([...o.extraArgs]);
+  if (o.extraArgs.some((a) => typeof a !== 'string')) throw new TypeError('extraArgs must be an array of strings');
   checkExtraArgs(o.extraArgs);
   return o;
 }
 
 // signer: { keystore, passwordFile }, absolute paths (D1.3d, #82). Never combined with --unlocked.
 function validateSigner(o) {
-  const s = o.signer;
-  if (s === null || typeof s !== 'object' || Array.isArray(s)) throw new TypeError('signer must be an object { keystore, passwordFile }');
+  if (o.signer === null || typeof o.signer !== 'object' || Array.isArray(o.signer)) {
+    throw new TypeError('signer must be an object { keystore, passwordFile }');
+  }
+  const s = Object.freeze({ ...o.signer });
   for (const k of Object.keys(s)) {
     if (k !== 'keystore' && k !== 'passwordFile') throw new TypeError(`signer: unknown key "${k}"`);
   }
@@ -106,7 +108,7 @@ function validateSigner(o) {
   }
   if (o.sender !== undefined) throw new TypeError('signer cannot be combined with sender (--unlocked)');
   if (o.broadcast !== true) throw new TypeError('signer requires broadcast: true');
-  o.signer = Object.freeze({ keystore: s.keystore, passwordFile: s.passwordFile });
+  o.signer = s;
 }
 
 // Every argument is a listed flag, a listed flag's value, or -v..-vvvvv; anything else is refused.
@@ -159,11 +161,18 @@ function resolveSigner(o) {
     const env = { PATH: process.env.PATH };
     if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
     // A fresh, empty folder of its own: cast never runs in the shared temporary folder, where a relative
-    // PATH entry could find a planted binary and a stray .env would be loaded (review of #86).
+    // PATH entry could find a planted binary or load a .env placed there (review of #86; a foundry.toml
+    // in an ancestor directory can still make cast load the .env beside it, which fails closed).
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'script-dry-run-cast-'));
     const done = () => fs.rmSync(cwd, { recursive: true, force: true });
-    const child = spawn(o.castBin, ['wallet', 'address', '--account', o.signer.keystore, '--password-file', o.signer.passwordFile],
-      { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] });
+    let child;
+    try {
+      child = spawn(o.castBin, ['wallet', 'address', '--account', o.signer.keystore, '--password-file', o.signer.passwordFile],
+        { cwd, env, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      done();
+      return fail();
+    }
     let stdout = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), 60000);
     child.stdout.on('data', (d) => { stdout += d; });
