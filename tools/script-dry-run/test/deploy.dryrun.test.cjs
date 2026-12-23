@@ -323,3 +323,19 @@ test('25 broadcast: false simulates, sends nothing and reads dry-run/run-latest.
   assert.equal(r.run.transactions[0].transactionType, 'CREATE');
   assert.equal(await nonce(c, sender), 0n);
 });
+
+test('26 cleanup: no temporary folders remain after deploy dry-run tests', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-cleanup-'));
+  const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+  delete env.NODE_TEST_CONTEXT;
+  try {
+    const r = spawnSync(
+      process.execPath,
+      ['--test', '--test-name-pattern', '^2[0-4]', __filename],
+      { encoding: 'utf8', timeout: 60000, env },
+    );
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    assert.match(r.stdout, /# pass 6\b/, `${r.stdout}\n${r.stderr}`);
+    assert.deepEqual(fs.readdirSync(tmp).sort(), []);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
