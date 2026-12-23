@@ -58,7 +58,7 @@ The tests make the keystore and the password file (a fixed, public test password
 ## Tests
 
 ```sh
-node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 44 tests, none skipped with Foundry on PATH
+node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 45 tests, none skipped with Foundry on PATH
 ```
 
 Run from this directory. `--test-concurrency=1` because the test files share one Foundry project and its `out/` and `cache/`; `--test-force-exit` so that a leaked child cannot hold the job. The terminal-prompt test (8) needs util-linux `script`, which the Ubuntu runner has. The tests skip when `anvil`, `cast` or `forge` is missing, and the CI baseline counts skips.
