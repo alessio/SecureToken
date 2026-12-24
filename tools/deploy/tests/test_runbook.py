@@ -216,6 +216,13 @@ class TestRunbookReview(unittest.TestCase):
                        "--etherscan-api-key", "--password"):
             self.assertIn(option, three)
 
+    def test_step_twelve_uses_the_tool_from_main(self):
+        """#112: the tagged checkout holds the deploy tool from before #90, #104 and #110."""
+        twelve = "\n".join(steps()[12])
+        switch = "git checkout main && git pull --ff-only"
+        self.assertIn(switch, twelve)
+        self.assertLess(twelve.index(switch), twelve.index("deploy_tool.py"))
+
     def test_release_notes_check_block_does_not_leave_the_shell_in_artefacts(self):
         text = (ROOT / "releases" / "v0.1.0-testnet" / "RELEASE.md").read_text(encoding="utf-8")
         self.assertIn("(cd releases/v0.1.0-testnet/artefacts && sha256sum --check --strict SHA256SUMS)", text)

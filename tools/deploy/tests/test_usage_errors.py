@@ -129,7 +129,8 @@ class TestUsageErrors(unittest.TestCase):
     def test_an_option_pasted_with_another_dash_or_a_leading_space_is_not_shown(self):
         """#110: argparse knows only a leading "-", so it takes these as plain values, for example as DIR."""
         starts = ["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212", "\ufe58", "\ufe63", "\uff0d",
-                  " --", "\t--", "\n--", "\u00a0--", "\u200b--", "\ufeff--", " \u2014", " \u200b \u2013"]
+                  " --", "\t--", "\n--", "\u00a0--", "\u200b--", "\ufeff--", " \u2014", " \u200b \u2013",
+                  "\u2028--", "\u2029--", "\u00ad\u00ad", "\u00ad", " \u2053", "\u207b", "\u208b"]
         for start in starts:
             for typed in (f"{start}tokne={VALUE}", f"{start}tokne=zebra1 zebra2"):
                 for args in (["sums", "check", typed], ["sums", "write", typed], ["check", "--repo", typed],

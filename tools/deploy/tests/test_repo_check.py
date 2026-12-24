@@ -1,5 +1,6 @@
 """Spec #66 test 11: repo_problems on a temporary repository."""
 import os
+import shutil
 import threading
 import unittest
 from pathlib import Path
@@ -88,6 +89,20 @@ class TestRepoCheck(RepoCase):
         probs = self.problems()
         self.assertEqual(len(probs), 1, probs)
         self.assertIn("v0.2.0", probs[0])
+
+    def test_a_folder_that_is_not_a_version_tag_is_reported(self):
+        """#112: `record build` refuses such a name, so CI must refuse it before the tag and the broadcast."""
+        for name in ("v9", "v0.1.0-testnet-2", "v0.3.0-base-sepolia", "0.2.0", "latest"):
+            with self.subTest(name=name):
+                write(self.repo / "releases" / name / "RELEASE.md", release_md())
+                self.assertEqual(self.problems(), [f"releases/{name}: a release folder is named by its version tag, "
+                                                   "for example v0.1.0-testnet (releases/README.md)"])
+                shutil.rmtree(self.repo / "releases" / name)
+
+    def test_version_tag_folders_are_accepted(self):
+        for name in ("v0.2.0-poc", "v0.2.0", "v1.10.0-rc.1"):
+            write(self.repo / "releases" / name / "RELEASE.md", release_md())
+        self.assertEqual(self.problems(), [])
 
 
 README_NOTICE_PROBLEM = f"README.md: the first 5 lines must contain exactly: {NOTICE}"
