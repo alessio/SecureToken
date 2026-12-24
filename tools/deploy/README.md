@@ -16,7 +16,7 @@ python3 tools/deploy/deploy_tool.py sums write DIR
 python3 tools/deploy/deploy_tool.py sums check DIR
 ```
 
-**Usage errors never show what was typed.** A mistyped option can be followed by a secret, so an unknown option, subcommand or extra argument exits 2 with `error: unrecognised argument (not shown)` after the usage line. Only messages made of the tool's own text are kept, such as a missing required option. Options must be written in full: abbreviations are refused (#90, `tests/test_usage_errors.py`). A value that starts with `-` is refused in the same way, because argparse can take a mistyped option for a value; write such a path as `./-dir`. Values in a valid place are a different case: errors can show paths (`DIR` included), `--network`, and a well-formed `--token`, `--chain-id` or `--commit`. A malformed value for those three is never shown.
+**Usage errors never show what was typed.** A mistyped option can be followed by a secret, so an unknown option, subcommand or extra argument exits 2 with `error: unrecognised argument (not shown)` after the usage line of the subcommand that was used (#104). Only messages made of the tool's own text are kept, such as a missing required option. Options must be written in full: abbreviations are refused (#90, `tests/test_usage_errors.py`). A value that starts with `-` is refused in the same way, because argparse can take a mistyped option for a value; write such a path as `./-dir`. Values in a valid place are a different case: errors can show paths (`DIR` included), and a well-formed `--token`, `--chain-id` or `--commit`. A malformed value for those three, or an unknown `--network`, is never shown.
 
 | Command | Does | Exit |
 |---|---|---|

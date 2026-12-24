@@ -44,7 +44,8 @@ def build_record(run: dict, artifact: dict, *, network: str, release: str, commi
     ValueError (naming the cause) for anything the spec refuses.
     """
     if network not in NETWORKS:
-        raise ValueError(f"network {network!r} may not have a record (allowed: {', '.join(sorted(NETWORKS))})")
+        # not echoed: a mistyped value may be a key
+        raise ValueError(f"this network may not have a record (allowed: {', '.join(sorted(NETWORKS))})")
     if run.get("chain") != NETWORKS[network]["chainId"]:
         raise ValueError(f"run chain {run.get('chain')!r} is not the chain of {network} "
                          f"({NETWORKS[network]['chainId']})")
