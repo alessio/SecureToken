@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import sys
+import unicodedata
 
 from deploytool import evidence
 from deploytool.artefacts import compile_problems, export_artefacts
@@ -45,6 +46,15 @@ _SAFE_USAGE_ERROR = re.compile(
     r"|argument [A-Za-z/-]+: (expected one argument|not a chain id \(decimal digits only\))")
 
 
+def _looks_like_an_option(text):
+    """True if `text` starts with any kind of dash, after any spaces and invisible characters.
+
+    Text pasted from a document can hold a typographic dash or a leading space, and argparse knows only "-" (#110).
+    """
+    first = next((c for c in text if unicodedata.category(c) not in ("Zs", "Zl", "Zp", "Cc", "Cf")), "")
+    return first == "\u2212" or (first != "" and unicodedata.category(first) == "Pd")  # U+2212 is the minus sign
+
+
 class _Parser(argparse.ArgumentParser):
     """Never prints what was typed: a mistyped option can be followed by a secret (#90).
 
@@ -57,11 +67,12 @@ class _Parser(argparse.ArgumentParser):
     def parse_known_args(self, args=None, namespace=None):
         """Refuses what it does not know, so that the parser of the subcommand prints its own usage line (#104).
 
-        Also refuses a value that starts with "-": argparse reads an unknown option with a space in it as a value.
+        Also refuses a value that looks like an option: argparse reads an unknown option with a space in it, or with
+        another kind of dash, as a value.
         """
         found, unknown = super().parse_known_args(args, namespace)
         values = [v for value in vars(found).values() for v in (value if isinstance(value, list) else [value])]
-        if unknown or any(str(v).startswith("-") for v in values):
+        if unknown or any(_looks_like_an_option(str(v)) for v in values):
             self.error("unknown argument")  # not a safe message, so it is replaced
         return found, unknown
 

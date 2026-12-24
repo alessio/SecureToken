@@ -22,6 +22,9 @@ _SUPPLY = re.compile(r"^[1-9][0-9]*$")
 _STEP = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _ERROR = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 _RELEASE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# What a new record may name (releases/README.md: a folder is named by its version tag). Every part is short, so that
+# a key cannot pass as one.
+_VERSION_TAG = re.compile(r"v[0-9]{1,4}(\.[0-9]{1,4}){2}(-[a-z]{1,16}(\.?[0-9]{1,4})?)?")
 
 
 def _is_int(v) -> bool:
@@ -46,6 +49,8 @@ def build_record(run: dict, artifact: dict, *, network: str, release: str, commi
     if network not in NETWORKS:
         # not echoed: a mistyped value may be a key
         raise ValueError(f"this network may not have a record (allowed: {', '.join(sorted(NETWORKS))})")
+    if not isinstance(release, str) or not _VERSION_TAG.fullmatch(release):  # not echoed either
+        raise ValueError("release must be a version tag, for example v0.1.0-testnet")
     if run.get("chain") != NETWORKS[network]["chainId"]:
         raise ValueError(f"run chain {run.get('chain')!r} is not the chain of {network} "
                          f"({NETWORKS[network]['chainId']})")
