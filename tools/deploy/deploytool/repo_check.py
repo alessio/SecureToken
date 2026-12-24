@@ -8,7 +8,7 @@ import os
 from deploytool.artefacts import ARTEFACT_FILES
 from deploytool.links import is_link
 from deploytool.networks import NETWORKS
-from deploytool.record import record_problems
+from deploytool.record import is_version_tag, record_problems
 from deploytool.sums import sums_problems
 
 NOTICE = "> **Research code, not audited, testnet only.** Do not hold real value with this contract."
@@ -126,6 +126,9 @@ def _release_problems(repo_root):
         if link:
             problems.append(link)
             continue
+        if not is_version_tag(entry):
+            problems.append(f"{rel}: a release folder is named by its version tag, for example v0.1.0-testnet "
+                            "(releases/README.md)")
         notes = os.path.join(full, "RELEASE.md")
         link = _link(notes, f"{rel}/RELEASE.md")
         if link:
