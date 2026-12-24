@@ -69,7 +69,7 @@ class TestCheck(TmpCase):
 
     def test_problems_are_1_one_per_line(self):
         repo = make_repo(self.tmp, record={**expected_record(), "chainId": 1})
-        write(repo / "releases" / "v9" / "RELEASE.md", "# v9\n")
+        write(repo / "releases" / "v0.9.0" / "RELEASE.md", "# v0.9.0\n")
         r = cli("check", "--repo", repo)
         self.assertEqual(r.returncode, 1)
         lines = r.stdout.splitlines()

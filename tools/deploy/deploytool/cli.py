@@ -46,13 +46,19 @@ _SAFE_USAGE_ERROR = re.compile(
     r"|argument [A-Za-z/-]+: (expected one argument|not a chain id \(decimal digits only\))")
 
 
+# Dashes outside Unicode's dash category "Pd": the minus signs, the swung dash and the soft hyphen, which shows as
+# nothing or as a dash.
+_OTHER_DASHES = "\u2212\u207b\u208b\u2053\u00ad"
+_BLANK = ("Zs", "Zl", "Zp", "Cc", "Cf")
+
+
 def _looks_like_an_option(text):
-    """True if `text` starts with any kind of dash, after any spaces and invisible characters.
+    """True if `text` starts with a dash, after any spaces and invisible characters.
 
     Text pasted from a document can hold a typographic dash or a leading space, and argparse knows only "-" (#110).
     """
-    first = next((c for c in text if unicodedata.category(c) not in ("Zs", "Zl", "Zp", "Cc", "Cf")), "")
-    return first == "\u2212" or (first != "" and unicodedata.category(first) == "Pd")  # U+2212 is the minus sign
+    first = next((c for c in text if c in _OTHER_DASHES or unicodedata.category(c) not in _BLANK), "")
+    return first != "" and (first in _OTHER_DASHES or unicodedata.category(first) == "Pd")
 
 
 class _Parser(argparse.ArgumentParser):

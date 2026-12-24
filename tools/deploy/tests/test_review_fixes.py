@@ -398,20 +398,20 @@ class TestWalkMessages(TmpCase):
     def test_symlinked_release_folder_that_no_record_names(self):
         write(self.far / "v1" / "RELEASE.md", release_md())
         (self.repo / "releases").mkdir()
-        (self.repo / "releases" / "v1").symlink_to(self.far / "v1")
-        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1: {LINK_MSG}"])
+        (self.repo / "releases" / "v1.0.0").symlink_to(self.far / "v1")
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1.0.0: {LINK_MSG}"])
 
     def test_symlinked_release_notes_that_no_record_names(self):
         write(self.far / "RELEASE.md", release_md())
-        (self.repo / "releases" / "v1").mkdir(parents=True)
-        (self.repo / "releases" / "v1" / "RELEASE.md").symlink_to(self.far / "RELEASE.md")
-        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1/RELEASE.md: {LINK_MSG}"])
+        (self.repo / "releases" / "v1.0.0").mkdir(parents=True)
+        (self.repo / "releases" / "v1.0.0" / "RELEASE.md").symlink_to(self.far / "RELEASE.md")
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1.0.0/RELEASE.md: {LINK_MSG}"])
 
     def test_symlinked_artefacts_folder_exact(self):
-        write(self.repo / "releases" / "v1" / "RELEASE.md", release_md())
+        write(self.repo / "releases" / "v1.0.0" / "RELEASE.md", release_md())
         write(self.far / "x", "x")
-        (self.repo / "releases" / "v1" / "artefacts").symlink_to(self.far)
-        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1/artefacts: {LINK_MSG}"])
+        (self.repo / "releases" / "v1.0.0" / "artefacts").symlink_to(self.far)
+        self.assertEqual(repo_problems(str(self.repo)), [f"releases/v1.0.0/artefacts: {LINK_MSG}"])
 
     def test_record_path_outside_deployments(self):
         probs = record_problems(expected_record(), path="elsewhere/sepolia/TwoFactorToken.json",

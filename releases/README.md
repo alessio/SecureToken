@@ -12,6 +12,7 @@ releases/
 
 Rules:
 
+- A folder is named `v` and three numbers, then optionally `-`, one lower-case word and a number: `v0.2.0`, `v0.1.0-testnet`, `v1.10.0-rc.1`. No number is longer than 4 digits and no word longer than 16 letters. `deploy_tool.py check` and `record build --release` refuse any other name.
 - Every release note starts with the notice: **research code, not audited, testnet only**, until an independent audit is complete (#15).
 - The checklist is `skills/best-practice/SKILL.md` "Release checklist". Tick each item with evidence (CI run, PR, issue).
 - `artefacts/` holds only these five files, written by `tools/deploy` from the build (raw build output stays in the top-level `artefacts/`, gitignored):
