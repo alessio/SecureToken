@@ -1,8 +1,11 @@
 """Bug #90: a usage error never prints what was typed, because a mistyped option can be followed by a secret."""
 import contextlib
 import io
+import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from deploytool.cli import _HANDLERS, _parser
@@ -24,11 +27,25 @@ VALID = {
 }
 
 
-def run(*args):
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True)
+def run(*args, columns=None):
+    env = None if columns is None else {**os.environ, "COLUMNS": str(columns)}
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=env)
+
+
+def build_args(**changed):
+    """A `record build` line that works, with some values changed."""
+    a = {"broadcast": str(FIXTURES / "run-latest.json"), "artifact": str(FIXTURES / "artifact.json"),
+         "network": "sepolia", "release": RELEASE, "commit": FULL_COMMIT, **changed}
+    return ["record", "build", *(x for k, v in a.items() for x in (f"--{k}", v))]
 
 
 class TestUsageErrors(unittest.TestCase):
+    def assert_usage(self, r, *cmd):
+        """The usage line is that of `cmd`, wherever argparse wraps it (it wraps to the terminal's width)."""
+        self.assertEqual(r.returncode, 2, r.stdout)
+        usage = " ".join(["usage: deploy_tool.py", *cmd, "[-h]"])
+        self.assertTrue(" ".join(r.stderr.split()).startswith(usage), r.stderr)
+
     def assert_hidden(self, args, *typed):
         r = run(*args)
         self.assertEqual(r.returncode, 2, r.stderr)
@@ -50,20 +67,30 @@ class TestUsageErrors(unittest.TestCase):
     def test_the_usage_line_is_the_subcommands(self):
         """#104: the option's name is hidden, so the usage line is what helps to find the typo."""
         for cmd, valid in VALID.items():
-            usage = " ".join(["usage: deploy_tool.py", *cmd, "[-h]"])
             for typed in (["--tokne", VALUE], [f"--tokne={VALUE}"], [VALUE], ["--tokne=zebra1 zebra2"]):
                 with self.subTest(cmd=cmd, typed=typed):
                     r = run(*cmd, *valid, *typed)
-                    self.assertEqual((r.returncode, r.stdout), (2, ""))
-                    self.assertTrue(r.stderr.startswith(usage), r.stderr)
+                    self.assertEqual(r.stdout, "")
+                    self.assert_usage(r, *cmd)
                     self.assertIn(HIDDEN, r.stderr)
                     for text in (VALUE, "tokne", "zebra"):
                         self.assertNotIn(text, r.stderr)
 
     def test_a_value_that_starts_with_a_dash_gets_the_subcommands_usage_line(self):
-        r = run("sums", "check", "--", "-x")
-        self.assertEqual(r.returncode, 2)
-        self.assertTrue(r.stderr.startswith("usage: deploy_tool.py sums check [-h]"), r.stderr)
+        self.assert_usage(run("sums", "check", "--", "-x"), "sums", "check")
+
+    def test_the_usage_line_is_recognised_in_a_narrow_terminal(self):
+        for cmd, valid in VALID.items():
+            for columns in (20, 40, 200):
+                with self.subTest(cmd=cmd, columns=columns):
+                    self.assert_usage(run(*cmd, *valid, "--tokne", VALUE, columns=columns), *cmd)
+
+    def test_an_option_before_the_subcommand_gets_the_usage_line_of_its_level(self):
+        for cmd, valid in VALID.items():
+            for level in range(len(cmd)):
+                with self.subTest(cmd=cmd, level=level):
+                    r = run(*cmd[:level], f"--tokne={VALUE}", *cmd[level:], *valid)
+                    self.assert_usage(r, *cmd[:level])
 
     def test_an_unknown_option_before_the_subcommand_is_not_shown(self):
         self.assert_hidden([f"--tokne={VALUE}", "check"], "tokne")
@@ -74,11 +101,52 @@ class TestUsageErrors(unittest.TestCase):
         """#104: --network is a valid place, but a key pasted there by mistake must not be printed."""
         for value in (VALUE, VALUE.removeprefix("0x"), "sepolia " + VALUE):
             with self.subTest(value=value):
-                r = run("record", "build", "--broadcast", str(FIXTURES / "run-latest.json"),
-                        "--artifact", str(FIXTURES / "artifact.json"), "--network", value,
-                        "--release", RELEASE, "--commit", FULL_COMMIT)
+                r = run(*build_args(network=value))
                 self.assertEqual((r.returncode, r.stdout), (2, ""))
                 self.assertEqual(r.stderr, "error: this network may not have a record (allowed: sepolia)\n")
+
+    def test_a_release_that_is_not_a_version_tag_is_not_shown(self):
+        """#110: the record holds the release, so a key pasted there would be printed, or written with --out."""
+        key = VALUE.removeprefix("0x")
+        for value in (VALUE, key, f"v{key}", f"v0.1.0-{key}", f"v0.1.{key}", f"{RELEASE} {key}", f"{RELEASE}\n{key}",
+                      f"{RELEASE}\n", f"../{RELEASE}", "v0.1", "0.1.0", "v0.1.0-", "v0.1.0-Testnet",
+                      "v0.1.0-" + "a" * 17, "v0.1." + "1" * 5, "v0.1.\u0661", "zebra1 zebra2", ""):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
+                out = os.path.join(tmp, "record.json")
+                for extra in ([], ["--out", out]):
+                    r = run(*build_args(release=value), *extra)
+                    self.assertEqual((r.returncode, r.stdout), (2, ""))
+                    self.assertEqual(r.stderr, "error: release must be a version tag, for example v0.1.0-testnet\n")
+                self.assertFalse(os.path.exists(out))
+
+    def test_a_version_tag_is_accepted_as_a_release(self):
+        for value in (RELEASE, "v0.2.0-poc", "v0.2.0", "v1.10.0-rc.1", "v1.10.0-rc1", "v2026.12.24"):
+            with self.subTest(value=value):
+                r = run(*build_args(release=value))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(json.loads(r.stdout)["release"], value)
+
+    def test_an_option_pasted_with_another_dash_or_a_leading_space_is_not_shown(self):
+        """#110: argparse knows only a leading "-", so it takes these as plain values, for example as DIR."""
+        starts = ["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212", "\ufe58", "\ufe63", "\uff0d",
+                  " --", "\t--", "\n--", "\u00a0--", "\u200b--", "\ufeff--", " \u2014", " \u200b \u2013"]
+        for start in starts:
+            for typed in (f"{start}tokne={VALUE}", f"{start}tokne=zebra1 zebra2"):
+                for args in (["sums", "check", typed], ["sums", "write", typed], ["check", "--repo", typed],
+                             ["record", "walkthrough", "--record", "r", "--broadcast", typed]):
+                    with self.subTest(args=args):
+                        err = io.StringIO()
+                        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+                            _parser().parse_args(args)
+                        self.assertEqual(caught.exception.code, 2)
+                        self.assertIn(HIDDEN, err.getvalue())
+                        for text in (VALUE, "zebra", "tokne"):
+                            self.assertNotIn(text, err.getvalue())
+
+    def test_a_path_with_a_dash_elsewhere_is_accepted(self):
+        for path in ("a-b", "a \u2013 b", "./-dir", "./\u2014dir", " dir", "/x/ -y", "\udcff-dir", ".", ""):
+            with self.subTest(path=path):
+                self.assertEqual(_parser().parse_args(["sums", "check", path]).dir, path)
 
     def test_an_unknown_option_with_spaces_in_its_value_is_not_shown(self):
         """argparse reads these as plain values, so they can take the place of DIR or of an option's value."""
