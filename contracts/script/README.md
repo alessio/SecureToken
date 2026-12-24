@@ -267,7 +267,7 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
     rm -rf cache/Deploy.s.sol/11155111 cache/Walkthrough.s.sol/11155111 cache/Checks.s.sol/11155111
     ```
     Forge's recovery files and the `--start-fresh` archives under `contracts/cache` store the RPC URL, which on Sepolia usually carries the provider's key. Never share, paste or commit anything under `contracts/cache` (it is gitignored). The run files under `contracts/broadcast/` hold no URL and are kept for step 12.
-12. **Record and evidence** (no network), from the repository root:
+12. **Record and evidence** (no chain access), from the repository root:
     - First switch to `main`. The tag holds an older deploy tool, which can print a mistyped value (#90, #104, #110). This is safe: the run files and `contracts/out` are gitignored and stay, and the commit still comes from the tag:
       ```sh
       git checkout main && git pull --ff-only

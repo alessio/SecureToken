@@ -110,7 +110,8 @@ class TestUsageErrors(unittest.TestCase):
         key = VALUE.removeprefix("0x")
         for value in (VALUE, key, f"v{key}", f"v0.1.0-{key}", f"v0.1.{key}", f"{RELEASE} {key}", f"{RELEASE}\n{key}",
                       f"{RELEASE}\n", f"../{RELEASE}", "v0.1", "0.1.0", "v0.1.0-", "v0.1.0-Testnet",
-                      "v0.1.0-" + "a" * 17, "v0.1." + "1" * 5, "v0.1.\u0661", "zebra1 zebra2", ""):
+                      "v0.1.0-" + "a" * 17, "v0.1." + "1" * 5, "v0.1.\u0661", "zebra1 zebra2", "",
+                      "v" + "1" * 5 + ".0.0", "v0.1.0-rc." + "1" * 5, "v0-1-0", "v0.1.0-a1b"):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
                 out = os.path.join(tmp, "record.json")
                 for extra in ([], ["--out", out]):
