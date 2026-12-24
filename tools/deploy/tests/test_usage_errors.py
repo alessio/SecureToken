@@ -6,7 +6,7 @@ import sys
 import unittest
 
 from deploytool.cli import _HANDLERS, _parser
-from tests.helpers import SCRIPT
+from tests.helpers import FIXTURES, FULL_COMMIT, RELEASE, SCRIPT
 
 VALUE = "0x" + "5ec7e7" * 10 + "abcd"
 HIDDEN = "error: unrecognised argument (not shown)"
@@ -46,6 +46,39 @@ class TestUsageErrors(unittest.TestCase):
             for typed in (["--tokne", VALUE], [f"--tokne={VALUE}"]):
                 with self.subTest(cmd=cmd, typed=len(typed)):
                     self.assert_hidden([*cmd, *valid, *typed], "tokne")
+
+    def test_the_usage_line_is_the_subcommands(self):
+        """#104: the option's name is hidden, so the usage line is what helps to find the typo."""
+        for cmd, valid in VALID.items():
+            usage = " ".join(["usage: deploy_tool.py", *cmd, "[-h]"])
+            for typed in (["--tokne", VALUE], [f"--tokne={VALUE}"], [VALUE], ["--tokne=zebra1 zebra2"]):
+                with self.subTest(cmd=cmd, typed=typed):
+                    r = run(*cmd, *valid, *typed)
+                    self.assertEqual((r.returncode, r.stdout), (2, ""))
+                    self.assertTrue(r.stderr.startswith(usage), r.stderr)
+                    self.assertIn(HIDDEN, r.stderr)
+                    for text in (VALUE, "tokne", "zebra"):
+                        self.assertNotIn(text, r.stderr)
+
+    def test_a_value_that_starts_with_a_dash_gets_the_subcommands_usage_line(self):
+        r = run("sums", "check", "--", "-x")
+        self.assertEqual(r.returncode, 2)
+        self.assertTrue(r.stderr.startswith("usage: deploy_tool.py sums check [-h]"), r.stderr)
+
+    def test_an_unknown_option_before_the_subcommand_is_not_shown(self):
+        self.assert_hidden([f"--tokne={VALUE}", "check"], "tokne")
+        self.assert_hidden(["--tokne", VALUE, "check"], "tokne")
+        self.assert_hidden(["sums", f"--tokne={VALUE}", "check", "d"], "tokne")
+
+    def test_an_unknown_network_is_not_shown(self):
+        """#104: --network is a valid place, but a key pasted there by mistake must not be printed."""
+        for value in (VALUE, VALUE.removeprefix("0x"), "sepolia " + VALUE):
+            with self.subTest(value=value):
+                r = run("record", "build", "--broadcast", str(FIXTURES / "run-latest.json"),
+                        "--artifact", str(FIXTURES / "artifact.json"), "--network", value,
+                        "--release", RELEASE, "--commit", FULL_COMMIT)
+                self.assertEqual((r.returncode, r.stdout), (2, ""))
+                self.assertEqual(r.stderr, "error: this network may not have a record (allowed: sepolia)\n")
 
     def test_an_unknown_option_with_spaces_in_its_value_is_not_shown(self):
         """argparse reads these as plain values, so they can take the place of DIR or of an option's value."""
