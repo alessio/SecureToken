@@ -43,9 +43,9 @@ Initialize this session for the `alessio/SecureToken` repository before starting
   ```sh
   graphify update .
   ```
-- Confirm `graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md` are present and match `git rev-parse HEAD`. Never commit `graphify-out/` (it is gitignored).
+- Confirm that `graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md` are present. The commit they record can be older than `git rev-parse HEAD`, because `graphify update .` leaves both files alone when nothing in the graph changed. That graph is still current. Never commit `graphify-out/` (it is gitignored).
 - Optionally check local git hooks with `graphify hook status`. Do not run `graphify hook install`: it also edits the tracked `.gitattributes`.
-- **Do NOT run** `graphify antigravity/claude/codex/gemini install` — the repository already commits its shared graphify instructions and hooks.
+- **Do NOT run** `graphify antigravity/claude/codex/gemini install`: they rewrite `CLAUDE.md` or the committed hook configurations, or add new files (`.agents/rules/`, `.agents/workflows/`, `.codex/`).
 - Follow `CLAUDE.md` §graphify for all code exploration (and include this rule in every subagent prompt that explores code): use `graphify def`, `graphify callers`, `graphify callees`, `graphify outline`, `graphify query`, `graphify path`, `graphify explain`, or `graphify section` before raw grep or source-file reads, and run `graphify update .` after any code change.
 
 ## 5. Install dependencies and run repository health checks
@@ -62,7 +62,7 @@ Initialize this session for the `alessio/SecureToken` repository before starting
   ```
 
 ## 6. Sync Git and GitHub state (source of truth)
-- Check `git status -sb` and `git log -n 5 --oneline`.
+- Run `git fetch origin`, then check `git status -sb` and `git log -n 5 --oneline`.
 - Check open issues and PRs:
   ```sh
   gh issue list --state open --limit 50
@@ -71,16 +71,17 @@ Initialize this session for the `alessio/SecureToken` repository before starting
 - Note (`IM-006`): in non-TTY shells, use `gh issue view <N> --json number,title,state,labels,body,comments` for issue details and explicit `--base main --head <branch>` for `gh pr create`.
 - If `gh` answers that GraphQL is not available (Claude Code cloud sessions), use REST instead:
   ```sh
-  gh api "repos/alessio/SecureToken/issues?state=open&per_page=50" --jq '.[] | select(.pull_request | not) | "\(.number) \(.title)"'
+  gh api "repos/alessio/SecureToken/issues?state=open&per_page=50" --jq '.[] | select(.pull_request | not) | "\(.number) \(.title) [\([.labels[].name] | join(", "))]"'
   gh api "repos/alessio/SecureToken/pulls?state=open&per_page=20" --jq '.[] | "\(.number) \(.title)"'
   ```
+  For one issue, `gh api repos/alessio/SecureToken/issues/<N>` and `gh api repos/alessio/SecureToken/issues/<N>/comments` replace `gh issue view`.
 - Note (`RV-022`): if `/reviewer` is invoked in the same session that authored a PR, delegate the review and squash-merge to a separate, independent subagent thread.
 
 ## 7. Report readiness
 Summarize concisely:
 1. Branch, latest commit, and clean/dirty status.
 2. Loaded role/skills and key open rules/gaps from `skills/*/tasks.md`.
-3. Hook tests, `graphify` status (nodes/edges/communities and commit freshness), toolchain availability, and repo integrity check results.
+3. Hook tests, `graphify` status (nodes/edges/communities and the commit it records), toolchain availability, and repo integrity check results.
 4. Current open PRs and top open issues.
 
 Role: <adviser | helper | researcher | implementer | reviewer | none yet>
