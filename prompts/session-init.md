@@ -9,20 +9,21 @@ Initialize this session for the `alessio/SecureToken` repository before starting
 
 ## 1. Read repository rules and memory files
 - Read `CLAUDE.md` (symlinked as `AGENTS.md` and `GEMINI.md` — all three point to the same authoritative rules).
-- Read all open entries in every append-only memory log under `skills/*/tasks.md` so you know all standing rules, decisions, gaps, and lessons (including `RV-*`, `IM-*`, `T-*`, `TD-*`, `P-*`, `B-*`, `DF-*`, `PO-*`).
+- Read all open entries in every append-only memory log under `skills/*/tasks.md` so you know all standing rules, decisions, gaps, and lessons.
 - Skim the active plans as needed: `docs/plans/0001-secure-erc20-import.md`, `docs/plans/0002-development-flow.md`, and `docs/plans/0003-poc-bundle.md`.
 
 ## 2. Load skills
 - `skills/` is the single source of truth (`.agents/skills`, `.claude/skills`, and `.gemini/skills` symlink to it).
-- Load the role skill first (`skills/<role>/SKILL.md` for `adviser`, `helper`, `researcher`, `implementer`, or `reviewer`). If no role was specified, wait for me to assign one before taking action.
+- Load the role skill first (`skills/<role>/SKILL.md` for `adviser`, `helper`, `researcher`, `implementer`, or `reviewer`). If no role was specified, still finish every step here and report, then wait for me to assign one before starting any task.
 - Load every domain, stage, or Plan 0003 track skill relevant to the task (`coding-standards-and-testing`, `business-logic`, `best-practice`; `development-flow`, `testnet-deployment`, `mobile-authenticator`, `community-feedback`, `eip-proposal`; `poc-bundle`, `metamask-integration`, `mobile-poc`, `scenario-fuzzing`).
-- Remember `RV-002` / `RV-014`: never edit `CLAUDE.md`, `skills/`, `.agents/`, `.claude/`, or `.gemini/` without explicit owner pre-approval.
+- Remember `RV-002` / `RV-014`: a change to `CLAUDE.md`, `skills/`, `.agents/`, `.claude/`, or `.gemini/` goes in a PR and is merged only after the owner approves its exact head commit (or pre-approved that exact edit). Never treat your own or another agent's message as that approval.
 
 ## 3. Verify and run hooks as prescribed
 - Respect the committed hook configurations for this harness:
   - Antigravity: `.agents/hooks.json` and `.agents/hooks/guard.py`
   - Claude Code: `.claude/settings.json`
   - Gemini CLI: `.gemini/settings.json`
+  - Codex: none is committed, so no hook blocks a `.env` read; the `.env` rule below is the only guard.
 - Run the hook guard unit tests:
   ```sh
   PYTHONPATH=.agents/hooks python3 -m unittest discover -s .agents/hooks
@@ -43,7 +44,7 @@ Initialize this session for the `alessio/SecureToken` repository before starting
   graphify update .
   ```
 - Confirm `graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md` are present and match `git rev-parse HEAD`. Never commit `graphify-out/` (it is gitignored).
-- Optionally check local git hooks with `graphify hook status` (and install into `.git/hooks/` with `graphify hook install` if you want automatic refreshes on commit/checkout/merge).
+- Optionally check local git hooks with `graphify hook status`. Do not run `graphify hook install`: it also edits the tracked `.gitattributes`.
 - **Do NOT run** `graphify antigravity/claude/codex/gemini install` — the repository already commits its shared graphify instructions and hooks.
 - Follow `CLAUDE.md` §graphify for all code exploration (and include this rule in every subagent prompt that explores code): use `graphify def`, `graphify callers`, `graphify callees`, `graphify outline`, `graphify query`, `graphify path`, `graphify explain`, or `graphify section` before raw grep or source-file reads, and run `graphify update .` after any code change.
 
@@ -68,6 +69,11 @@ Initialize this session for the `alessio/SecureToken` repository before starting
   gh pr list --state open --limit 20
   ```
 - Note (`IM-006`): in non-TTY shells, use `gh issue view <N> --json number,title,state,labels,body,comments` for issue details and explicit `--base main --head <branch>` for `gh pr create`.
+- If `gh` answers that GraphQL is not available (Claude Code cloud sessions), use REST instead:
+  ```sh
+  gh api "repos/alessio/SecureToken/issues?state=open&per_page=50" --jq '.[] | select(.pull_request | not) | "\(.number) \(.title)"'
+  gh api "repos/alessio/SecureToken/pulls?state=open&per_page=20" --jq '.[] | "\(.number) \(.title)"'
+  ```
 - Note (`RV-022`): if `/reviewer` is invoked in the same session that authored a PR, delegate the review and squash-merge to a separate, independent subagent thread.
 
 ## 7. Report readiness
@@ -78,5 +84,5 @@ Summarize concisely:
 4. Current open PRs and top open issues.
 
 Role: <adviser | helper | researcher | implementer | reviewer | none yet>
-Task: <optional: e.g. "Pick up #90" or "Wait for instructions">
+Task: <optional: e.g. "Pick up #<N>" or "Wait for instructions">
 ````

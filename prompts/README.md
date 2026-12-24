@@ -10,5 +10,5 @@ Reusable prompts for starting and running agent/LLM sessions (**Antigravity**, *
 
 ## Usage
 
-- **Copy/paste**: Copy the fenced prompt block from [session-init.md](session-init.md) into the first message of a new Antigravity, Codex, Claude Code, or Gemini CLI session. Replace `<role>` (or omit it if you have not picked a role yet) and optionally append your task (e.g. `Pick up #90` or `/reviewer pr #101`).
+- **Copy/paste**: Copy the fenced prompt block from [session-init.md](session-init.md) into the first message of a new Antigravity, Codex, Claude Code, or Gemini CLI session. Fill in the `Role:` line (`none yet` if you have not picked one) and, optionally, the `Task:` line (e.g. `Pick up #<N>` or `/reviewer review PR #<N>`).
 - **File reference**: In agents that support file mentions, pass `@prompts/session-init.md` (or ask the agent to "Follow `prompts/session-init.md` as `implementer`").
