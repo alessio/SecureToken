@@ -8,6 +8,7 @@ that uploads it (the nightly `mutants` job, #23). Exit codes: 0 for MEETS or KNO
 MISSED, GAP_CHANGED or GAP_FIXED; 2 for an unknown job, an unusable registry, `--cwd` or `--log`,
 or no command. A command that cannot start is a result (`exit` 127, unparsed), not a crash.
 """
+import io
 import json
 import os
 import subprocess
@@ -16,6 +17,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+
+from cicheck.run_cli import run
 
 SCRIPT = Path(__file__).resolve().parents[1] / "run_suite.py"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -260,6 +263,24 @@ class RunSuiteCliTest(unittest.TestCase):
             proc.kill()
             proc.wait(timeout=60)
             proc.stdout.close()
+
+    def test_output_is_in_the_log_before_it_is_echoed(self):
+        """#114: a reader that acts on the echo must find the same bytes in the log, however loaded the machine."""
+        path = self.dir / "suite.log"
+        seen = []
+
+        class Echo(io.BytesIO):
+            def write(self, data):
+                seen.append((data, path.read_bytes().endswith(data)))
+                return super().write(data)
+
+        two_chunks = "import time; print('one', flush=True); time.sleep(0.2); print('two', flush=True)"
+        for command in ([PY, "-c", two_chunks], [str(self.dir / "no-such-command")]):
+            with self.subTest(command=command[-1]), open(path, "wb") as log:
+                seen.clear()
+                run(command, None, out=Echo(), log=log)
+                self.assertTrue(seen)
+                self.assertEqual([data for data, logged in seen if not logged], [])
 
     def test_log_holds_the_reason_a_command_cannot_start(self):
         log = self.dir / "suite.log"

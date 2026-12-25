@@ -53,9 +53,10 @@ def split_argv(argv):
 
 
 def run(command, cwd, out=None, log=None):
-    """Run `command`, echoing its combined output to `out`, and to the binary file `log` if
-    given, as it arrives: (exit code, text)."""
-    sinks = [out if out is not None else sys.stdout.buffer] + ([log] if log is not None else [])
+    """Run `command`, writing its combined output to the binary file `log` if given, then echoing
+    it to `out`, as it arrives: (exit code, text). The log is first, so that whatever has been
+    echoed is already in it (#114)."""
+    sinks = ([log] if log is not None else []) + [out if out is not None else sys.stdout.buffer]
 
     def emit(data):
         for sink in sinks:
