@@ -73,6 +73,14 @@ def head(r, last):
     return out
 
 
+def set_execute_after(r, value):
+    """Set `executeAfter` in the RecoveryProposed event of run `r`'s `recovery-repropose` receipt, in place."""
+    _, rc = pairs(r)["recovery-repropose"]
+    for lg in rc["logs"]:
+        if lg["topics"][0] == evidence._PROPOSED:
+            lg["data"] = "0x" + format(value, "064x")
+
+
 def left_out(n, step, h, m):
     return f"left out: run {n} {step} {h or 'not sent'} has no receipt; run {m} sent {step} again"
 
@@ -602,10 +610,7 @@ class TestExecuteAfterFromAFilledReceipt(FillCase):
 
     def test_7_an_execute_after_of_2_pow_64_or_more_is_refused(self):
         a = run("walk-waiting.json")
-        i = ids_of(a).index("recovery-repropose")
-        for lg in a["receipts"][i]["logs"]:
-            if lg["topics"][0] == evidence._PROPOSED:
-                lg["data"] = "0x" + format(2 ** 64, "064x")
+        set_execute_after(a, 2 ** 64)
         with self.assertRaises(ValueError) as cm:
             evidence.recovery_execute_after([a], TOKEN, CHAIN)
         self.assertEqual(str(cm.exception), "recovery-repropose: executeAfter is out of range")
@@ -634,6 +639,16 @@ class TestCli(TmpCase):
 
     def int_args(self, *names):
         return [x for n in names for x in ("--broadcast", str(INT / n))]
+
+    def test_10_a_refusal_after_left_out_notes_prints_no_note(self):
+        """#106: these runs have notes and stop early, so printing them before the checks would fail here."""
+        runs = y_runs()[:2]
+        rec, args = self.record_args(runs)
+        self.assertNotEqual(evidence.walkthrough_notes(runs, TOKEN, CHAIN), [])
+        before = rec.read_bytes()
+        self.assertEqual(main(args), (2, "", "error: step recovery-execute is missing: the runs end after "
+                                             "recovery-repropose\n"))
+        self.assertEqual(rec.read_bytes(), before)
 
     def test_10_x_writes_the_record_and_prints_the_notes_before_the_existing_lines(self):
         _, rec = dev_repo(self.tmp)
@@ -881,10 +896,7 @@ class TestCli(TmpCase):
 
     def test_11_an_execute_after_beyond_the_calendar_is_2(self):
         a = run("walk-waiting.json")
-        i = ids_of(a).index("recovery-repropose")
-        for lg in a["receipts"][i]["logs"]:
-            if lg["topics"][0] == evidence._PROPOSED:
-                lg["data"] = "0x" + format(2 ** 63, "064x")
+        set_execute_after(a, 2 ** 63)
         path = write(self.tmp / "t.json", json.dumps(a))
         code, out, err = main(self.exec_args(path))
         self.assertEqual((code, out), (2, ""))
@@ -923,10 +935,7 @@ class TestCli(TmpCase):
 
     def test_c8_an_execute_after_past_year_9999_is_2(self):
         a = run("walk-waiting.json")
-        i = ids_of(a).index("recovery-repropose")
-        for lg in a["receipts"][i]["logs"]:
-            if lg["topics"][0] == evidence._PROPOSED:
-                lg["data"] = "0x" + format(253402300800, "064x")
+        set_execute_after(a, 253402300800)
         path = write(self.tmp / "t.json", json.dumps(a))
         code, out, err = main(["walkthrough", "execute-after", "--token", TOKEN, "--chain-id", str(CHAIN),
                                "--broadcast", str(path)])
@@ -955,13 +964,8 @@ class TestCli(TmpCase):
     VETO = ("error: no recovery is pending: recovery-veto cancelled recovery-propose; "
             "the next Walkthrough run proposes again\n")
 
-    def trimmed(self, last):
-        a = run("walk-waiting.json")
-        ids = ids_of(a)[:ids_of(a).index(last) + 1]
-        return run_with(a, ids, [pairs(a)[s] for s in ids])
-
     def test_b1_a_run_that_ends_at_the_veto_is_refused(self):
-        a = self.trimmed("recovery-veto")
+        a = head(run("walk-waiting.json"), "recovery-veto")
         snap = Snapshot(self, [a])
         with self.assertRaises(ValueError) as cm:
             evidence.recovery_wait([a], TOKEN, CHAIN)
@@ -992,7 +996,7 @@ class TestCli(TmpCase):
             self.assertEqual((code, out, err), (2, "", self.VETO))
 
     def test_b3_the_veto_check_runs_after_the_receipts_are_filled(self):
-        a = self.trimmed("recovery-veto")
+        a = head(run("walk-waiting.json"), "recovery-veto")
         rc = a["receipts"].pop()
         self.assertEqual(rc["transactionHash"], a["transactions"][-1]["hash"])
         h = rc["transactionHash"]
@@ -1009,24 +1013,21 @@ class TestCli(TmpCase):
     def test_b4_the_pending_proposal_is_the_last_one(self):
         a = run("walk-waiting.json")
         t1, t2 = self.event_value(a, "recovery-propose"), self.event_value(a, "recovery-repropose")
-        t = self.trimmed("recovery-propose")
+        t = head(run("walk-waiting.json"), "recovery-propose")
         self.assertEqual(evidence.recovery_wait([t], TOKEN, CHAIN), ("recovery-propose", t1))
         self.assertEqual(evidence.recovery_wait([a], TOKEN, CHAIN), ("recovery-repropose", t2))
         self.assertEqual(evidence.recovery_wait(x_runs(), TOKEN, CHAIN, [x_receipt()]), ("recovery-repropose", t2x()))
         self.assertEqual(evidence.recovery_wait(x_runs()[:2] + [], TOKEN, CHAIN, [x_receipt()]),
                          ("recovery-repropose", t2x()))
         with self.assertRaises(ValueError) as cm:
-            evidence.recovery_wait([self.trimmed("holder-to-alice")], TOKEN, CHAIN)
+            evidence.recovery_wait([head(run("walk-waiting.json"), "holder-to-alice")], TOKEN, CHAIN)
         self.assertEqual(str(cm.exception), "the runs hold no recovery proposal")
 
     def test_b5_a_refusal_after_left_out_notes_prints_no_note(self):
         """#91: these runs have notes, so a CLI that printed them before a late refusal would fail here."""
         yi, yf, _ = y_runs()
         far = copy.deepcopy(yf)
-        _, rc = pairs(far)["recovery-repropose"]
-        for lg in rc["logs"]:
-            if lg["topics"][0] == evidence._PROPOSED:
-                lg["data"] = "0x" + format(2 ** 63, "064x")
+        set_execute_after(far, 2 ** 63)
         cases = {
             "veto": ([head(yi, "recovery-veto"), head(yf, "recovery-veto")], self.VETO),
             "date": ([yi, far], f"error: recovery-repropose: executeAfter {2 ** 63} is not a date this tool can show\n"),
@@ -1042,12 +1043,12 @@ class TestCli(TmpCase):
         a = run("walk-waiting.json")
         gap = [s for s in ids_of(a) if s != "holder-to-alice"]
         twice = copy.deepcopy(a)
-        h = twice["transactions"][0]["hash"]
-        twice["transactions"][1]["hash"] = h
+        h = twice["transactions"][1]["hash"]
+        twice["transactions"][4]["hash"] = h  # neither the first transaction nor its neighbour
         cases = {
             "order": (run_with(a, gap, [pairs(a)[s] for s in gap]),
                       "step holder-to-alice is missing or out of order: position 2 is alice-enroll"),
-            "hash": (twice, f"transaction hash {h} appears twice (step {ids_of(a)[1]})"),
+            "hash": (twice, f"transaction hash {h} appears twice (step {ids_of(a)[4]})"),
         }
         for name, (r, want) in cases.items():
             for fn in (evidence.recovery_execute_after, evidence.recovery_wait):
