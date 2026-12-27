@@ -71,8 +71,8 @@
     },
     "console": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 30, "pass": 30, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "npm test # 30 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
+      "expect": {"exit": 0, "tests": 38, "pass": 38, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 38 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
       "source": "apps/console/README.md",
       "note": "canonical token"
     },
@@ -110,8 +110,8 @@
     },
     "console-contract": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 13, "pass": 13, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/contract.test.mjs # 13 tests",
+      "expect": {"exit": 0, "tests": 18, "pass": 18, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/contract.test.mjs # 18 tests",
       "source": "apps/console/test/contract.test.mjs",
       "note": "P3.0 (#122)"
     },
