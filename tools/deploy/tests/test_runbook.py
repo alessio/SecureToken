@@ -194,6 +194,17 @@ class TestRunbookReview(unittest.TestCase):
         self.assertIn('diff -r "$out" ../releases/v0.1.0-testnet/artefacts', four)
         self.assertNotIn("/tmp/v010", "\n".join(section()))
 
+    def test_step_four_installs_the_packages_before_it_builds(self):
+        """#117: the owner's `forge build` failed on a checkout without `node_modules`."""
+        four = "\n".join(steps()[4])
+        install = "(cd .. && npm ci --ignore-scripts)"  # no install scripts: this shell holds `.env`
+        self.assertIn(install, four)
+        self.assertLess(four.index(install), four.index("forge build\n"))
+
+    def test_step_four_keeps_logs_out_of_the_checkout(self):
+        """#117: an untracked build log makes `git status --porcelain` non-empty."""
+        self.assertIn("outside the repository", "\n".join(steps()[4]))
+
     def test_rehearsal_is_consistent(self):
         five = "\n".join(steps()[5])
         self.assertIn("the `forge script` commands of steps 6, 8 and 9", five)
