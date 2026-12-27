@@ -2,7 +2,7 @@
 // The PoC device-key vault, its pinned policy and the static build (P3.B1, #125).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { webcrypto, createHash } from 'node:crypto';
+import { webcrypto, createHash, createDecipheriv, pbkdf2Sync } from 'node:crypto';
 import { inspect } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -122,6 +122,13 @@ test('the stored text holds neither the key nor the passphrase', async () => {
   assert.equal(record.salt.length, 2 + 2 * 16);
   assert.equal(record.iv.length, 2 + 2 * 12);
 
+  // A second implementation opens the record with the spec's parameters, and only those: PBKDF2-SHA-256 with
+  // 600,000 iterations, AES-256-GCM, the address as additional data, and the tag after the ciphertext.
+  const bytes = (hex) => Buffer.from(hex.slice(2), 'hex');
+  const aes = createDecipheriv('aes-256-gcm', pbkdf2Sync(PASS, bytes(record.salt), 600_000, 32, 'sha256'), bytes(record.iv));
+  aes.setAAD(Buffer.from(address)).setAuthTag(bytes(record.ciphertext).subarray(32));
+  assert.deepEqual(Buffer.concat([aes.update(bytes(record.ciphertext).subarray(0, 32)), aes.final()]), crypto.keys[0]);
+
   const second = JSON.parse(stored((await fresh()).storage));
   assert.notEqual(second.salt, record.salt);
   assert.notEqual(second.iv, record.iv);
@@ -192,9 +199,9 @@ test('handle signs each of the five request types, and approve receives exactly 
   assert.deepEqual(all.map((r) => r.primaryType), Object.keys(TYPES));
   for (const request of all) {
     const seen = [];
-    const approve = async (lines) => { seen.push(lines); return true; };
+    const approve = async (...args) => { seen.push(args); return true; };
     const response = decodeResponse(await session.handle(text(request, address), { policy, approve }));
-    assert.deepEqual(seen, [summarize(request, policy)]);
+    assert.deepEqual(seen, [[summarize(request, policy)]], 'approve gets the lines and nothing else');
     assert.equal(response.digest, digest(request));
     assert.equal(recoverAddress(response.digest, response.signature), address);
   }
@@ -265,7 +272,10 @@ test('no key in JSON.stringify, own properties or error messages of the vault an
     inspect(object, { depth: 10, showHidden: true }),
     ...Reflect.ownKeys(object).map((k) => String(object[k])),
   ]);
-  for (const haystack of [...surfaces, ...errors, ...seen]) assertNoKey(haystack, crypto.keys[0]);
+  for (const haystack of [...surfaces, ...errors, ...seen]) {
+    assertNoKey(haystack, crypto.keys[0]);
+    assert.ok(!haystack.includes(PASS), 'passphrase');
+  }
   assert.deepEqual(Reflect.ownKeys(vault).sort(), ['address', 'create', 'unlock', 'wipe']);
   assert.deepEqual(Reflect.ownKeys(session).sort(), ['address', 'handle', 'lock']);
 });
