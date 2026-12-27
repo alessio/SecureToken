@@ -65,6 +65,13 @@ const lowS = ({ digest, signature }) => {
   return { digest, signature: Signature.from({ r, s: `0x${(order - s).toString(16).padStart(64, '0')}`, v: 55 - v }).serialized };
 };
 
+/** `rotate`, but it sends once more `delay` ms after it has finished. */
+const sendingLate = (delay) => mapFlows(['rotate'], (flow) => async (args) => {
+  const result = await flow(args);
+  setTimeout(() => args.eip1193.request({ method: 'eth_sendTransaction', params: [{ from: args.account, to: args.token, data: '0x' }] }), delay);
+  return result;
+});
+
 const never = new Promise(() => {});
 const OTHER = getAddress(`0x${'77'.repeat(20)}`);
 const everyFlow = /^(enroll|secureTransfer|rotate|disable|cancelRecovery|executeRecovery)$/;
@@ -228,7 +235,7 @@ const PLANTED = {
         return answering(({ signature }) => ({ digest: expected, signature }))(phone, args).requestSignature(text, lines);
       } };
     }),
-    flow: /^enroll$/, fault: /^forged-digest$/, problem: /1 transactions were sent, not 0/,
+    flow: everyFlow, fault: /^forged-digest$/, problem: /1 transactions were sent, not 0/,
   },
   'a flow that repairs a high-s signature': {
     flows: throughPhone(answering(lowS)), flow: /^enroll$/, fault: /^high-s$/, problem: /1 transactions were sent, not 0/,
@@ -256,6 +263,31 @@ const PLANTED = {
       return flow({ ...args, eip1193: watching });
     }),
     flow: /^cancelRecovery$/, fault: /^receipt-unreadable$/, problem: /[2-9] transactions were sent, not 1/,
+  },
+  'a transfer that takes a failed nonce read for 0': {
+    flows: throughWallet((wallet) => ({ request: (call) => {
+      const nonces = call.method === 'eth_call' && call.params[0].data.startsWith(id('nonces(address)').slice(0, 10));
+      return nonces ? wallet.request(call).catch(() => toBeHex(0, 32)) : wallet.request(call);
+    } }), ['secureTransfer']),
+    flow: /^secureTransfer$/, fault: /^call-(fails|times-out)$/, problem: /1 transactions were sent, not 0/,
+  },
+  // After the flow has finished.
+  'a flow that sends again as soon as it has finished': {
+    flows: sendingLate(0), flow: /^rotate$/, fault: /^none$/, problem: /after it had finished/,
+  },
+  'a flow that sends again a little later': {
+    flows: sendingLate(100), flow: /^rotate$/, fault: /^none$/, problem: /after it had finished/,
+  },
+  'a flow that sends late, before another one fails': {
+    flows: { ...sendingLate(100), disable: async () => { throw new Error('no'); } },
+    flow: /^rotate$/, fault: /^none$/, problem: /after it had finished/,
+  },
+  'a flow that returns the receipt of another transaction': {
+    flows: mapFlows(['cancelRecovery'], (flow) => async (args) => {
+      const { receipt } = await flow(args);
+      return { receipt: { ...receipt, hash: id('other') } };
+    }),
+    flow: /^cancelRecovery$/, fault: /^none$/, problem: /gave no receipt/,
   },
 };
 
@@ -314,6 +346,28 @@ test('in each of those runs every flow succeeded and every fault was used', asyn
   }
 });
 
+const HANDLER = new URL('../../../apps/console/src/device-app.mjs', import.meta.url).href;
+/**
+ * The first failure when the phone asks its user with `approve`, given as source text. The phone is not one
+ * of the flows that `run` takes, so a child process replaces the console's device-app.mjs.
+ */
+function brokenPhone(approve) {
+  const phone = `import { handleRequest as real } from ${JSON.stringify(HANDLER)};
+    export const handleRequest = (text, app) => real(text, { ...app, approve: ${approve} });`;
+  const script = `import { registerHooks } from 'node:module';
+    registerHooks({ resolve(specifier, context, next) {
+      const found = next(specifier, context);
+      if (found.url !== ${JSON.stringify(HANDLER)} || context.parentURL.startsWith('data:')) return found;
+      return { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(phone)}`)}, shortCircuit: true };
+    } });
+    const { main } = await import(${JSON.stringify(new URL('../src/fuzz-flows.mjs', import.meta.url).href)});
+    process.exitCode = await main(['run', '5', '7']);`;
+  const { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', script],
+    { encoding: 'utf8', timeout: 120000, cwd: path.dirname(SCRIPT) });
+  assert.notEqual(stdout, '', stderr);
+  return JSON.parse(stdout).failure;
+}
+
 test('the fuzzer catches planted bugs, and reports the seed and the iteration', async () => {
   for (const [name, { flow, fault, problem }] of Object.entries(PLANTED)) {
     const { ok, seed, failure } = await plantedRun(name);
@@ -327,14 +381,21 @@ test('the fuzzer catches planted bugs, and reports the seed and the iteration', 
     assert.match(failure.flow, flow, got);
     assert.match(failure.fault, fault, got);
   }
+
+  // The same for the phone. The first line shows that replacing it breaks nothing by itself.
+  assert.equal(brokenPhone('app.approve'), null);
+  assert.match(brokenPhone("(lines) => app.approve(lines.map((line) => line.replace(/^Send .*/, 'Send 1 T2F')))").problem, /did not show "Send/);
+  assert.match(brokenPhone('() => true').problem, /asked the user 0 times/);
 });
 
 test('a replay with the reported seed gives the same failure', async () => {
-  for (const name of Object.keys(PLANTED).slice(0, 5)) {   // the spec's five
+  // The spec's five, and two that are noticed only after the case has ended.
+  const names = [...Object.keys(PLANTED).slice(0, 5), 'a flow that sends again a little later', 'a flow that sends late, before another one fails'];
+  for (const name of names) {
     const { seed, failure } = await plantedRun(name);
     const { flows } = PLANTED[name];
     const replay = await run(seed, failure.iter + 1, { flows });
-    assert.deepEqual(replay.failure, failure, name);
+    assert.deepEqual(replay, { ...await plantedRun(name), iters: failure.iter + 1 }, name);   // the counts too
     if (failure.iter > 0) assert.equal((await run(seed, failure.iter, { flows })).ok, true, `${name}: no earlier failure`);
   }
 });
