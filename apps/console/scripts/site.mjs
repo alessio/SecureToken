@@ -21,15 +21,16 @@ const need = (ok, field, rule) => {
   if (!ok) throw new Error(`${field}: ${rule}`);
 };
 
-function needAddress(value, field) {
-  let checksummed = null;
+function isChecksummed(value) {
   try {
-    checksummed = getAddress(value);
+    return getAddress(value) === value;
   } catch {
-    // not an address at all: refused below
+    return false;   // not an address at all
   }
-  need(value === checksummed && value !== ZeroAddress, field, 'must be a non-zero EIP-55 address');
 }
+
+const needAddress = (value, field) =>
+  need(isChecksummed(value) && value !== ZeroAddress, field, 'must be a non-zero EIP-55 address');
 
 /** The frozen CONFIG shape (#122), in one place. */
 function config({ chainId, chainName, rpcUrl, owner, token, name, symbol }) {
