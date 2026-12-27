@@ -22,9 +22,16 @@ before(async () => {
 });
 after(() => chain?.close());
 
+/** The same phone with its clock two minutes behind, as a real one can be: the deadlines must leave that margin. */
+const slowPhone = () => ({
+  address: phone.address,
+  requestSignature: (text) => handleRequest(text,
+    { privateKey: DEVICE_KEY, policy: { ...policy, now: Math.floor(Date.now() / 1000) - 120 }, approve: async () => true }),
+});
+
 test('enroll: the device signs the roles, the wallet key submits, the contract records the device', async () => {
   const { lines } = await enroll({ eip1193: wallet, chainId: CHAIN_ID, token: chain.token, tokenMeta: TOKEN_META,
-    account: chain.owner, device: phone, guardian: GUARDIAN, backup: null, gas: GAS });
+    account: chain.owner, device: slowPhone(), guardian: GUARDIAN, backup: null, gas: GAS });
   assert.equal(lines[0], `Enroll account ${getAddress(chain.owner)}`);
   assert.equal(lines[1], `Device ${phone.address}`);
   assert.equal(lines[2], `Guardian ${getAddress(GUARDIAN)}`);
@@ -36,7 +43,7 @@ test('enroll: the device signs the roles, the wallet key submits, the contract r
 test('secureTransfer: the device signs the payload, the tokens arrive, the nonce advances', async () => {
   const nonceBefore = await reader(wallet, chain.token).nonces(getAddress(chain.owner));
   const { lines } = await secureTransfer({ eip1193: wallet, chainId: CHAIN_ID, token: chain.token, tokenMeta: TOKEN_META,
-    account: chain.owner, device: phone, to: RECIPIENT, amount: 40n * 10n ** 18n, gas: GAS });
+    account: chain.owner, device: slowPhone(), to: RECIPIENT, amount: 40n * 10n ** 18n, gas: GAS });
   assert.equal(lines[0], 'Send 40.0 T2F');
   assert.equal(lines[2], `To ${getAddress(RECIPIENT)}`);
   assert.equal(await reader(wallet, chain.token).balanceOf(getAddress(RECIPIENT)), 40n * 10n ** 18n);
@@ -88,7 +95,7 @@ test('the phone refuses a request whose chain it does not know, using its own al
 
 test('disable: the device signs setAuthenticator(0), the account returns to Locked', async () => {
   await disable({ eip1193: wallet, chainId: CHAIN_ID, token: chain.token, tokenMeta: TOKEN_META,
-    account: chain.owner, device: phone, gas: GAS });
+    account: chain.owner, device: slowPhone(), gas: GAS });
   assert.equal(await reader(wallet, chain.token).authenticatorOf(getAddress(chain.owner)), ZeroAddress);
 });
 

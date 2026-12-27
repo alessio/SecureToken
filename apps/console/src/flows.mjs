@@ -8,7 +8,8 @@ import { digest, validateRequest, summarize, TYPES } from './core.mjs';
 import { encodeRequest, decodeResponse } from './transport.mjs';
 import { reader, encode, sendThroughWallet } from './contract.mjs';
 
-const ENROLL_WINDOW = 3600;
+// Each window is 300 s under the device's MAX_VALIDITY (core.mjs), so a phone whose clock is behind the chain still signs.
+const ENROLL_WINDOW = 3300;
 const TRANSFER_WINDOW = 600;
 
 /** Chain time from the wallet's latest block. */
