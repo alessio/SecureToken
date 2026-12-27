@@ -66,7 +66,7 @@ EXPECTED = {
     # P3.B1
     "mobile-poc-vault": ("node-test", node(1)),
     # P3.B2
-    "mobile-poc-qr": ("node-test", node(1)),
+    "mobile-poc-qr": ("node-test", node(10)),
     # P3.C1
     "fuzz-scenarios-core": ("node-test", node(1)),
     # P3.C2
