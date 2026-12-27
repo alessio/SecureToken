@@ -96,6 +96,7 @@ const POLL = 500;                  // ms between two reads after a send
 const ANSWER_TIMEOUT = 2500;       // ms for the wallet to answer one read
 const TRIES = 3;                   // reads in a row that may fail: 3 * 2.5 s + 2 * 0.5 s = 8.5 s at most
 const RECEIPT_TIMEOUT = 5 * 60000; // ms to wait for a transaction to be mined
+const CATCH_UP = 25000;            // ms to wait for the wallet's latest block: MetaMask asks for a new one every 20 s
 
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -122,6 +123,16 @@ export async function readAfterSend(hash, read) {
   }
 }
 
+/** Waits until the wallet's latest block is `blockNumber` or a later one. Gives up after 25 s, or when a block cannot be read. */
+export async function caughtUp(eip1193, blockNumber) {
+  const end = Date.now() + CATCH_UP;
+  while (Date.now() < end) {
+    const latest = await answered(latestBlock(eip1193)).catch(() => null);
+    if (latest === null || Number(latest.tag) >= blockNumber) return;
+    await sleep(POLL);
+  }
+}
+
 /** The receipt of `hash` as { hash, status, blockNumber }, or null if it is not mined yet. Throws if the answer cannot be decoded. */
 async function readReceipt(eip1193, hash) {
   const raw = await eip1193.request({ method: 'eth_getTransactionReceipt', params: [hash] });
@@ -135,7 +146,8 @@ async function readReceipt(eip1193, hash) {
 }
 
 /**
- * Sends a transaction through the wallet, on `chainId` only, and waits for the receipt: { hash, status, blockNumber }.
+ * Sends a transaction through the wallet and waits for the receipt: { hash, status, blockNumber }.
+ * Names `chainId` in it, but a wallet may ignore that: MetaMask does not always refuse another chain.
  * Throws if it reverted, and UnconfirmedTransaction if it is not mined after `receiptTimeout` ms or the receipt cannot be read.
  */
 export async function sendThroughWallet(eip1193, { from, to, data, gas, chainId, receiptTimeout = RECEIPT_TIMEOUT }) {

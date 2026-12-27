@@ -86,9 +86,10 @@ async function send({ eip1193, chainId, token, account, gas, receiptTimeout }, d
   return sendThroughWallet(eip1193, { from: account, to: token, data, gas, chainId, receiptTimeout });
 }
 
-/** One value of the token's state, read after `receipt`. */
+/** One value of the token's state in the receipt's block. The wallet's `latest` can still be an older block. */
 async function readBack({ eip1193, token }, receipt, name, account) {
-  const [value] = await readAfterSend(receipt.hash, () => call(eip1193, getAddress(token), name, [getAddress(account)], 'latest'));
+  const block = '0x' + receipt.blockNumber.toString(16);
+  const [value] = await readAfterSend(receipt.hash, () => call(eip1193, getAddress(token), name, [getAddress(account)], block));
   return value;
 }
 

@@ -29,9 +29,11 @@ npm run dev           # starts a local chain (127.0.0.1:8545), deploys the token
 6. **Disable.** Repeat the phone steps. The account returns to Locked.
 7. **Veto** or **Execute** a recovery that the guardian proposed. The wallet alone sends these; the phone is not asked. The wallet key has 3 vetoes per cycle. *Execute* is available once the last block has reached the recovery's time. Proposing a recovery is the guardian's action and is not in this app.
 
-Every phone flow checks the phone's response before the wallet sends a transaction. A response signed by a different key, or for a different amount, is refused and nothing is sent. So is a signature in a form that the token does not take. Every flow also checks, just before sending, that the wallet is still on the same chain and still shares the same account, and names the chain in the transaction, so a wallet that has changed chain refuses it.
+Every phone flow checks the phone's response before the wallet sends a transaction. A response signed by a different key, or for a different amount, is refused and nothing is sent. So is a signature in a form that the token does not take. Every flow also checks, just before sending, that the wallet is still on the same chain and still shares the same account. It names the chain in the transaction too, but MetaMask may ignore that, so check the network it shows before you confirm.
 
 After sending, the console waits up to 5 minutes for the transaction to be mined. If it is not mined by then, or if the wallet's answers cannot be read (this takes at most 10 seconds), the console says that the transaction was *sent, not yet confirmed*, and shows its hash. Look the hash up before you send again: the transaction may still succeed.
+
+Once the transaction is mined, the buttons stay disabled until the wallet's latest block has caught up with it. This usually takes a second or two, and about 25 seconds at most.
 
 If the account or the chain changes in MetaMask, the console cancels a waiting phone request, forgets the account, and asks you to connect again.
 
@@ -60,7 +62,7 @@ Sepolia must be enabled in MetaMask (show test networks). The console does not a
 ## Tests
 
 ```bash
-npm test          # 38 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
+npm test          # 39 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
 npm run e2e       # browser end-to-end: headless Chromium drives the console and the phone pages
 ```
 
