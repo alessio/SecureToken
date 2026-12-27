@@ -1,0 +1,9 @@
+{
+  "name": "2FA authenticator PoC (testnet only)",
+  "short_name": "2FA PoC",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#7a1010",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
