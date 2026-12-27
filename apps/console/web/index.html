@@ -21,16 +21,22 @@
     textarea { width: 100%; height: 3.5rem; font-family: ui-monospace, monospace; font-size: 12px; }
     #request-text { height: 4.5rem; }
     canvas#qr { display: block; margin: .5rem 0; }
+    #state { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin: .6rem 0; }
+    #state dd { margin: 0; font-family: ui-monospace, monospace; font-size: 13px; overflow-wrap: anywhere; }
+    #camera { width: 100%; max-width: 420px; background: #000; }
   </style>
 </head>
 <body>
   <h1>2FA console</h1>
+  <p class="warn"><strong>Research code, not audited, testnet only.</strong></p>
   <p class="warn">Check the account, the amount and the recipient on the phone before you approve. This page never holds a key.</p>
 
   <fieldset>
     <legend>1. Wallet</legend>
     <button id="connect">Connect wallet</button>
     <div id="wallet">not connected</div>
+    <dl id="state" hidden></dl>
+    <button id="refresh">Refresh state</button><br>
     <label>Phone device address <input id="device" size="44" placeholder="0x… (shown on the phone)"></label>
   </fieldset>
 
@@ -49,30 +55,46 @@
   </fieldset>
 
   <fieldset>
-    <legend>4. Disable 2FA</legend>
+    <legend>4. Change or remove the device</legend>
+    <label>New device address <input id="new-device" size="44" placeholder="0x… (shown on the new phone)"></label>
+    <button id="rotate">Rotate with the current phone</button>
+    <p>Disabling 2FA returns the account to Locked.</p>
     <button id="disable">Disable with phone</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>5. Recovery proposed by the guardian</legend>
+    <p>Veto it if you did not ask for it. Once its wait is over, anyone can execute it.</p>
+    <button id="veto" disabled>Veto with wallet</button>
+    <button id="execute" disabled>Execute with wallet</button>
+    <div id="recovery-note"></div>
   </fieldset>
 
   <fieldset id="phone" hidden>
     <legend>Phone approval</legend>
     <div>Check these lines on the phone:</div>
     <div id="lines" class="lines"></div>
-    <canvas id="qr" width="260" height="260" aria-label="request QR code"></canvas>
+    <canvas id="qr" width="420" height="420" aria-label="request QR code"></canvas>
     <div>Request text (copy it to the phone page, or scan the QR code):</div>
     <textarea id="request-text" readonly></textarea>
     <button id="copy-request">Copy request</button>
     <div>When the phone shows its response, paste it here:</div>
     <textarea id="response" placeholder="twofa:sig:1:…"></textarea>
     <button id="submit-response">Use this response</button>
+    <button id="scan-response" hidden>Scan response</button>
     <button id="cancel-phone">Cancel</button>
+    <div id="scan-note">Camera scanning is not available in this browser: paste the response.</div>
+    <video id="camera" muted playsinline hidden></video>
   </fieldset>
 
   <div id="status" role="status"></div>
 
   <script type="module" src="./app.mjs"></script>
   <script type="module">
-    // Test wallet: only when the page is opened with ?testwallet=1. It is NOT MetaMask.
-    if (new URLSearchParams(location.search).has('testwallet')) await import('./test-wallet.mjs');
+    // Test wallet: only with ?testwallet=1 and only on a local test chain. It is NOT MetaMask.
+    import { usesTestWallet } from 'console/session.mjs';
+    import { CONFIG } from './config.js';
+    if (usesTestWallet(location.search, CONFIG.chainId)) await import('./test-wallet.mjs');
   </script>
 </body>
 </html>

@@ -1,14 +1,16 @@
-// The three user flows. Each one follows the same path:
+// The user flows. Each device-signed one (enroll, secureTransfer, rotate, disable) follows the same path:
 //   1. build the request from chain state (nonce, time) and the user's inputs
 //   2. validate and render it (the core), and ask the device to sign it (QR round trip)
 //   3. check the device's response on the console side: digest and signer must both match
-//   4. only then send the wallet transaction that carries the signature
+//   4. check that the wallet is still on the same chain and account, and only then send the transaction
+// The recovery flows (cancelRecovery, executeRecovery) need no device: they check the pending recovery, then do step 4.
 import { verifyTypedData, getAddress, ZeroAddress, BrowserProvider } from 'ethers';
-import { digest, validateRequest, summarize, TYPES } from './core.mjs';
+import { digest, validateRequest, summarize, TYPES, DOMAIN_NAME } from './core.mjs';
 import { encodeRequest, decodeResponse } from './transport.mjs';
-import { reader, encode, sendThroughWallet } from './contract.mjs';
+import { reader, encode, accountState, sendThroughWallet } from './contract.mjs';
+import { checkWallet } from './session.mjs';
 
-// Each window is 300 s under the device's MAX_VALIDITY (core.mjs), so a phone whose clock is behind the chain still signs.
+// Each window is 300 s under the device's MAX_VALIDITY (core.mjs), so a phone up to 300 s behind the chain still signs.
 const ENROLL_WINDOW = 3300;
 const TRANSFER_WINDOW = 600;
 
@@ -69,8 +71,14 @@ export async function requestDeviceSignature({ policy, request, device }) {
   return { signature, lines, digest: expectedDigest };  // digest is 0x-hex
 }
 
-function domainOf({ chainId, token }) {
-  return { name: 'TwoFactorToken', version: '1', chainId, verifyingContract: getAddress(token) };
+function domainOf({ chainId, token, tokenMeta }) {
+  return { name: tokenMeta.name ?? DOMAIN_NAME, version: '1', chainId, verifyingContract: getAddress(token) };
+}
+
+/** Sends from `account`, after checking that the wallet still has the chain and the account the flow started with. */
+async function send({ eip1193, chainId, token, account, gas }, data) {
+  await checkWallet(eip1193, { chainId, account });
+  return sendThroughWallet(eip1193, { from: account, to: token, data, gas });
 }
 
 /** Enroll the account: wallet key submits, device signs the roles. */
@@ -80,7 +88,7 @@ export async function enroll({ eip1193, chainId, token, tokenMeta, account, devi
   const nonce = await reader(eip1193, token).nonces(getAddress(account));
   const deadline = now + ENROLL_WINDOW;
   const request = {
-    domain: domainOf({ chainId, token }),
+    domain: domainOf({ chainId, token, tokenMeta }),
     primaryType: 'Enroll',
     message: {
       account: getAddress(account), authenticator: getAddress(device.address),
@@ -90,7 +98,7 @@ export async function enroll({ eip1193, chainId, token, tokenMeta, account, devi
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.enroll(device.address, request.message.guardian, request.message.backup, nonce, deadline, signature);
-  const receipt = await sendThroughWallet(eip1193, { from: account, to: token, data, gas });
+  const receipt = await send({ eip1193, chainId, token, account, gas }, data);
   const onChain = await reader(eip1193, token).authenticatorOf(getAddress(account));
   if (getAddress(onChain) !== getAddress(device.address)) throw new Error('enrollment did not take effect on chain');
   return { receipt, lines };
@@ -103,34 +111,80 @@ export async function secureTransfer({ eip1193, chainId, token, tokenMeta, accou
   const nonce = await reader(eip1193, token).nonces(getAddress(account));
   const deadline = now + TRANSFER_WINDOW;
   const request = {
-    domain: domainOf({ chainId, token }),
+    domain: domainOf({ chainId, token, tokenMeta }),
     primaryType: 'SecureTransfer',
     message: { from: getAddress(account), to: getAddress(to), amount: String(amount), nonce: nonce.toString(), deadline: String(deadline) },
   };
   const before = await reader(eip1193, token).balanceOf(getAddress(to));
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.secureTransfer(getAddress(account), getAddress(to), amount, nonce, deadline, signature);
-  const receipt = await sendThroughWallet(eip1193, { from: account, to: token, data, gas });
+  const receipt = await send({ eip1193, chainId, token, account, gas }, data);
   const after = await reader(eip1193, token).balanceOf(getAddress(to));
-  if (after - before !== BigInt(amount)) throw new Error('recipient balance did not change by the amount signed');
+  const expected = getAddress(to) === getAddress(account) ? 0n : BigInt(amount);   // to oneself, nothing moves
+  if (after - before !== expected) throw new Error('recipient balance did not change by the amount signed');
   return { receipt, lines };
 }
 
-/** Disable 2FA: the device signs setAuthenticator(0). The account returns to Locked. */
-export async function disable({ eip1193, chainId, token, tokenMeta, account, device, gas }) {
+/** The current device signs SetAuthenticator for `newAuthenticator`, and the wallet sends it. */
+async function setAuthenticator({ eip1193, chainId, token, tokenMeta, account, device, gas }, newAuthenticator, failure) {
   const now = await chainNow(eip1193);
   const policy = policyFor({ now, chainId, token, tokenMeta });
   const nonce = await reader(eip1193, token).nonces(getAddress(account));
   const deadline = now + ENROLL_WINDOW;
   const request = {
-    domain: domainOf({ chainId, token }),
+    domain: domainOf({ chainId, token, tokenMeta }),
     primaryType: 'SetAuthenticator',
-    message: { account: getAddress(account), newAuthenticator: ZeroAddress, nonce: nonce.toString(), deadline: String(deadline) },
+    message: { account: getAddress(account), newAuthenticator, nonce: nonce.toString(), deadline: String(deadline) },
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
-  const data = encode.setAuthenticator(getAddress(account), ZeroAddress, nonce, deadline, signature);
-  const receipt = await sendThroughWallet(eip1193, { from: account, to: token, data, gas });
+  const data = encode.setAuthenticator(getAddress(account), newAuthenticator, nonce, deadline, signature);
+  const receipt = await send({ eip1193, chainId, token, account, gas }, data);
   const onChain = await reader(eip1193, token).authenticatorOf(getAddress(account));
-  if (onChain !== ZeroAddress) throw new Error('disable did not take effect on chain');
+  if (onChain !== newAuthenticator) throw new Error(failure);
   return { receipt, lines };
+}
+
+/** Replace the device: the current device signs setAuthenticator(newDevice). */
+export async function rotate({ newDevice, ...args }) {
+  const next = getAddress(newDevice);
+  if (next === ZeroAddress) throw new Error('the new device is the zero address: use disable to turn 2FA off');
+  return setAuthenticator(args, next, 'the new device did not take effect on chain');
+}
+
+/** Disable 2FA: the device signs setAuthenticator(0). The account returns to Locked. */
+export async function disable(args) {
+  return setAuthenticator(args, ZeroAddress, 'disable did not take effect on chain');
+}
+
+const NONE_PENDING = 'no recovery is pending';
+const utc = (seconds) => new Date(seconds * 1000).toISOString();
+
+/** Why the wallet key cannot veto in this state (accountState), or null if it can. */
+export function vetoProblem({ pending, vetoesLeft }) {
+  if (!pending) return NONE_PENDING;
+  return vetoesLeft > 0 ? null : 'no veto left for the wallet key: only the backup key can veto now';
+}
+
+/** Why a recovery cannot execute in this state (accountState), or null if it can. Time is block time. */
+export function executeProblem({ pending, blockTime }) {
+  if (!pending) return NONE_PENDING;
+  return blockTime >= pending.executeAfter ? null
+    : `the recovery cannot execute before ${utc(pending.executeAfter)} (the last block is at ${utc(blockTime)})`;
+}
+
+async function recoveryCall({ eip1193, chainId, token, account, gas }, problemOf, encodeCall) {
+  const problem = problemOf(await accountState(eip1193, token, account));
+  if (problem) throw new Error(problem);
+  const receipt = await send({ eip1193, chainId, token, account, gas }, encodeCall(getAddress(account)));
+  return { receipt };
+}
+
+/** Veto the pending recovery with the account's wallet key (R13: at most 3 per cycle). No device signature. */
+export async function cancelRecovery(args) {
+  return recoveryCall(args, vetoProblem, encode.cancelRecovery);
+}
+
+/** Execute the pending recovery once its wait is over (R14). No device signature. */
+export async function executeRecovery(args) {
+  return recoveryCall(args, executeProblem, encode.executeRecovery);
 }

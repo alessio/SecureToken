@@ -1,6 +1,8 @@
 # 2FA console: working browser app
 
-A web app for a MetaMask user to enroll, send from, and disable 2FA on a TwoFactorToken account. MetaMask sends the wallet key's transactions. The phone holds the device key and signs over QR. The console never holds a key.
+**Research code, not audited, testnet only.**
+
+A web app for a MetaMask user to enroll, send from, change the device of, and disable 2FA on a TwoFactorToken account, and to veto or execute a recovery. MetaMask sends the wallet key's transactions. The phone holds the device key and signs over QR codes. The console never holds a key.
 
 ## Quick start (local test chain)
 
@@ -15,17 +17,23 @@ npm run dev           # starts a local chain (127.0.0.1:8545), deploys the token
 - Console: `http://localhost:8080/?testwallet=1`
 - Phone: `http://localhost:8080/phone.html`
 
-`?testwallet=1` loads a **test wallet**, which is not MetaMask. It only works against the local chain. Without the flag, the console uses MetaMask (or any wallet that announces itself via EIP-6963).
+`?testwallet=1` loads a **test wallet**, which is not MetaMask. It loads only when the site is built for a local chain (id 1337 or 31337). Without the flag, the console uses MetaMask, found through EIP-6963 (`io.metamask`), and no other wallet.
 
 ### Using the console
 
-1. **Connect wallet.** In the test wallet, the connected account is the token owner.
+1. **Connect wallet.** In the test wallet, the connected account is the token owner. The console switches the wallet to the site's chain, then checks that the token is there. If the check fails, no flow can start. The page then shows the account's state: status, device, guardian, backup, nonce, vetoes left, and any pending recovery. It refreshes after each flow and with *Refresh state*.
 2. Copy the **phone device address** from the phone page into the console's *Phone device address* field.
-3. **Enroll.** Enter an optional guardian and backup, click *Enroll with phone*. The console shows the lines to check and a QR code. On the phone page, paste the request (or the request text copied from the console), click *Read request*, check the lines, click *Approve*. Copy the response into the console and click *Use this response*.
+3. **Enroll.** Enter an optional guardian and backup, click *Enroll with phone*. The console shows the lines to check and a QR code. On the phone page, paste the request (or the request text copied from the console), click *Read request*, check the lines, click *Approve*. Copy the response into the console and click *Use this response*, or click *Scan response* to read the phone's QR code with the camera.
 4. **Send.** Enter a recipient and an amount (up to 18 decimal places), then repeat the phone steps.
-5. **Disable.** Repeat the phone steps. The account returns to Locked.
+5. **Rotate.** Enter the new phone's device address, then repeat the phone steps with the **current** phone. After it, put the new address in *Phone device address*.
+6. **Disable.** Repeat the phone steps. The account returns to Locked.
+7. **Veto** or **Execute** a recovery that the guardian proposed. The wallet alone sends these; the phone is not asked. The wallet key has 3 vetoes per cycle. *Execute* is available once the last block has reached the recovery's time. Proposing a recovery is the guardian's action and is not in this app.
 
-Every flow checks the phone's response before the wallet sends a transaction. A response signed by a different key, or for a different amount, is refused and nothing is sent.
+Every phone flow checks the phone's response before the wallet sends a transaction. A response signed by a different key, or for a different amount, is refused and nothing is sent. Every flow also checks, just before sending, that the wallet is still on the same chain and still shares the same account.
+
+If the account or the chain changes in MetaMask, the console cancels a waiting phone request, forgets the account, and asks you to connect again.
+
+*Scan response* needs a camera, a secure context (HTTPS or `localhost`), and a browser with `BarcodeDetector` that reads QR codes. Where one is missing, the button is hidden and you paste the response.
 
 ### Using real MetaMask on the local chain
 
@@ -36,12 +44,25 @@ Every flow checks the phone's response before the wallet sends a transaction. A 
 
 Note: MetaMask needs the chain's RPC to be reachable from the browser. The local node allows that.
 
+### Building the site for Sepolia
+
+```bash
+npm run web:build
+node scripts/site.mjs --record ../../deployments/sepolia/<record>.json --out <new or empty folder>
+```
+
+The chain, the token and its name come from the deployment record (`deployments/README.md`), never from the page's address. The build has no RPC URL, no test wallet and no phone page. Serve the folder over HTTPS or on `localhost` with any static server that sends `.mjs` files as JavaScript.
+
+Sepolia must be enabled in MetaMask (show test networks). The console does not add it, because the site holds no RPC URL. The token's name (`E202FA Token` on Sepolia) is its EIP-712 domain name, so the phone app must pin the same name.
+
 ## Tests
 
 ```bash
-npm test          # 16 unit and integration checks: transport, discovery, flows on a local chain
+npm test          # 30 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
 npm run e2e       # browser end-to-end: headless Chromium drives the console and the phone pages
 ```
+
+`npm test` needs `anvil` (Foundry) on `PATH`. It covers every flow, including what must send nothing: a chain or account that changes while the phone signs, a veto or an execution that the contract would refuse, and a rejection in the wallet.
 
 `npm run e2e` runs the real pages in headless Chromium against the real contract. It checks the on-chain result, not only the page text. It covers:
 
@@ -62,8 +83,11 @@ The browser used is `@sparticuz/chromium` (a self-contained Chromium from npm). 
 | `web/test-wallet.mjs` | Test wallet, EIP-6963 announced as `io.metamask`, local chain only |
 | `web/config.js` | Placeholder config; `scripts/site.mjs` writes the real one for each run |
 | `web/build.mjs`, `web/serve.mjs` | Browser dependency build and a small static server |
-| `src/` | Flows, transport, discovery, contract helpers, the phone's reference handler, generated core and ABI |
-| `scripts/chain.mjs` | Local chain (ganache) with the contract deployed, using public test keys |
+| `src/flows.mjs` | The flows: `enroll`, `secureTransfer`, `rotate`, `disable`, `cancelRecovery`, `executeRecovery` |
+| `src/session.mjs` | The wallet's chain, its events and its errors |
+| `src/scan.mjs` | Camera scan of the phone's response |
+| `src/` (the rest) | Transport, discovery, contract helpers, the phone's reference handler, generated core and ABI |
+| `scripts/chain.mjs` | Local chain (anvil) with the contract deployed, using public test keys |
 | `scripts/site.mjs` | Builds a runnable site folder for one deployment |
 | `scripts/dev.mjs` | `npm run dev` |
 | `scripts/e2e.mjs` | `npm run e2e` |
@@ -71,7 +95,9 @@ The browser used is `@sparticuz/chromium` (a self-contained Chromium from npm). 
 
 ## Limits
 
-- Pasting the phone's response is the only way to return the signature. Camera scanning is not implemented.
+- Camera scanning depends on the browser's `BarcodeDetector`, which many desktop browsers do not have. It is tested with a fake camera only.
+- MetaMask itself is not in the automated tests: they use stand-ins for it.
+- The check of the chain and account happens just before the wallet is asked to send. A change after that is up to the wallet.
 - The phone page is a test stand-in. The real phone app (Android or iOS) is not built.
 - The device address is typed in on first use and is not checked against the phone's screen.
 - Guardian and backup addresses are not confirmed on the phone before enrollment, beyond the phone's own summary.
