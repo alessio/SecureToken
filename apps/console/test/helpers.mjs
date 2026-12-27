@@ -1,10 +1,11 @@
-// Test harness: a local chain with the real contract, a stand-in for MetaMask (EIP-1193 over ganache's
+// Test harness: a local chain with the real contract, a stand-in for MetaMask (EIP-1193 over anvil's
 // unlocked accounts), and a phone stand-in that runs the reference device handler with a test key.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import solc from 'solc';
-import ganache from 'ganache';
+import testChain from '../../../tools/test-chain/index.cjs';
+const { startAnvil } = testChain;
 import { ContractFactory, getAddress, BrowserProvider } from 'ethers';
 import { deviceAddress } from '../src/core.mjs';
 import { handleRequest } from '../src/device-app.mjs';
@@ -26,7 +27,7 @@ export function compileToken() {
   return out.contracts['TwoFactorToken.sol'].TwoFactorToken;
 }
 
-/** Stand-in for MetaMask: an EIP-1193 provider over ganache. Only the methods the console uses. */
+/** Stand-in for MetaMask: an EIP-1193 provider over anvil. Only the methods the console uses. */
 export function mockMetaMask(chain) {
   const accounts = chain.accounts;
   return {
@@ -51,12 +52,12 @@ export function phoneFor(policy, { approve = async () => true, privateKey = DEVI
 }
 
 export async function startChain() {
-  const provider = ganache.provider({ chain: { chainId: CHAIN_ID }, logging: { quiet: true }, wallet: { totalAccounts: 6, defaultBalance: 1000 } });
+  const provider = await startAnvil({ chainId: CHAIN_ID, hardfork: 'shanghai', accounts: 6, balance: 1000 });
   const runner = new BrowserProvider({ request: (a) => provider.request(a) });
   const accounts = (await provider.request({ method: 'eth_accounts', params: [] })).map(getAddress);
   const art = compileToken();
   const factory = new ContractFactory(art.abi, '0x' + art.evm.bytecode.object, await runner.getSigner(accounts[1]));
   const token = await factory.deploy('TwoFactorToken', 'T2F', 10n ** 24n, 2 * 86400, { gasLimit: 8000000n });
   await token.waitForDeployment();
-  return { provider, accounts, owner: accounts[1], token: getAddress(await token.getAddress()), close: () => provider.disconnect?.() };
+  return { provider, accounts, owner: accounts[1], token: getAddress(await token.getAddress()), close: () => provider.stop() };
 }

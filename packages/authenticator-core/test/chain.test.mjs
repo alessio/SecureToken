@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import solc from 'solc';
 import { ethers } from 'ethers';
-import ganache from 'ganache';
+import testChain from '../../../tools/test-chain/index.cjs';
+const { startAnvil } = testChain;
 import { signRequest, deviceAddress } from '../src/core.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +31,7 @@ let provider0, provider, token, owner, guardian, backup, attacker, tokenAddr, ch
 
 before(async () => {
   const art = compile();
-  provider0 = ganache.provider({ chain: { chainId: 1337 }, logging: { quiet: true }, wallet: { totalAccounts: 6, defaultBalance: 1000 } });
+  provider0 = await startAnvil({ chainId: 1337, hardfork: 'shanghai', accounts: 6, balance: 1000 });
   provider = new ethers.BrowserProvider(provider0);
   const s = await Promise.all([0, 1, 2, 3].map((i) => provider.getSigner(i)));
   [owner, guardian, backup, attacker] = s;
@@ -41,7 +42,7 @@ before(async () => {
   chainId = 1337;
 });
 
-after(() => provider0?.disconnect?.());
+after(() => provider0?.stop());
 
 const chainNow = async () => parseInt((await provider0.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })).timestamp, 16);
 const policyNow = async () => ({

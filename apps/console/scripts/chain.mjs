@@ -1,8 +1,12 @@
-// Local test chain: ganache serving JSON-RPC, with the real v5 contract deployed by account 1 (the owner).
-// The keys below are PUBLIC test keys, well known from ganache and Hardhat examples. Never send real value to them.
-import ganache from 'ganache';
-import { JsonRpcProvider, ContractFactory, getAddress } from 'ethers';
+// Local test chain: anvil serving JSON-RPC, with the real v5 contract deployed by account 1 (the owner).
+// The keys and mnemonic below are PUBLIC test values, well known from local-chain examples. Never send real value to them.
+import testChain from '../../../tools/test-chain/index.cjs';
+const { startAnvil } = testChain;
+import { JsonRpcProvider, ContractFactory, Wallet, getAddress } from 'ethers';
 import { compileToken, CHAIN_ID } from '../test/helpers.mjs';
+
+// The mnemonic TEST_KEYS come from (m/44'/60'/0'/0/i). Public: never for real value.
+export const TEST_MNEMONIC = 'myth like bonus scare over problem client lizard pioneer submit female collect';
 
 export const TEST_KEYS = [
   '0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d',
@@ -12,15 +16,15 @@ export const TEST_KEYS = [
 ];
 
 export async function startLocalChain(port = 8545) {
-  const server = ganache.server({
-    chain: { chainId: CHAIN_ID },
-    wallet: { accounts: TEST_KEYS.map((k) => ({ secretKey: k, balance: 1000 * 1e18 })) },
-    logging: { quiet: true },
-  });
-  await server.listen(port);
-  const rpcUrl = `http://127.0.0.1:${port}`;
+  const chain = await startAnvil({ chainId: CHAIN_ID, hardfork: 'shanghai', accounts: 4, balance: 1000, mnemonic: TEST_MNEMONIC, port });
+  const { rpcUrl } = chain;
   const provider = new JsonRpcProvider(rpcUrl, CHAIN_ID, { staticNetwork: true });
   const accounts = (await provider.send('eth_accounts', [])).map(getAddress);
+  const expected = TEST_KEYS.map((k) => new Wallet(k).address);
+  if (accounts.join() !== expected.join()) {
+    await chain.stop();
+    throw new Error('the local chain\'s accounts are not the TEST_KEYS accounts');
+  }
   const owner = accounts[1];
   const signer = await provider.getSigner(owner);
   const art = compileToken();
@@ -30,6 +34,6 @@ export async function startLocalChain(port = 8545) {
   return {
     rpcUrl, owner, ownerKey: TEST_KEYS[1], accounts, chainId: CHAIN_ID,
     token: getAddress(await token.getAddress()),
-    stop: () => server.close(),
+    stop: () => chain.stop(),
   };
 }
