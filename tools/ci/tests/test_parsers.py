@@ -391,7 +391,8 @@ class ForgeTest(unittest.TestCase):
 class NodeTestTest(unittest.TestCase):
     """Test case 4: TAP and the spec reporter give the same counts; the last summary wins."""
 
-    PASSING = {"exit": 0, "tests": 36, "pass": 36, "fail": 0, "cancelled": 0, "skipped": 0,
+    # The passing fixtures are authenticator-core's 44-test run (P3.0, #122); the failing ones have 36.
+    PASSING = {"exit": 0, "tests": 44, "pass": 44, "fail": 0, "cancelled": 0, "skipped": 0,
                "todo": 0, "failing": []}
     FAILING = {"exit": 1, "tests": 36, "pass": 33, "fail": 3, "cancelled": 0, "skipped": 0,
                "todo": 0, "failing": [

@@ -316,9 +316,10 @@ class S11bScopeTest(unittest.TestCase):
 
     def test_s1_1_path_fix_reason_is_kept_first(self):
         reasons = split_reasons(self.by_target["packages/authenticator-core/README.md"].change)
-        self.assertEqual(len(reasons), 2)
+        self.assertEqual(len(reasons), 3)
         self.assertTrue(reasons[0].startswith("Path fix:"), reasons[0])
         self.assertTrue(reasons[1].startswith(S11B_TAG), reasons[1])
+        self.assertTrue(reasons[2].startswith("P3.0 (#122): "), reasons[2])
 
 
 if __name__ == "__main__":

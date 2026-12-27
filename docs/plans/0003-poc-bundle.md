@@ -1,6 +1,6 @@
 # Plan 0003: Bare-minimum PoC bundle (MetaMask, mobile authenticator, scenario fuzzing)
 
-**Issue:** #75. **Status:** assumptions approved (2026-12-16, `#75`); queued to execute after Plan 0002 / `#60` finishes.
+**Issue:** #75. **Status:** assumptions approved (2026-12-16, `#75`); started on 2026-12-27 by owner decision on `#75`, without waiting for Plan 0002 / `#60` to finish. `#61` is still needed for the release bundle (P3.D2).
 **Skills:** `poc-bundle` (coordinator), `metamask-integration` (Track A), `mobile-poc` (Track B), `scenario-fuzzing` (Track C).
 **Goal:** Ship a bare-minimum, checksummed proof-of-concept bundle (`releases/v0.2.0-poc/`) as quickly as possible after Plan 0002 completes, delivering:
 1. Proof-of-concept MetaMask integration (`apps/console/`)
@@ -49,6 +49,8 @@ Work is organized into file-disjoint specs across waves so Claude and other LLMs
 ## 3. Parallel execution waves & disjoint file ownership
 
 Specs are split into **Waves 0 → 1 → 2**. Every spec inside a wave owns a **strictly disjoint set of files** so multiple LLMs (Claude, Gemini, Codex, etc.) can work concurrently in separate git worktrees without merge conflicts.
+
+The ownership tables below point to the spec issues: P3.0 is `#122`, then P3.A1 `#123`, P3.A2 `#124`, P3.B1 `#125`, P3.B2 `#126`, P3.C1 `#127` and P3.C2 `#128`. **Where a table and its spec issue differ, the spec issue wins.**
 
 ```
 Wave 0:  [P3.0 Interfaces, workspace skeletons & lockfiles]

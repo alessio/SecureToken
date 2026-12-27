@@ -59,8 +59,9 @@ Each reason starts with one of three prefixes and goes on with a description of 
 | `Path fix:` | S1.1 (#3) only | `.toml`, `.md` and `.sh` files, as the first reason only |
 | `S<id> (#<issue>): `, for example `S1.1b (#19): ` | the later specs of plan 0001 | any file type |
 | `D<id> (#<issue>): `, for example `D1.4b (#87): ` | the specs of plan 0002 | any file type |
+| `P<plan>.<id> (#<issue>): `, for example `P3.A1 (#122): ` | the specs of plan 0003 and later | any file type |
 
-A spec tag is `S<id>` (plan 0001) or `D<id>` (plan 0002). `<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`.
+A spec tag is `S<id>` (plan 0001), `D<id>` (plan 0002) or `P<plan>.<id>` (plan 0003 on). In `S<id>` and `D<id>`, `<id>` is digits with optional `.digits` groups and an optional lower-case letter, for example `1.2` or `1.1b`. In `P<plan>.<id>`, `<id>` is digits with an optional upper-case letter before them and an optional lower-case letter after them, for example `0`, `A1` or `C2b`.
 
 A file changed by more than one spec keeps every reason, oldest first, joined by ` | `. A description must not contain ` | `. Two more rules keep that order (S1.2, #4):
 

@@ -32,32 +32,38 @@ export function mockMetaMask(chain) {
   const accounts = chain.accounts;
   return {
     async request({ method, params = [] }) {
-      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [owner];
+      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [chain.owner];
       if (method === 'eth_chainId') return '0x' + CHAIN_ID.toString(16);
       return chain.provider.request({ method, params });
     },
   };
 }
 
-/** Stand-in for the phone: runs the reference handler, approves everything, uses DEVICE_KEY. */
-export function phoneFor(policy, { approve = async () => true, privateKey = DEVICE_KEY } = {}) {
+const wallClock = () => Math.floor(Date.now() / 1000);
+
+/**
+ * Stand-in for the phone: runs the reference handler, approves everything, uses DEVICE_KEY.
+ * `now` returns seconds, and may be async. Pass chain time, `() => chainNow(wallet)`, unless the clock is under test.
+ */
+export function phoneFor(policy, { approve = async () => true, privateKey = DEVICE_KEY, now = wallClock } = {}) {
   return {
     address: deviceAddress(privateKey),
     async requestSignature(requestText) {
-      // The phone reads its own clock, as a real device does. It never uses a time captured earlier.
-      const phoneNow = Math.floor(Date.now() / 1000);
+      // The phone reads its clock for each request, as a real device does. It never uses a time captured earlier.
+      const phoneNow = await now();
       return handleRequest(requestText, { privateKey, policy: { ...policy, now: phoneNow }, approve });
     },
   };
 }
 
-export async function startChain() {
+/** `name` is the token's ERC-20 name, which is also its EIP-712 domain name. */
+export async function startChain({ name = 'TwoFactorToken' } = {}) {
   const provider = await startAnvil({ chainId: CHAIN_ID, hardfork: 'shanghai', accounts: 6, balance: 1000 });
   const runner = new BrowserProvider({ request: (a) => provider.request(a) });
   const accounts = (await provider.request({ method: 'eth_accounts', params: [] })).map(getAddress);
   const art = compileToken();
   const factory = new ContractFactory(art.abi, '0x' + art.evm.bytecode.object, await runner.getSigner(accounts[1]));
-  const token = await factory.deploy('TwoFactorToken', 'T2F', 10n ** 24n, 2 * 86400, { gasLimit: 8000000n });
+  const token = await factory.deploy(name, 'T2F', 10n ** 24n, 2 * 86400, { gasLimit: 8000000n });
   await token.waitForDeployment();
   return { provider, accounts, owner: accounts[1], token: getAddress(await token.getAddress()), close: () => provider.stop() };
 }

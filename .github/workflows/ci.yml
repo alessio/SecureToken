@@ -301,10 +301,16 @@ jobs:
           - {suite: fuzz-33, dir: packages/e2e-js, command: [node, fuzz.js, run, "33", "300"]}
           - {suite: authenticator-core, dir: packages/authenticator-core, command: [npm, test]}
           - {suite: console, dir: apps/console, command: [npm, test]}
-          - {suite: console-abi, dir: apps/console, command: [bash, "-c", "npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs"]}
+          - {suite: console-abi, dir: apps/console, command: [bash, "-c", "npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs src/transport.mjs src/device-app.mjs"]}
           - {suite: console-e2e, dir: apps/console, command: [npm, run, e2e], web_build: true}
           - {suite: test-chain, dir: tools/test-chain, command: [node, --test, test/launcher.test.cjs, test/anvil.integration.test.cjs]}
           - {suite: script-dry-run, dir: tools/script-dry-run, command: [node, --test, --test-concurrency=1, --test-force-exit, test/deploy.dryrun.test.cjs, test/walkthrough.dryrun.test.cjs, test/checks.dryrun.test.cjs, test/signer.dryrun.test.cjs]}
+          # The PoC jobs (P3.0, #122): each Wave 1 spec raises only its own count in tools/ci/baselines.json.
+          - {suite: console-contract, dir: apps/console, command: [node, --test, test/contract.test.mjs], web_build: true}
+          - {suite: mobile-poc-vault, dir: apps/mobile-poc, command: [node, --test, test/vault.test.mjs]}
+          - {suite: mobile-poc-qr, dir: apps/mobile-poc, command: [node, --test, test/qr.test.mjs]}
+          - {suite: fuzz-scenarios-core, dir: packages/fuzz-scenarios, command: [node, --test, test/fuzz-core.test.mjs]}
+          - {suite: fuzz-scenarios-flows, dir: packages/fuzz-scenarios, command: [node, --test, test/fuzz-flows.test.mjs]}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}

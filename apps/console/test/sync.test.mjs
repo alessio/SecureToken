@@ -1,4 +1,4 @@
-// The console carries a copy of the signing core (src/core.mjs). It must match the authenticator source.
+// The console carries copies of the signing core, QR codec and request handler. Each must match its source.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,8 +6,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-test('the console copy of the signing core matches the authenticator source', () => {
-  const source = fs.readFileSync(path.join(here, '..', '..', '..', 'packages', 'authenticator-core', 'src', 'core.mjs'), 'utf8');
-  const copy = fs.readFileSync(path.join(here, '..', 'src', 'core.mjs'), 'utf8');
-  assert.equal(copy, source, 'run `npm run abi` in apps/console/ to refresh the copy');
+test('the console copies of the authenticator sources match them', () => {
+  const core = path.join(here, '..', '..', '..', 'packages', 'authenticator-core', 'src', 'core.mjs');
+  for (const name of ['core.mjs', 'transport.mjs', 'device-app.mjs']) {
+    const source = fs.readFileSync(path.join(path.dirname(core), name), 'utf8');
+    const copy = fs.readFileSync(path.join(here, '..', 'src', name), 'utf8');
+    assert.equal(copy, source, `run \`npm run abi\` in apps/console/ to refresh ${name}`);
+  }
 });

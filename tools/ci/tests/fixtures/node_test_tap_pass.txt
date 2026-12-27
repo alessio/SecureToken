@@ -2,225 +2,273 @@ TAP version 13
 # Subtest: the core signs Enroll and the contract enrolls the owner
 ok 1 - the core signs Enroll and the contract enrolls the owner
   ---
-  duration_ms: 5.719806
+  duration_ms: 144.815371
   type: 'test'
   ...
 # Subtest: the core signs a transfer and the contract moves the tokens
 ok 2 - the core signs a transfer and the contract moves the tokens
   ---
-  duration_ms: 5.113999
+  duration_ms: 20.294335
   type: 'test'
   ...
 # Subtest: a relayer that changes the amount after signing is rejected by the contract
 ok 3 - a relayer that changes the amount after signing is rejected by the contract
   ---
-  duration_ms: 4.662337
+  duration_ms: 19.278735
   type: 'test'
   ...
 # Subtest: a replayed transfer is rejected by the contract
 ok 4 - a replayed transfer is rejected by the contract
   ---
-  duration_ms: 4.793813
+  duration_ms: 24.092673
   type: 'test'
   ...
 # Subtest: the core refuses to sign a transfer for another chain, so nothing reaches the contract
 ok 5 - the core refuses to sign a transfer for another chain, so nothing reaches the contract
   ---
-  duration_ms: 5.869787
+  duration_ms: 1.498385
   type: 'test'
   ...
 # Subtest: a well-formed transfer validates and renders the summary from its fields
 ok 6 - a well-formed transfer validates and renders the summary from its fields
   ---
-  duration_ms: 2.674636
+  duration_ms: 10.698738
   type: 'test'
   ...
 # Subtest: rejects an unknown primaryType
 ok 7 - rejects an unknown primaryType
   ---
-  duration_ms: 0.206113
+  duration_ms: 0.716179
   type: 'test'
   ...
 # Subtest: rejects a domain on another chain
 ok 8 - rejects a domain on another chain
   ---
-  duration_ms: 0.086319
+  duration_ms: 0.73883
   type: 'test'
   ...
 # Subtest: rejects a verifyingContract not on the allowlist
 ok 9 - rejects a verifyingContract not on the allowlist
   ---
-  duration_ms: 0.073336
+  duration_ms: 0.336921
   type: 'test'
   ...
 # Subtest: rejects a wrong domain name
 ok 10 - rejects a wrong domain name
   ---
-  duration_ms: 0.078292
+  duration_ms: 0.361166
   type: 'test'
   ...
 # Subtest: rejects extra domain fields
 ok 11 - rejects extra domain fields
   ---
-  duration_ms: 0.07741
+  duration_ms: 0.33468
   type: 'test'
   ...
 # Subtest: rejects extra or missing message fields
 ok 12 - rejects extra or missing message fields
   ---
-  duration_ms: 0.06427
+  duration_ms: 0.544157
   type: 'test'
   ...
 # Subtest: rejects a bad address
 ok 13 - rejects a bad address
   ---
-  duration_ms: 0.130739
+  duration_ms: 0.520658
   type: 'test'
   ...
 # Subtest: rejects negative and fractional amounts
 ok 14 - rejects negative and fractional amounts
   ---
-  duration_ms: 0.357578
+  duration_ms: 0.685263
   type: 'test'
   ...
 # Subtest: rejects an amount at or above 2^256
 ok 15 - rejects an amount at or above 2^256
   ---
-  duration_ms: 0.601178
+  duration_ms: 0.511058
   type: 'test'
   ...
 # Subtest: rejects an expired deadline
 ok 16 - rejects an expired deadline
   ---
-  duration_ms: 0.244168
+  duration_ms: 0.361859
   type: 'test'
   ...
 # Subtest: rejects a transfer deadline further than the 15-minute window
 ok 17 - rejects a transfer deadline further than the 15-minute window
   ---
-  duration_ms: 0.109791
+  duration_ms: 0.267999
   type: 'test'
   ...
 # Subtest: signRequest refuses an invalid request and signs nothing
 ok 18 - signRequest refuses an invalid request and signs nothing
   ---
-  duration_ms: 0.073046
+  duration_ms: 0.270128
   type: 'test'
   ...
 # Subtest: the signature recovers to the device address
 ok 19 - the signature recovers to the device address
   ---
-  duration_ms: 0.119679
+  duration_ms: 36.55261
   type: 'test'
   ...
 # Subtest: the digest changes when any signed field changes
 ok 20 - the digest changes when any signed field changes
   ---
-  duration_ms: 0.072417
+  duration_ms: 7.610857
   type: 'test'
   ...
 # Subtest: the summary shows the value the signature covers, not text from the request
 ok 21 - the summary shows the value the signature covers, not text from the request
   ---
-  duration_ms: 0.069345
+  duration_ms: 1.277711
   type: 'test'
   ...
 # Subtest: a disable request renders the Locked warning, and an empty role renders "none"
 ok 22 - a disable request renders the Locked warning, and an empty role renders "none"
   ---
-  duration_ms: 0.06059
+  duration_ms: 0.976009
+  type: 'test'
+  ...
+# Subtest: a token pinned with a name accepts that domain name, and the digest uses it
+ok 23 - a token pinned with a name accepts that domain name, and the digest uses it
+  ---
+  duration_ms: 1.769988
+  type: 'test'
+  ...
+# Subtest: the domain name comes from the policy, never from the request alone
+ok 24 - the domain name comes from the policy, never from the request alone
+  ---
+  duration_ms: 0.384622
+  type: 'test'
+  ...
+# Subtest: values of the wrong type return errors and never throw
+ok 25 - values of the wrong type return errors and never throw
+  ---
+  duration_ms: 2.3654
+  type: 'test'
+  ...
+# Subtest: the request of every positive vector round-trips
+ok 26 - the request of every positive vector round-trips
+  ---
+  duration_ms: 5.238192
+  type: 'test'
+  ...
+# Subtest: a malformed request throws a plain Error
+ok 27 - a malformed request throws a plain Error
+  ---
+  duration_ms: 1.907553
+  type: 'test'
+  ...
+# Subtest: a malformed response throws a plain Error, null included
+ok 28 - a malformed response throws a plain Error, null included
+  ---
+  duration_ms: 0.414683
+  type: 'test'
+  ...
+# Subtest: a text of 4096 characters is allowed and a longer one is refused, for both
+ok 29 - a text of 4096 characters is allowed and a longer one is refused, for both
+  ---
+  duration_ms: 391.901326
+  type: 'test'
+  ...
+# Subtest: the package exports resolve by name
+ok 30 - the package exports resolve by name
+  ---
+  duration_ms: 130.727452
   type: 'test'
   ...
 # Subtest: vector transfer-basic reproduces digest, summary and signature
-ok 23 - vector transfer-basic reproduces digest, summary and signature
+ok 31 - vector transfer-basic reproduces digest, summary and signature
   ---
-  duration_ms: 1.084503
+  duration_ms: 42.25276
   type: 'test'
   ...
 # Subtest: vector transfer-max-window reproduces digest, summary and signature
-ok 24 - vector transfer-max-window reproduces digest, summary and signature
+ok 32 - vector transfer-max-window reproduces digest, summary and signature
   ---
-  duration_ms: 1.161049
+  duration_ms: 2.600255
   type: 'test'
   ...
 # Subtest: vector enroll-with-roles reproduces digest, summary and signature
-ok 25 - vector enroll-with-roles reproduces digest, summary and signature
+ok 33 - vector enroll-with-roles reproduces digest, summary and signature
   ---
-  duration_ms: 0.127425
+  duration_ms: 6.556764
   type: 'test'
   ...
 # Subtest: vector enroll-no-roles reproduces digest, summary and signature
-ok 26 - vector enroll-no-roles reproduces digest, summary and signature
+ok 34 - vector enroll-no-roles reproduces digest, summary and signature
   ---
-  duration_ms: 0.155154
+  duration_ms: 6.328418
   type: 'test'
   ...
 # Subtest: vector disable-2fa reproduces digest, summary and signature
-ok 27 - vector disable-2fa reproduces digest, summary and signature
+ok 35 - vector disable-2fa reproduces digest, summary and signature
   ---
-  duration_ms: 0.092232
+  duration_ms: 2.163702
   type: 'test'
   ...
 # Subtest: vector set-guardian reproduces digest, summary and signature
-ok 28 - vector set-guardian reproduces digest, summary and signature
+ok 36 - vector set-guardian reproduces digest, summary and signature
   ---
-  duration_ms: 0.082093
+  duration_ms: 5.88299
   type: 'test'
   ...
 # Subtest: vector set-backup reproduces digest, summary and signature
-ok 29 - vector set-backup reproduces digest, summary and signature
+ok 37 - vector set-backup reproduces digest, summary and signature
   ---
-  duration_ms: 0.070923
+  duration_ms: 1.418754
   type: 'test'
   ...
 # Subtest: vector reject-unknown-type is rejected with "unknown primaryType"
-ok 30 - vector reject-unknown-type is rejected with "unknown primaryType"
+ok 38 - vector reject-unknown-type is rejected with "unknown primaryType"
   ---
-  duration_ms: 0.091446
+  duration_ms: 0.280816
   type: 'test'
   ...
 # Subtest: vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
-ok 31 - vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
+ok 39 - vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
   ---
-  duration_ms: 0.264774
+  duration_ms: 0.389631
   type: 'test'
   ...
 # Subtest: vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
-ok 32 - vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
+ok 40 - vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
   ---
-  duration_ms: 0.362247
+  duration_ms: 0.398119
   type: 'test'
   ...
 # Subtest: vector reject-extra-field is rejected with "message fields must be exactly"
-ok 33 - vector reject-extra-field is rejected with "message fields must be exactly"
+ok 41 - vector reject-extra-field is rejected with "message fields must be exactly"
   ---
-  duration_ms: 0.123925
+  duration_ms: 0.287892
   type: 'test'
   ...
 # Subtest: vector reject-negative-amount is rejected with "amount must be a non-negative integer"
-ok 34 - vector reject-negative-amount is rejected with "amount must be a non-negative integer"
+ok 42 - vector reject-negative-amount is rejected with "amount must be a non-negative integer"
   ---
-  duration_ms: 0.055304
+  duration_ms: 0.299492
   type: 'test'
   ...
 # Subtest: vector reject-expired is rejected with "deadline has passed"
-ok 35 - vector reject-expired is rejected with "deadline has passed"
+ok 43 - vector reject-expired is rejected with "deadline has passed"
   ---
-  duration_ms: 0.043551
+  duration_ms: 0.208365
   type: 'test'
   ...
 # Subtest: vector reject-window-too-long is rejected with "more than 900 seconds away"
-ok 36 - vector reject-window-too-long is rejected with "more than 900 seconds away"
+ok 44 - vector reject-window-too-long is rejected with "more than 900 seconds away"
   ---
-  duration_ms: 0.037573
+  duration_ms: 0.170213
   type: 'test'
   ...
-1..36
-# tests 36
+1..44
+# tests 44
 # suites 0
-# pass 36
+# pass 44
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 94.503674
+# duration_ms 1394.207432

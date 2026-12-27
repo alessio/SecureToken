@@ -1,0 +1,14 @@
+{
+  "name": "two-factor-mobile-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PoC mobile authenticator (plan 0003): research code, not audited, testnet only",
+  "scripts": {
+    "test": "node --test test/vault.test.mjs test/qr.test.mjs"
+  },
+  "dependencies": {
+    "ethers": "6.17.0",
+    "qr-creator": "1.0.0"
+  }
+}
