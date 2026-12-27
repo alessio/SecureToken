@@ -5,8 +5,9 @@ with one of two prefixes and goes on with a description:
 
 - `Path fix:`: S1.1's path fixes. Allowed only on configs, docs and run scripts
   (`.toml`, `.md`, `.sh`), and only as part 1, since S1.1 was the first change to any file.
-- a spec tag `S<id> (#<issue>): ` (plan 0001) or `D<id> (#<issue>): ` (plan 0002), for example
-  `S1.1b (#19): ` or `D1.4b (#87): `. Allowed on any file type. `<id>` is digits with optional `.digits` groups and an optional lower-case letter. A spec
+- a spec tag `S<id> (#<issue>): ` (plan 0001), `D<id> (#<issue>): ` (plan 0002) or `P<plan>.<id> (#<issue>): `, for example
+  `S1.1b (#19): `, `D1.4b (#87): ` or `P3.A1 (#122): `. Allowed on any file type. `<id>` is digits with optional `.digits` groups and an optional lower-case letter. `P<plan>.<id>` has an optional
+  upper-case track letter. A spec
   changes a file once, so its id appears in one part only (S1.2, #4).
 
 A description must not contain the separator, since that would split the part.
@@ -17,7 +18,8 @@ import re
 PATH_FIX = "Path fix:"
 PATH_FIX_EXTENSIONS = frozenset({".toml", ".md", ".sh"})
 SEPARATOR = " | "
-_SPEC_TAG = re.compile(r"([SD]\d+(?:\.\d+)*[a-z]?) \(#[1-9]\d*\): ")
+# `S<id>` and `D<id>` are plans 0001 and 0002; `P<plan>.<id>`, such as P3.A1, is plan 0003 on.
+_SPEC_TAG = re.compile(r"([SD]\d+(?:\.\d+)*[a-z]?|P\d+\.[A-Z]?\d+[a-z]?) \(#[1-9]\d*\): ")
 
 
 def split_reasons(change: str) -> list:
@@ -50,7 +52,7 @@ def _part_problem(target, part, number, first_part_of):
     else:
         tag = _SPEC_TAG.match(part)
         if not tag:
-            return f"starts with neither {PATH_FIX!r} nor a spec tag 'S<id> (#<issue>): ' or 'D<id> (#<issue>): '"
+            return f"starts with neither {PATH_FIX!r} nor a spec tag 'S<id> (#<issue>): ', 'D<id> (#<issue>): ' or 'P<plan>.<id> (#<issue>): '"
         spec_id = tag.group(1)
         if spec_id in first_part_of:
             return f"repeats spec {spec_id} from reason {first_part_of[spec_id]}; a spec has one reason per file"

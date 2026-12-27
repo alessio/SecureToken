@@ -333,7 +333,7 @@ with no other table to keep in step.
 
 | Fixtures | Where the format comes from |
 |---|---|
-| `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from replica test files with authenticator-core's 36 test names |
+| `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from test files with authenticator-core's test names (the passing pair is the real 44-test run of P3.0, #122; the failing pair is from 36-test replicas) |
 | `cargo_*` | Real `cargo test` output (cargo 1.97.0), from a dependency-free replica crate with the Rust port's layout and test names (the sandbox cannot fetch crates) |
 | `e2e_result_*`, `fuzz_json_*`, `solc_compile_*`, `console_e2e_fail.txt`, `console_e2e_error.txt` | Node running the harnesses' own print statements (`test_v5.js`, `fuzz.js`, `compile.js`, `apps/console/scripts/e2e.mjs`) with the real check names |
 | `console_e2e_pass.txt` | Real `npm run e2e` output (Node 22.23.4, `@sparticuz/chromium` 153.0.0, `puppeteer-core` 25.16.0, ganache 7.9.2) from #5's CI run (https://github.com/alessio/SecureToken/actions/runs/44485254316/job/135426991502), with ganache's µWS warning. It meets its job's baseline. |
@@ -357,7 +357,7 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
 | Job | Suites | Toolchain | Command, in the suite's directory |
 |---|---|---|---|
 | `forge` (matrix) | `contracts`, `enterprise`, `migration`, `pending-enroll` | Foundry v1.9.0 (`cache: false`), Node from `.nvmrc` and `npm ci` for the remappings | `forge test` |
-| `js` (matrix) | `e2e-js-compile`, `e2e-js`, `fuzz-31`, `fuzz-32`, `fuzz-33`, `authenticator-core`, `console`, `console-abi`, `console-e2e` | Node from `.nvmrc`, `npm ci` | `node compile.js`, `npm test`, `node fuzz.js run <seed> 300`, `bash -c 'npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs'`, `npm run e2e` (after `npm run web:build`) |
+| `js` (matrix) | `e2e-js-compile`, `e2e-js`, `fuzz-31`, `fuzz-32`, `fuzz-33`, `authenticator-core`, `console`, `console-abi`, `console-e2e`, `console-contract`, `mobile-poc-vault`, `mobile-poc-qr`, `fuzz-scenarios-core`, `fuzz-scenarios-flows` | Node from `.nvmrc`, `npm ci` | `node compile.js`, `npm test`, `node fuzz.js run <seed> 300`, `bash -c 'npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs src/transport.mjs src/device-app.mjs'`, `npm run e2e` (after `npm run web:build`), `node --test test/<name>.test.mjs` (the last five) |
 | `rust` (matrix) | `ports-rust`, `ports-rust-msrv` | Rust 1.97.0, and the README's minimum 1.85.0 | `cargo test --locked --no-fail-fast` |
 | `ports-kotlin` | `ports-kotlin` | `ports-deps`' pinned setup, copied step for step | `bash ports/kotlin/run-tests.sh`, from the repository root |
 | `ports-swift` (`swift.yml`) | `ports-swift` | `macos-15`, Xcode 16.4 (`DEVELOPER_DIR`, as in `lockfiles.yml`) | `swift test --force-resolved-versions` |

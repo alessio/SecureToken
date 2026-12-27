@@ -24,7 +24,8 @@ from depcheck.npm import floating_specs, lockfile_problems, override_entries, ov
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-WORKSPACES = ["packages/authenticator-core", "packages/e2e-js", "apps/console", "research/pending-enroll"]
+WORKSPACES = ["packages/authenticator-core", "packages/e2e-js", "apps/console", "research/pending-enroll",
+              "apps/mobile-poc", "packages/fuzz-scenarios"]
 ROOT_PACKAGE = {
     "name": "securetoken",
     "private": True,

@@ -47,7 +47,7 @@ EXPECTED = {
     "fuzz-31": ("fuzz-json", {"exit": 0, "ok": True, "seed": 31}),
     "fuzz-32": ("fuzz-json", {"exit": 0, "ok": True, "seed": 32}),
     "fuzz-33": ("fuzz-json", {"exit": 0, "ok": True, "seed": 33}),
-    "authenticator-core": ("node-test", node(36)),
+    "authenticator-core": ("node-test", node(44)),
     "console": ("node-test", node(16)),
     "console-abi": ("exit-only", {"exit": 0}),
     "test-chain": ("node-test", node(24)),
@@ -60,6 +60,17 @@ EXPECTED = {
     "ports-kotlin": ("kotlin", {"exit": 0, "passed": 41, "failed": 0, "failing": []}),
     "ports-swift": ("xctest", {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0,
                                "failing": []}),
+    # P3.0 (#122). Each Wave 1 spec raises only its own row; the comment lines keep those edits apart.
+    # P3.A1
+    "console-contract": ("node-test", node(2)),
+    # P3.B1
+    "mobile-poc-vault": ("node-test", node(1)),
+    # P3.B2
+    "mobile-poc-qr": ("node-test", node(1)),
+    # P3.C1
+    "fuzz-scenarios-core": ("node-test", node(1)),
+    # P3.C2
+    "fuzz-scenarios-flows": ("node-test", node(1)),
     # The nightly jobs (#23). Echidna's exit code is non-zero by design, so it is not compared.
     "echidna": ("echidna", {
         "passing": ["echidna_delay_bounded", "echidna_holders_within_supply",

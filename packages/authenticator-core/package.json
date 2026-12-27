@@ -4,8 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Reference signing core for the TwoFactorToken authenticator app: validation, summary, EIP-712 digest, signing",
+  "exports": {
+    "./*.mjs": "./src/*.mjs",
+    "./vectors.json": "./vectors/vectors.json"
+  },
   "scripts": {
-    "test": "node --test test/core.test.mjs test/vectors.test.mjs test/chain.test.mjs",
+    "test": "node --test test/core.test.mjs test/transport.test.mjs test/vectors.test.mjs test/chain.test.mjs",
     "vectors": "node vectors/generate.mjs"
   },
   "dependencies": {

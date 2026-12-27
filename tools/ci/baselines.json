@@ -64,8 +64,8 @@
     },
     "authenticator-core": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 36, "pass": 36, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "npm test # 36 checks",
+      "expect": {"exit": 0, "tests": 44, "pass": 44, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 44 checks",
       "source": "packages/authenticator-core/README.md",
       "note": "35 checks in docs/next_steps_status.md and docs/security_review_scope.md; the chain test compiles the canonical token"
     },
@@ -107,6 +107,41 @@
       "stated": "npm run e2e # browser end-to-end: headless Chromium drives the console and the phone pages",
       "source": "apps/console/README.md",
       "note": "no count stated: 6 results (the enroll result and 5 checks), then the final flow line; canonical token"
+    },
+    "console-contract": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 2, "pass": 2, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/contract.test.mjs # 2 tests",
+      "source": "apps/console/test/contract.test.mjs",
+      "note": "P3.0 (#122)"
+    },
+    "mobile-poc-vault": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/vault.test.mjs # 1 test",
+      "source": "apps/mobile-poc/test/vault.test.mjs",
+      "note": "P3.0 (#122)"
+    },
+    "mobile-poc-qr": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/qr.test.mjs # 1 test",
+      "source": "apps/mobile-poc/test/qr.test.mjs",
+      "note": "P3.0 (#122)"
+    },
+    "fuzz-scenarios-core": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/fuzz-core.test.mjs # 1 test",
+      "source": "packages/fuzz-scenarios/test/fuzz-core.test.mjs",
+      "note": "P3.0 (#122)"
+    },
+    "fuzz-scenarios-flows": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/fuzz-flows.test.mjs # 1 test",
+      "source": "packages/fuzz-scenarios/test/fuzz-flows.test.mjs",
+      "note": "P3.0 (#122)"
     },
     "ports-rust": {
       "parser": "cargo",

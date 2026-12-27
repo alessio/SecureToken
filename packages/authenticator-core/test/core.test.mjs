@@ -1,7 +1,7 @@
 // Unit tests for the reference signing core. Every rejection path has its own test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Wallet, verifyTypedData, getAddress } from 'ethers';
+import { Wallet, verifyTypedData, getAddress, TypedDataEncoder } from 'ethers';
 import { validateRequest, summarize, digest, signRequest, deviceAddress, TYPES } from '../src/core.mjs';
 
 const CHAIN = 1337;
@@ -142,4 +142,48 @@ test('a disable request renders the Locked warning, and an empty role renders "n
     message: { account: ALICE, authenticator: deviceAddress(DEVICE_KEY), guardian: '0x0000000000000000000000000000000000000000', backup: '0x0000000000000000000000000000000000000000', nonce: '0', deadline: String(NOW + 60) },
   };
   assert.equal(summarize(noRoles, policy)[2], 'Guardian none');
+});
+
+// A policy that pins the token's ERC-20 name, which is also its EIP-712 domain name.
+const NAMED = 'E202FA Token';
+const namedPolicy = {
+  now: NOW,
+  chains: { [CHAIN]: { contracts: [CONTRACT], tokens: { [CONTRACT]: { name: NAMED, symbol: 'E202FA', decimals: 18 } } } },
+};
+function namedTransfer() {
+  const r = transfer();
+  r.domain.name = NAMED;
+  return r;
+}
+
+test('a token pinned with a name accepts that domain name, and the digest uses it', () => {
+  const r = namedTransfer();
+  assert.deepEqual(validateRequest(r, namedPolicy).errors, []);
+  assert.equal(digest(r), TypedDataEncoder.hash(
+    { name: NAMED, version: '1', chainId: CHAIN, verifyingContract: CONTRACT },
+    { SecureTransfer: TYPES.SecureTransfer },
+    { from: ALICE, to: BOB, amount: 40000000000000000000n, nonce: 3n, deadline: BigInt(NOW + 600) },
+  ));
+});
+
+test('the domain name comes from the policy, never from the request alone', () => {
+  assert.match(validateRequest(transfer(), namedPolicy).errors.join(' '), /domain\.name must be E202FA Token/);
+  assert.match(validateRequest(namedTransfer(), policy).errors.join(' '), /domain\.name must be TwoFactorToken/);
+});
+
+test('values of the wrong type return errors and never throw', () => {
+  const bad = [{ toString: 1, valueOf: 1 }, {}, [], ['SecureTransfer'], ['1337'], 7, null];
+  const cases = [];
+  for (const v of bad) {
+    cases.push(v);                                                             // the whole request
+    cases.push({ ...transfer(), primaryType: v });
+    cases.push({ ...transfer(), domain: v });
+    cases.push({ ...transfer(), domain: { ...transfer().domain, chainId: v } });
+    cases.push({ ...transfer(), message: v });
+  }
+  for (const request of cases) {
+    const out = validateRequest(request, policy);
+    assert.equal(out.ok, false, JSON.stringify(request));
+    assert.ok(out.errors.length > 0, JSON.stringify(request));
+  }
 });

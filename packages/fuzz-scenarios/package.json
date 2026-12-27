@@ -1,0 +1,13 @@
+{
+  "name": "two-factor-fuzz-scenarios",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Seeded bad-input fuzzers for the PoC (plan 0003)",
+  "scripts": {
+    "test": "node --test test/fuzz-core.test.mjs test/fuzz-flows.test.mjs"
+  },
+  "dependencies": {
+    "ethers": "6.17.0"
+  }
+}

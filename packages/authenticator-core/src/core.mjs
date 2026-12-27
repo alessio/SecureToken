@@ -37,6 +37,16 @@ export const MAX_VALIDITY = { Enroll: 3600, SecureTransfer: 900, SetAuthenticato
 const UINT256_MAX = (1n << 256n) - 1n;
 const ZERO_ADDR = '0x0000000000000000000000000000000000000000';  // addresses are strings, not BigInts
 
+/** A request value for an error message. An object is never converted: its own toString could throw. */
+function show(value) {
+  return value !== null && typeof value === 'object' ? '(not a string or number)' : String(value);
+}
+
+/** Only a string names a type: an array such as ['Enroll'] would otherwise coerce to a known key. */
+function isPrimaryType(value) {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(TYPES, value);
+}
+
 function toUint(value) {
   if (typeof value === 'bigint') return value;
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -47,7 +57,7 @@ function toUint(value) {
 /** Parse and type-check a message for a known primaryType. Returns { errors, value }. */
 export function parseMessage(primaryType, message) {
   const errors = [];
-  if (!Object.prototype.hasOwnProperty.call(TYPES, primaryType)) return { errors: ['unknown primaryType'], value: null };
+  if (!isPrimaryType(primaryType)) return { errors: ['unknown primaryType'], value: null };
   if (!message || typeof message !== 'object') return { errors: ['missing message'], value: null };
   const expected = TYPES[primaryType].map((f) => f.name).sort().join(',');
   const got = Object.keys(message).sort().join(',');
@@ -70,7 +80,9 @@ export function parseMessage(primaryType, message) {
 /**
  * Validate a signing request against the policy. Returns { ok, errors, value }.
  * request: { domain: {name, version, chainId, verifyingContract}, primaryType, message }
- * policy:  { now (seconds), chains: { [chainId]: { contracts: [addr], tokens: { [addr]: {symbol, decimals} } } } }
+ * policy:  { now (seconds), chains: { [chainId]: { contracts: [addr], tokens: { [addr]: {name?, symbol, decimals} } } } }
+ * A token's `name` is its EIP-712 domain name. It comes only from the policy, and defaults to DOMAIN_NAME.
+ * Returns errors for any JSON value in `request`; it never throws on one.
  */
 export function validateRequest(request, policy) {
   const errors = [];
@@ -78,18 +90,20 @@ export function validateRequest(request, policy) {
   if (!request || typeof request !== 'object') return { ok: false, errors: ['request is not an object'] };
 
   const { domain, primaryType, message } = request;
-  if (!Object.prototype.hasOwnProperty.call(TYPES, primaryType)) fail(`unknown primaryType: ${primaryType}`);
+  if (!isPrimaryType(primaryType)) fail(`unknown primaryType: ${show(primaryType)}`);
 
   // Domain: exact field set, pinned name and version, chain and contract on the allowlist.
   if (!domain || typeof domain !== 'object') fail('missing domain');
   else {
     const keys = Object.keys(domain).sort().join(',');
     if (keys !== 'chainId,name,verifyingContract,version') fail(`domain fields must be exactly name, version, chainId, verifyingContract (got ${keys})`);
-    if (domain.name !== DOMAIN_NAME) fail(`domain.name must be ${DOMAIN_NAME}`);
-    if (domain.version !== DOMAIN_VERSION) fail(`domain.version must be ${DOMAIN_VERSION}`);
     const chainId = toUint(domain.chainId);
     const chain = chainId !== null ? policy.chains[chainId.toString()] : undefined;
-    if (!chain) fail(`chainId ${domain.chainId} is not on the allowlist`);
+    const token = chain && isAddress(domain.verifyingContract) ? tokenFor(chain, domain.verifyingContract) : undefined;
+    const name = token?.name ?? DOMAIN_NAME;
+    if (domain.name !== name) fail(`domain.name must be ${name}`);
+    if (domain.version !== DOMAIN_VERSION) fail(`domain.version must be ${DOMAIN_VERSION}`);
+    if (!chain) fail(`chainId ${show(domain.chainId)} is not on the allowlist`);
     else if (!isAddress(domain.verifyingContract) || !chain.contracts.map((a) => a.toLowerCase()).includes(domain.verifyingContract.toLowerCase())) {
       fail('verifyingContract is not on the allowlist for this chain');
     }
@@ -157,12 +171,15 @@ export function summarize(request, policy) {
   return lines;
 }
 
-/** EIP-712 digest. Equals the contract's _hashTypedDataV4(structHash) for the same fields. */
+/**
+ * EIP-712 digest. Equals the contract's _hashTypedDataV4(structHash) for the same fields.
+ * It hashes request.domain.name, so callers validate the request against their policy first.
+ */
 export function digest(request) {
   const { errors, value } = parseMessage(request.primaryType, request.message);
   if (errors.length) throw new Error(`cannot hash an invalid message: ${errors.join('; ')}`);
   return TypedDataEncoder.hash(
-    { name: DOMAIN_NAME, version: DOMAIN_VERSION, chainId: BigInt(request.domain.chainId), verifyingContract: getAddress(request.domain.verifyingContract) },
+    { name: request.domain.name, version: DOMAIN_VERSION, chainId: BigInt(request.domain.chainId), verifyingContract: getAddress(request.domain.verifyingContract) },
     { [request.primaryType]: TYPES[request.primaryType] },
     value,
   );

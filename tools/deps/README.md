@@ -8,7 +8,7 @@ exact and scoped (S1.2c, #52). Python 3.11 or later (for `tomllib`), standard li
 
 | File | Pins |
 |---|---|
-| `package.json` (root) | npm workspaces: `packages/authenticator-core`, `packages/e2e-js`, `apps/console`, `research/pending-enroll`. OpenZeppelin 5.0.2 is also a dependency of the root itself. Its `overrides` pin two transitive packages (see "Overrides"). |
+| `package.json` (root) | npm workspaces: `packages/authenticator-core`, `packages/e2e-js`, `apps/console`, `research/pending-enroll`, `apps/mobile-poc`, `packages/fuzz-scenarios`. OpenZeppelin 5.0.2 is also a dependency of the root itself. Its `overrides` pin two transitive packages (see "Overrides"). |
 | `package-lock.json` (root) | Every JS and Solidity package, with an integrity hash. The only lockfile in the repository. The Lockfiles workflow generates it. |
 | `.npmrc` | `save-exact=true` (new dependencies are saved as exact versions) and `install-strategy=hoisted` (one copy of each package, at the root). |
 | `.nvmrc` | The Node.js version CI uses (`actions/setup-node`'s `node-version-file`). |
