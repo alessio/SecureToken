@@ -131,10 +131,10 @@
     },
     "fuzz-scenarios-core": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/fuzz-core.test.mjs # 1 test",
+      "expect": {"exit": 0, "tests": 6, "pass": 6, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/fuzz-core.test.mjs # 6 tests",
       "source": "packages/fuzz-scenarios/test/fuzz-core.test.mjs",
-      "note": "P3.0 (#122)"
+      "note": "P3.C1 (#127)"
     },
     "fuzz-scenarios-flows": {
       "parser": "node-test",

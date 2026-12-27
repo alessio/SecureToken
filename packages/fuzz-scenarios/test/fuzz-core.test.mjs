@@ -39,6 +39,13 @@ const validatorWithout = (check) => (request, policy) => {
   return { ...out, ok: errors.length === 0, errors };
 };
 
+/** The real validator, told that any well-formed chain id is the listed one. */
+const anyChain = (request, policy) => {
+  const id = request?.domain?.chainId;
+  if (!Number.isSafeInteger(id) || id <= 0) return validateRequest(request, policy);
+  return validateRequest({ ...request, domain: { ...request.domain, chainId: 1337 } }, policy);
+};
+
 const bodyOf = (text) => text.slice('twofa:req:1:'.length);
 /** A decoder that first rewrites the base64url body, so that it forgives what `repair` repairs. */
 const forgiving = (decode, repair) => (text) => decode(
@@ -54,7 +61,7 @@ const PLANTED = {
     category: /^encoding$/, problem: /decodeRequest threw TypeError/,
   },
   'a validator that ignores the chain id': {
-    targets: { validateRequest: validatorWithout(/^chainId .* is not on the allowlist/) },
+    targets: { validateRequest: anyChain },
     category: /^domain$/, problem: /validateRequest accepted/,
   },
   'a validator that ignores the maximum deadline': {

@@ -68,7 +68,7 @@ EXPECTED = {
     # P3.B2
     "mobile-poc-qr": ("node-test", node(1)),
     # P3.C1
-    "fuzz-scenarios-core": ("node-test", node(1)),
+    "fuzz-scenarios-core": ("node-test", node(6)),
     # P3.C2
     "fuzz-scenarios-flows": ("node-test", node(1)),
     # The nightly jobs (#23). Echidna's exit code is non-zero by design, so it is not compared.
