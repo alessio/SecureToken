@@ -103,6 +103,7 @@ const TOKENS = [
   { name: 'E202FA Token', symbol: 'E202FA', decimals: 18 },   // the Sepolia token's name
 ];
 const GAS = 900000n;
+const GRACE = 500;                          // ms after the last case, for a flow that sends late
 const FLOW_TIMEOUT = 10000;                 // ms. A flow normally takes well under one second.
 
 // ---------------------------------------------------------------- randomness
@@ -203,8 +204,8 @@ function phoneOf(r, c) {
 
 /**
  * The faulty wallet of a case, an EIP-1193 provider that records what it was asked to send.
- * A read fault starts at read number `faultFrom` and lasts until the send. Once closed it answers nothing,
- * so that a flow still running cannot send.
+ * A read fault breaks read number `brokenRead` and no other, so that a flow that takes one failure for a value
+ * is not stopped by the next. Once closed, the wallet answers nothing, and reports a send as a late one.
  */
 function walletOf(r, c) {
   const { chain, fault } = c;
@@ -216,7 +217,10 @@ function walletOf(r, c) {
     reads: { eth_getBlockByNumber: 0, eth_call: 0 },   // before the send
     closed: false,
     async request({ method, params = [] }) {
-      if (wallet.closed) return new Promise(() => {});
+      if (wallet.closed) {
+        if (/send/i.test(method)) c.late();
+        return new Promise(() => {});
+      }
       if (method === 'eth_chainId') return `0x${wallet.chainId.toString(16)}`;
       if (method === 'eth_accounts' || method === 'eth_requestAccounts') return wallet.accounts;
       if (method === 'eth_sendTransaction') return send(params);
@@ -227,7 +231,7 @@ function walletOf(r, c) {
       }
       if (wallet.sent.length === 0 && method in wallet.reads) {
         wallet.reads[method] += 1;
-        if (fault.read === method && wallet.reads[method] > c.faultFrom) return broken(fault.answer, method);
+        if (fault.read === method && wallet.reads[method] === c.brokenRead) return broken(fault.answer, method);
       }
       if (receiptAnswer && method === 'eth_getTransactionReceipt') return broken(receiptAnswer, method);
       return chain.provider.request({ method, params });
@@ -437,6 +441,7 @@ function transactionProblem(c, tx) {
 function linesProblem(c, value) {
   const { flow, user, meta, device, chain } = c;
   if (c.phone.asked !== 1) return `asked the phone ${c.phone.asked} times, not 1`;
+  if (c.phone.shown.length !== 1) return `the phone asked the user ${c.phone.shown.length} times, not 1`;
   const [shown] = c.phone.shown;
   const expected = {
     enroll: () => [chain.owner, device, user.guardian ?? 'Guardian none', user.backup ?? 'Backup none'],
@@ -489,23 +494,23 @@ async function settle(promise) {
 }
 
 /** Runs one flow with one fault. Returns the problem or null, and how often the flow read before it sent. */
-async function runCase(r, { chain, meta, flows, flow, faultName, reads }) {
+async function runCase(r, { chain, meta, flows, flow, faultName, reads, late }) {
   const fault = faultName === NO_FAULT ? SUCCESS : FAULTS[faultName];
   const key = r.key();
-  const c = { chain, meta, flow, faultName, fault, key, device: computeAddress(key), user: {}, other: chain.owner,
+  const c = { chain, meta, flow, faultName, fault, key, device: computeAddress(key), user: {}, other: chain.owner, late,
     fired: false, phone: { asked: 0, shown: [] } };
   await prepare(r, c);
   c.start = { nonce: c.before.nonce, time: BigInt(await blockTime(chain)) };
-  c.faultFrom = fault.read ? r.below(reads[flow][fault.read]) : 0;
+  if (fault.read) {                          // each read of the flow in turn, over the three ways to break it
+    const places = Array.from({ length: reads[flow][fault.read] }, (_, i) => i + 1);
+    c.brokenRead = r.turn(`${flow} ${fault.read}`, places);
+  }
   c.wallet = walletOf(r, c);
   const args = { eip1193: c.wallet, chainId: CHAIN_ID, token: chain.token, account: chain.owner, gas: GAS, ...c.user };
   if (FLOWS[flow].type) Object.assign(args, { tokenMeta: meta, device: phoneOf(r, c) });
-  try {
-    const outcome = await settle((async () => flows[flow](args))());
-    return { problem: await problemOf(c, outcome), reads: c.wallet.reads };
-  } finally {
-    c.wallet.closed = true;
-  }
+  const outcome = await settle((async () => flows[flow](args))());
+  c.wallet.closed = true;                    // before anything else: from here on a send is a late one
+  return { problem: await problemOf(c, outcome), reads: c.wallet.reads };
 }
 
 /** The flow and fault of each iteration: every flow alone, then every pair once, then random with each fifth alone. */
@@ -515,6 +520,17 @@ function planOf(r, iter) {
   if (pair < PAIRS.length) return PAIRS[pair];
   if ((pair - PAIRS.length) % 5 === 0) return { flow: r.pick(FLOW_NAMES), fault: NO_FAULT };
   return r.pick(PAIRS);
+}
+
+/** How often each flow succeeded without a fault, and how often each fault was used. */
+function countsOf(cases) {
+  const succeeded = {};
+  const faults = {};
+  for (const { flow, fault } of cases) {
+    const [counts, name] = fault === NO_FAULT ? [succeeded, flow] : [faults, fault];
+    counts[name] = (counts[name] ?? 0) + 1;
+  }
+  return { succeeded, faults };
 }
 
 // ---------------------------------------------------------------- the public interface
@@ -531,21 +547,31 @@ export async function run(seed, iters, { flows = consoleFlows } = {}) {
   if (!isSeed(seed) || !isCount(iters)) throw new Error('seed must be an integer from 0 to 2^32-1, and iters a positive integer');
   const r = randomness(seed);
   const meta = TOKENS[seed % TOKENS.length];
-  const result = { ok: true, seed, iters, succeeded: {}, faults: {}, failure: null };
+  const passed = [];                         // the flow and fault of each case that passed
   const reads = {};                          // each flow's reads before its send, counted when it runs alone
+  let late = null;                           // the first case whose flow sent something after it had finished
+  let failure = null;
   const chain = await startChain({ name: meta.name });
   try {
-    for (let iter = 0; iter < iters; iter += 1) {
+    for (let iter = 0; iter < iters && !late; iter += 1) {
       const { flow, fault } = planOf(r, iter);
       const snapshot = await rpc(chain, 'evm_snapshot');
-      const done = await runCase(r, { chain, meta, flows, flow, faultName: fault, reads });
-      if (done.problem) return { ...result, ok: false, failure: { iter, flow, fault, problem: done.problem } };
+      const sentLate = () => {
+        if (!late || iter < late.iter) late = { iter, flow, fault, problem: 'the flow sent a transaction after it had finished' };
+      };
+      const done = await runCase(r, { chain, meta, flows, flow, faultName: fault, reads, late: sentLate });
+      if (done.problem) {
+        failure = { iter, flow, fault, problem: done.problem };
+        break;
+      }
       if (await rpc(chain, 'evm_revert', snapshot) !== true) throw new Error('anvil did not restore the snapshot');
       if (fault === NO_FAULT) reads[flow] = done.reads;
-      const [counts, name] = fault === NO_FAULT ? [result.succeeded, flow] : [result.faults, fault];
-      counts[name] = (counts[name] ?? 0) + 1;
+      passed.push({ flow, fault });
     }
-    return result;
+    // A late send belongs to its own case, however many cases later it comes, so that a replay finds the same one.
+    await new Promise((resolve) => { setTimeout(resolve, GRACE); });
+    if (late && !(failure?.iter <= late.iter)) failure = late;
+    return { ok: !failure, seed, iters, ...countsOf(passed.slice(0, failure?.iter)), failure };
   } finally {
     await chain.close();
   }
