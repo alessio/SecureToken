@@ -14,6 +14,8 @@ const vectors = JSON.parse(fs.readFileSync(
 
 const REQUEST = `${REQUEST_PREFIX}abc`;
 const LIMIT = { timeout: 5000 };
+// A test's timeout does not end a scan. This does, so a broken scan fails and does not hang the run.
+const deadline = () => AbortSignal.timeout(4000);
 
 /** A camera whose stream has two tracks; `requests` records every getUserMedia call. */
 function fakeCamera({ open } = {}) {
@@ -55,7 +57,7 @@ function fakeDetector(steps, log = {}) {
 function scan(camera, steps, extra = {}) {
   return scanQr({
     video: fakeVideo(), prefix: REQUEST_PREFIX, mediaDevices: camera.mediaDevices,
-    Detector: fakeDetector(steps), intervalMs: 1, ...extra,
+    Detector: fakeDetector(steps), intervalMs: 1, signal: deadline(), ...extra,
   });
 }
 
@@ -129,7 +131,9 @@ test('scanQr skips an unrelated code, then returns the request and stops the tra
   const delays = [];
   const real = globalThis.setTimeout;
   t.mock.method(globalThis, 'setTimeout', (fn, ms) => { delays.push(ms); return real(fn, 0); });
-  const text = await scanQr({ video, prefix: REQUEST_PREFIX, mediaDevices: camera.mediaDevices, Detector });
+  const text = await scanQr({
+    video, prefix: REQUEST_PREFIX, mediaDevices: camera.mediaDevices, Detector, signal: deadline(),
+  });
   assert.equal(text, REQUEST);
   assert.deepEqual(delays, [200, 200]);
   assert.deepEqual(camera.requests, [{ video: { facingMode: 'environment' }, audio: false }]);
