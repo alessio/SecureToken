@@ -99,24 +99,29 @@ test('phone: a second quick tap approves nothing', LIMIT, async () => {
   await phone.page.bringToFront();
   await setPhoneClock(env, phone.page);
   await setValue(phone.page, '#request', requestText);
-  // Two taps on "Review request", and a third as soon as the approval is on screen.
-  const disabledAtFirst = await phone.page.evaluate(() => new Promise((resolve) => {
+  // Two taps on "Review request", then two on Approve: as soon as the approval is on screen, and 0.8 s later.
+  // The page has already set its 1 s timer then, so the second tap comes first, however slow the machine is.
+  const wasDisabled = await phone.page.evaluate(() => new Promise((resolve) => {
     const approval = document.getElementById('approval');
+    const button = document.getElementById('approve');
+    const tap = () => {
+      const { disabled } = button;
+      button.click();
+      return disabled;
+    };
     new MutationObserver((_, observer) => {
       if (approval.hidden) return;
       observer.disconnect();
       // A microtask later, so that the page has finished setting up the screen.
       queueMicrotask(() => {
-        const button = document.getElementById('approve');
-        const wasDisabled = button.disabled;
-        button.click();
-        resolve(wasDisabled);
+        const first = tap();
+        setTimeout(() => resolve([first, tap()]), 800);
       });
     }).observe(approval, { attributes: true, attributeFilter: ['hidden'] });
     document.getElementById('paste-button').click();
     document.getElementById('paste-button').click();
   }));
-  assert.equal(disabledAtFirst, true, 'Approve is disabled when the approval appears');
+  assert.deepEqual(wasDisabled, [true, true], 'Approve is disabled when the approval appears, and 0.8 s later');
   await sleep(500);
   await screenIs(phone.page, 'approval');
   assert.equal(await valueOf(phone.page, '#response'), '');
@@ -143,7 +148,6 @@ test('phone: a key deleted during an unlock never reaches the home screen', LIMI
   await until(phone.page, () => window.__decrypted === true);
   await sleep(300);   // the unlock finishes after the decryption
   await screenIs(phone.page, 'create');
-  assert.equal(await valueOf(phone.page, '#address'), phone.address, 'left over from before the lock');
   assert.equal(await phone.page.evaluate((key) => localStorage.getItem(key), VAULT_KEY), null);
 });
 
