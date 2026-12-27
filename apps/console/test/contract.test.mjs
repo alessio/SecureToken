@@ -1,11 +1,18 @@
-// node --test test/contract.test.mjs # 2 tests
-// The harness that Wave 1 builds on: the mock wallet's accounts, and a phone that reads chain time.
+// node --test test/contract.test.mjs # 13 tests
+// The harness that Wave 1 builds on, then P3.A1 (#123): the console's config and an account's state.
+// The site tests need web/vendor (npm run web:build).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { getAddress } from 'ethers';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getAddress, ZeroAddress } from 'ethers';
 import { startChain, mockMetaMask, phoneFor, TOKEN_META, CHAIN_ID } from './helpers.mjs';
 import { enroll, policyFor, chainNow } from '../src/flows.mjs';
-import { reader } from '../src/contract.mjs';
+import { reader, encode, iface, sendThroughWallet, accountState, checkDeployment } from '../src/contract.mjs';
+import { buildSite, configFromRecord, configFromLocal, configText } from '../scripts/site.mjs';
 
 let chain, wallet, policy;
 before(async () => {
@@ -32,4 +39,236 @@ test('two days ahead of the wall clock, only a phone on chain time signs', async
   await enroll({ ...args, device });
   const onChain = await reader(wallet, chain.token).authenticatorOf(getAddress(chain.owner));
   assert.equal(getAddress(onChain), device.address);
+});
+
+const consoleDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DELAY = 2 * 86400;
+const LOCAL_ONLY = ['phone.html', 'phone.mjs', 'test-wallet.mjs'];
+
+const made = [];
+const tmp = () => made[made.push(fs.mkdtempSync(path.join(os.tmpdir(), 'twofa-contract-'))) - 1];
+after(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+/** Every file under dir, as sorted relative paths. */
+const filesIn = (dir) => fs.readdirSync(dir, { recursive: true })
+  .filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort();
+const importText = async (text) => (await import(`data:text/javascript,${encodeURIComponent(text)}`)).CONFIG;
+const importConfig = (siteDir) => importText(fs.readFileSync(path.join(siteDir, 'config.js'), 'utf8'));
+const latestBlock = () => wallet.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
+const send = (from, data) => sendThroughWallet(wallet, { from, to: chain.token, data, gas: 900000n });
+
+const SEPOLIA_ADDRESS = getAddress('0x' + 'ab'.repeat(20));
+const sepoliaRecord = () => ({
+  contract: 'TwoFactorToken', network: 'sepolia', chainId: 11155111, address: SEPOLIA_ADDRESS,
+  txHash: '0x' + '11'.repeat(32), blockNumber: 1, deployer: getAddress('0x' + 'cd'.repeat(20)),
+  constructorArgs: { name: 'E202FA Token', symbol: 'E202FA', supply: '1000000', recoveryDelay: DELAY },
+  compiler: { solc: '0.8.24', optimizer: false, runs: 200, evmVersion: 'shanghai' },
+  commit: 'a'.repeat(40), release: 'v0.1.0-testnet', verified: '', walkthrough: [], revertChecks: [],
+});
+const sepoliaConfig = () => ({
+  chainId: 11155111, chainName: 'Sepolia', rpcUrl: null, owner: null, token: SEPOLIA_ADDRESS,
+  tokenMeta: { name: 'E202FA Token', symbol: 'E202FA', decimals: 18 }, gas: 900000n,
+});
+const localChain = () => ({ rpcUrl: 'http://127.0.0.1:8545', chainId: CHAIN_ID, owner: chain.owner, token: chain.token });
+
+test('accountState of a new account is Locked, every role null, read at one block', async () => {
+  const account = chain.accounts[3];
+  const tags = [];
+  const recording = { request: (a) => {
+    if (a.method === 'eth_call') tags.push(a.params[1]);
+    return wallet.request(a);
+  } };
+  const block = await latestBlock();
+  assert.deepEqual(await accountState(recording, chain.token, account), {
+    status: 'Locked', authenticator: null, guardian: null, backup: null, nonce: 0n, balance: 0n,
+    vetoCount: 0, vetoesLeft: 3, pending: null, blockTime: Number(block.timestamp),
+  });
+  assert.ok(tags.length >= 7);
+  assert.deepEqual([...new Set(tags)], [block.number]);
+  assert.equal((await accountState(wallet, chain.token, chain.owner)).balance, 10n ** 24n);
+});
+
+/** The mock wallet shares only the owner; this one shares `account`. */
+const walletOf = (account) => ({ request: async (a) => (a.method === 'eth_accounts' ? [account] : wallet.request(a)) });
+const enrollArgs = () => ({ eip1193: walletOf(chain.accounts[3]), chainId: CHAIN_ID, token: chain.token, tokenMeta: TOKEN_META,
+  account: chain.accounts[3], guardian: chain.accounts[4], backup: chain.accounts[5], gas: 900000n });
+
+test('after enroll the account is Enrolled with its roles and nonce 1', async () => {
+  const device = phoneFor(policy, { now: () => chainNow(wallet) });
+  await enroll({ ...enrollArgs(), device });
+  const state = await accountState(wallet, chain.token, chain.accounts[3]);
+  assert.equal(state.status, 'Enrolled');
+  assert.equal(state.authenticator, device.address);
+  assert.equal(state.guardian, chain.accounts[4]);
+  assert.equal(state.backup, chain.accounts[5]);
+  assert.equal(state.nonce, 1n);
+  assert.equal(state.pending, null);
+});
+
+test('a proposal shows Recovering; a wallet veto returns to Enrolled with 2 vetoes left', async () => {
+  const account = chain.accounts[3];
+  const newAuthenticator = getAddress('0x' + '33'.repeat(20));
+  const data = iface.encodeFunctionData('proposeRecovery', [account, newAuthenticator]);
+  const receipt = await send(chain.accounts[4], data);
+  const proposedIn = await wallet.request({ method: 'eth_getBlockByNumber', params: ['0x' + receipt.blockNumber.toString(16), false] });
+
+  const recovering = await accountState(wallet, chain.token, account);
+  assert.equal(recovering.status, 'Recovering');
+  assert.deepEqual(recovering.pending, { newAuthenticator, executeAfter: Number(proposedIn.timestamp) + DELAY });
+  assert.equal(recovering.vetoCount, 0);
+
+  await send(account, encode.cancelRecovery(account));
+  const vetoed = await accountState(wallet, chain.token, account);
+  assert.equal(vetoed.status, 'Enrolled');
+  assert.equal(vetoed.pending, null);
+  assert.equal(vetoed.vetoCount, 1);
+  assert.equal(vetoed.vetoesLeft, 2);
+});
+
+test('the recovery encoders decode back to their function and account', () => {
+  for (const name of ['cancelRecovery', 'executeRecovery']) {
+    const parsed = iface.parseTransaction({ data: encode[name](chain.accounts[3]) });
+    assert.equal(parsed.name, name);
+    assert.deepEqual([...parsed.args], [chain.accounts[3]]);
+  }
+});
+
+test('checkDeployment accepts the chain\'s token and refuses a different one', async () => {
+  const config = configFromLocal(localChain());
+  await checkDeployment(wallet, config);
+  const named = { ...config, tokenMeta: { ...config.tokenMeta, name: 'E202FA Token' } };
+  await assert.rejects(checkDeployment(wallet, named), /name/);
+  await assert.rejects(checkDeployment(wallet, { ...config, chainId: 31337 }), /wrong chain/);
+  await assert.rejects(checkDeployment(wallet, { ...config, token: SEPOLIA_ADDRESS }), /no code/);
+
+  // A contract whose eip712Domain() disagrees with the pinned version, chain id or address.
+  const domainSays = (change) => ({ request: async (a) => {
+    const result = await wallet.request(a);
+    if (a.method !== 'eth_call') return result;
+    const d = iface.decodeFunctionResult('eip712Domain', result).toObject();
+    const out = { ...d, extensions: [], ...change };
+    return iface.encodeFunctionResult('eip712Domain',
+      [out.fields, out.name, out.version, out.chainId, out.verifyingContract, out.salt, out.extensions]);
+  } });
+  await checkDeployment(domainSays({}), config);
+  await assert.rejects(checkDeployment(domainSays({ version: '2' }), config), /version/);
+  await assert.rejects(checkDeployment(domainSays({ chainId: 1n }), config), /chain/);
+  await assert.rejects(checkDeployment(domainSays({ verifyingContract: SEPOLIA_ADDRESS }), config), /address/);
+});
+
+test('configFromRecord returns exactly the frozen shape for a Sepolia record', () => {
+  assert.deepStrictEqual(configFromRecord(sepoliaRecord()), sepoliaConfig());
+});
+
+test('configFromRecord and configFromLocal refuse bad input, naming the field', () => {
+  const lower = SEPOLIA_ADDRESS.toLowerCase();
+  const swapped = SEPOLIA_ADDRESS.replace(/[a-f]/i, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+  const args = (change) => ({ constructorArgs: { ...sepoliaRecord().constructorArgs, ...change } });
+  const table = [
+    ...['contract', 'network', 'chainId', 'address', 'constructorArgs'].map((f) => [{ [f]: undefined }, f]),
+    [args({ name: undefined }), 'constructorArgs.name'],
+    [args({ symbol: undefined }), 'constructorArgs.symbol'],
+    [{ contract: 'Other' }, 'contract'],
+    [{ network: 'mainnet' }, 'network'],
+    [{ chainId: '11155111' }, 'chainId'],
+    [{ chainId: 1 }, 'chainId'],
+    [{ address: swapped }, 'address'],
+    [{ address: lower }, 'address'],
+    [{ address: ZeroAddress }, 'address'],
+    [{ address: 7 }, 'address'],
+    [{ address: null }, 'address'],
+    [{ constructorArgs: null }, 'constructorArgs'],
+    [{ constructorArgs: [] }, 'constructorArgs'],
+    ...['name', 'symbol'].flatMap((f) => ['', 'x'.repeat(65), 'a\nb', 'a\u007f', 'é', 5]
+      .map((bad) => [args({ [f]: bad }), `constructorArgs.${f}`])),
+  ];
+  for (const [change, field] of table) {
+    assert.throws(() => configFromRecord({ ...sepoliaRecord(), ...change }),
+      (e) => e.constructor === Error && e.message.includes(field), `${field}: ${JSON.stringify(change)}`);
+  }
+  for (const bad of [null, [], 'text', undefined]) {
+    assert.throws(() => configFromRecord(bad), (e) => e.constructor === Error && e.message.includes('record'));
+  }
+  assert.equal(configFromRecord({ ...sepoliaRecord(), ...args({ name: 'x'.repeat(64) }) }).tokenMeta.name.length, 64);
+
+  for (const [change, field] of [[{ chainId: 11155111 }, 'chainId'], [{ chainId: '1337' }, 'chainId'],
+    [{ token: ZeroAddress }, 'token'], [{ owner: undefined }, 'owner'], [{ rpcUrl: null }, 'rpcUrl'],
+    [{ owner: null }, 'owner'], [{ token: null }, 'token']]) {
+    assert.throws(() => configFromLocal({ ...localChain(), ...change }), (e) => e.message.includes(field), field);
+  }
+  assert.equal(configFromLocal({ ...localChain(), chainId: 31337 }).chainId, 31337);
+});
+
+test('configText round-trips through import(), whatever the name and symbol hold', async () => {
+  const config = sepoliaConfig();
+  config.tokenMeta.symbol = config.tokenMeta.name = 'a"b\\c</script>`${x}';
+  assert.deepStrictEqual(await importText(configText(config)), config);
+  // Only a local chain may carry an RPC URL or an owner: a public RPC URL can hold a key.
+  assert.throws(() => configText({ ...sepoliaConfig(), rpcUrl: 'https://rpc.invalid/key' }), /rpcUrl/);
+  assert.throws(() => configText({ ...sepoliaConfig(), owner: chain.owner }), /owner/);
+  assert.throws(() => configText({ ...sepoliaConfig(), chainId: '1; alert(1)' }), /chainId/);
+});
+
+test('a Sepolia site has the config and the console, and no test wallet or phone page', async () => {
+  const local = buildSite(tmp(), localChain());
+  // Built over a local site: buildSite replaces what was there, so no test wallet survives.
+  const dir = buildSite(buildSite(tmp(), localChain()), configFromRecord(sepoliaRecord()));
+  assert.deepEqual(filesIn(dir), filesIn(local).filter((f) => !LOCAL_ONLY.includes(f)));
+  for (const f of ['config.js', 'index.html', 'app.mjs', path.join('vendor', 'console', 'flows.mjs')]) {
+    assert.ok(filesIn(dir).includes(f), f);
+  }
+  const config = await importConfig(dir);
+  assert.deepStrictEqual(config, sepoliaConfig());
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'config.js'), 'utf8'), /https?:/);
+  // A bad config is refused before anything is deleted.
+  assert.throws(() => buildSite(dir, { ...sepoliaConfig(), owner: chain.owner }), /owner/);
+  assert.deepStrictEqual(await importConfig(dir), sepoliaConfig());
+});
+
+test('a local site has the same files as before, and the chain\'s values', async () => {
+  const dir = buildSite(tmp(), localChain());
+  const web = filesIn(path.join(consoleDir, 'web')).filter((f) => f !== 'build.mjs' && f !== 'serve.mjs');
+  assert.deepEqual(filesIn(dir), web);
+  for (const f of LOCAL_ONLY) assert.ok(filesIn(dir).includes(f), f);
+  assert.deepStrictEqual(await importConfig(dir), {
+    chainId: CHAIN_ID, chainName: 'Local 2FA test chain', rpcUrl: 'http://127.0.0.1:8545',
+    owner: chain.owner, token: chain.token,
+    tokenMeta: { name: 'TwoFactorToken', symbol: 'T2F', decimals: 18 }, gas: 900000n,
+  });
+});
+
+test('the command line builds from a record, and refuses bad input', async () => {
+  const work = tmp();
+  const file = (name, text) => {
+    const p = path.join(work, name);
+    fs.writeFileSync(p, text);
+    return p;
+  };
+  const good = file('good.json', JSON.stringify(sepoliaRecord()));
+  const run = (...args) => spawnSync(process.execPath, ['scripts/site.mjs', ...args], { cwd: consoleDir, encoding: 'utf8' });
+  const out = (name) => path.join(work, name);
+
+  const ok = run('--record', good, '--out', out('site'));
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepStrictEqual(await importConfig(out('site')), sepoliaConfig());
+  fs.mkdirSync(out('empty'));
+  assert.equal(run('--record', good, '--out', out('empty')).status, 0);
+
+  for (const [name, text] of [['bad.json', JSON.stringify({ ...sepoliaRecord(), chainId: 1 })], ['broken.json', '{']]) {
+    const bad = run('--record', file(name, text), '--out', out('never'));
+    assert.equal(bad.status, 1, bad.stderr);
+  }
+  assert.match(run('--record', out('bad.json'), '--out', out('never')).stderr, /chainId/);
+
+  for (const args of [['--record', out('missing.json'), '--out', out('never')], ['--record', good], ['--out', out('never')],
+    ['--record', good, '--out', ''], ['--record', good, '--out', out('never'), '--rpc-url', 'x'], []]) {
+    assert.equal(run(...args).status, 2, args.join(' '));
+  }
+  assert.equal(fs.existsSync(out('never')), false);
+
+  fs.mkdirSync(out('full'));
+  file(path.join('full', 'keep.txt'), 'keep');
+  assert.equal(run('--record', good, '--out', out('full')).status, 2);
+  assert.deepEqual(filesIn(out('full')), ['keep.txt']);
+  assert.equal(run('--record', good, '--out', good).status, 2);
+  assert.equal(fs.readFileSync(good, 'utf8'), JSON.stringify(sepoliaRecord()));
 });

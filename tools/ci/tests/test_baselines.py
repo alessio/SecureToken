@@ -62,7 +62,7 @@ EXPECTED = {
                                "failing": []}),
     # P3.0 (#122). Each Wave 1 spec raises only its own row; the comment lines keep those edits apart.
     # P3.A1
-    "console-contract": ("node-test", node(2)),
+    "console-contract": ("node-test", node(13)),
     # P3.B1
     "mobile-poc-vault": ("node-test", node(13)),
     # P3.B2
