@@ -45,7 +45,9 @@ const consoleDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DELAY = 2 * 86400;
 const LOCAL_ONLY = ['phone.html', 'phone.mjs', 'test-wallet.mjs'];
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'twofa-contract-'));
+const made = [];
+const tmp = () => made[made.push(fs.mkdtempSync(path.join(os.tmpdir(), 'twofa-contract-'))) - 1];
+after(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
 /** Every file under dir, as sorted relative paths. */
 const filesIn = (dir) => fs.readdirSync(dir, { recursive: true })
   .filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort();
@@ -133,7 +135,7 @@ test('checkDeployment accepts the chain\'s token and refuses a different one', a
   await checkDeployment(wallet, config);
   const named = { ...config, tokenMeta: { ...config.tokenMeta, name: 'E202FA Token' } };
   await assert.rejects(checkDeployment(wallet, named), /name/);
-  await assert.rejects(checkDeployment(wallet, { ...config, chainId: 31337 }), /chain/);
+  await assert.rejects(checkDeployment(wallet, { ...config, chainId: 31337 }), /wrong chain/);
   await assert.rejects(checkDeployment(wallet, { ...config, token: SEPOLIA_ADDRESS }), /no code/);
 
   // A contract whose eip712Domain() disagrees with the pinned version, chain id or address.
@@ -171,6 +173,7 @@ test('configFromRecord and configFromLocal refuse bad input, naming the field', 
     [{ address: lower }, 'address'],
     [{ address: ZeroAddress }, 'address'],
     [{ address: 7 }, 'address'],
+    [{ address: null }, 'address'],
     [{ constructorArgs: null }, 'constructorArgs'],
     [{ constructorArgs: [] }, 'constructorArgs'],
     ...['name', 'symbol'].flatMap((f) => ['', 'x'.repeat(65), 'a\nb', 'a\u007f', 'é', 5]
@@ -186,15 +189,16 @@ test('configFromRecord and configFromLocal refuse bad input, naming the field', 
   assert.equal(configFromRecord({ ...sepoliaRecord(), ...args({ name: 'x'.repeat(64) }) }).tokenMeta.name.length, 64);
 
   for (const [change, field] of [[{ chainId: 11155111 }, 'chainId'], [{ chainId: '1337' }, 'chainId'],
-    [{ token: ZeroAddress }, 'token'], [{ owner: undefined }, 'owner'], [{ rpcUrl: null }, 'rpcUrl']]) {
+    [{ token: ZeroAddress }, 'token'], [{ owner: undefined }, 'owner'], [{ rpcUrl: null }, 'rpcUrl'],
+    [{ owner: null }, 'owner'], [{ token: null }, 'token']]) {
     assert.throws(() => configFromLocal({ ...localChain(), ...change }), (e) => e.message.includes(field), field);
   }
   assert.equal(configFromLocal({ ...localChain(), chainId: 31337 }).chainId, 31337);
 });
 
-test('configText round-trips through import(), whatever the symbol holds', async () => {
+test('configText round-trips through import(), whatever the name and symbol hold', async () => {
   const config = sepoliaConfig();
-  config.tokenMeta.symbol = 'a"b\\c</script>`${x}';
+  config.tokenMeta.symbol = config.tokenMeta.name = 'a"b\\c</script>`${x}';
   assert.deepStrictEqual(await importText(configText(config)), config);
   // Only a local chain may carry an RPC URL or an owner: a public RPC URL can hold a key.
   assert.throws(() => configText({ ...sepoliaConfig(), rpcUrl: 'https://rpc.invalid/key' }), /rpcUrl/);
@@ -204,7 +208,8 @@ test('configText round-trips through import(), whatever the symbol holds', async
 
 test('a Sepolia site has the config and the console, and no test wallet or phone page', async () => {
   const local = buildSite(tmp(), localChain());
-  const dir = buildSite(tmp(), configFromRecord(sepoliaRecord()));
+  // Built over a local site: buildSite replaces what was there, so no test wallet survives.
+  const dir = buildSite(buildSite(tmp(), localChain()), configFromRecord(sepoliaRecord()));
   assert.deepEqual(filesIn(dir), filesIn(local).filter((f) => !LOCAL_ONLY.includes(f)));
   for (const f of ['config.js', 'index.html', 'app.mjs', path.join('vendor', 'console', 'flows.mjs')]) {
     assert.ok(filesIn(dir).includes(f), f);
@@ -212,6 +217,9 @@ test('a Sepolia site has the config and the console, and no test wallet or phone
   const config = await importConfig(dir);
   assert.deepStrictEqual(config, sepoliaConfig());
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'config.js'), 'utf8'), /https?:/);
+  // A bad config is refused before anything is deleted.
+  assert.throws(() => buildSite(dir, { ...sepoliaConfig(), owner: chain.owner }), /owner/);
+  assert.deepStrictEqual(await importConfig(dir), sepoliaConfig());
 });
 
 test('a local site has the same files as before, and the chain\'s values', async () => {
