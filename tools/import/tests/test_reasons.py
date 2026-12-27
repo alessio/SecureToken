@@ -161,6 +161,26 @@ class DeploymentTagTest(unittest.TestCase):
         self.assertIn("D1.4b", problem)
 
 
+class PocTagTest(unittest.TestCase):
+    """P3.0 (#122), test case 3: a spec tag may also be `P<plan>.<id>` (plan 0003 on)."""
+    TARGET = "apps/console/test/helpers.mjs"
+
+    def test_valid_tags(self):
+        for reason in ("P3.0 (#1): x", "P3.A1 (#1): x", "P3.C2b (#1): x", "S1.2 (#4): a | P3.A1 (#1): b"):
+            with self.subTest(reason=reason):
+                self.assertEqual(change_reason_problems(self.TARGET, reason), [])
+
+    def test_invalid_tags(self):
+        for reason in ("P3 (#1): x", "P3.a1 (#1): x", "P3.A (#1): x", "p3.A1 (#1): x", "P3.AB1 (#1): x"):
+            with self.subTest(reason=reason):
+                self.assertNotEqual(change_reason_problems(self.TARGET, reason), [])
+
+    def test_a_repeated_p_spec_is_reported(self):
+        [problem] = change_reason_problems(self.TARGET, "P3.A1 (#1): a | P3.A1 (#1): b")
+        self.assertIn("repeats spec", problem)
+        self.assertIn("P3.A1", problem)
+
+
 class SplitReasonsTest(unittest.TestCase):
     def test_single_reason(self):
         self.assertEqual(split_reasons(S11B), [S11B])
