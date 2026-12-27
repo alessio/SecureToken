@@ -1057,6 +1057,18 @@ class TestCli(TmpCase):
                         fn([r], TOKEN, CHAIN)
                     self.assertEqual(str(cm.exception), want)
 
+    def test_b7_a_hash_repeated_in_a_later_run_is_refused(self):
+        """#117: the other repeated-hash tests repeat it inside one run."""
+        a = run("walk-waiting.json")
+        later = run_with(a, ["recovery-repropose"], [pairs(a)["recovery-propose"]])
+        later["timestamp"] += 1
+        h = later["transactions"][0]["hash"]
+        for fn in (evidence.recovery_execute_after, evidence.recovery_wait):
+            with self.subTest(fn=fn.__name__):
+                with self.assertRaises(ValueError) as cm:
+                    fn([head(a, "recovery-veto"), later], TOKEN, CHAIN)
+                self.assertEqual(str(cm.exception), f"transaction hash {h} appears twice (step recovery-repropose)")
+
     def test_11_the_help_names_the_options_and_no_key_or_url_option(self):
         import io
         import contextlib
