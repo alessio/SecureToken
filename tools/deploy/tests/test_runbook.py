@@ -197,13 +197,17 @@ class TestRunbookReview(unittest.TestCase):
     def test_step_four_installs_the_packages_before_it_builds(self):
         """#117: the owner's `forge build` failed on a checkout without `node_modules`."""
         four = "\n".join(steps()[4])
-        install = "(cd .. && npm ci --ignore-scripts)"  # no install scripts: this shell holds `.env`
+        # no install scripts: this shell holds `.env`. No audit: its `npm audit fix` advice rewrites the lockfile.
+        install = "(cd .. && npm ci --ignore-scripts --no-audit)"
         self.assertIn(install, four)
         self.assertLess(four.index(install), four.index("forge build\n"))
 
     def test_step_four_keeps_logs_out_of_the_checkout(self):
-        """#117: an untracked build log makes `git status --porcelain` non-empty."""
-        self.assertIn("outside the repository", "\n".join(steps()[4]))
+        """#117: an untracked log makes `git status --porcelain` non-empty, but step 12 reads the check logs in place."""
+        four, twelve = "\n".join(steps()[4]), "\n".join(steps()[12])
+        self.assertIn("outside the repository", four)
+        self.assertIn("The logs of steps 9 and 11 stay in `contracts/`", four)
+        self.assertIn("--log contracts/checks-waiting.log --log contracts/checks-complete.log", twelve)
 
     def test_rehearsal_is_consistent(self):
         five = "\n".join(steps()[5])
