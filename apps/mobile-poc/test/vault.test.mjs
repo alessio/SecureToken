@@ -307,7 +307,8 @@ function pageFiles(dir) {
     const source = fs.readFileSync(path.join(dir, file), 'utf8');
     if (file.endsWith('.webmanifest')) queue.push(...JSON.parse(source).icons.map((i) => path.posix.normalize(i.src)));
     if (!/\.m?js$/.test(file) || /^vendor\/[^/]+\.js$/.test(file)) continue;
-    for (const match of source.matchAll(/^(?:import|export)\b[^'";]*?(?:from\s*)?['"]([^'"]+)['"]/gm)) {
+    // `import … from 'x'`, `export … from 'x'` and `import 'x'`; a string in an exported value is not one.
+    for (const match of source.matchAll(/^(?:(?:import|export)\b[^'";=]*?\bfrom\s*|import\s*)['"]([^'"]+)['"]/gm)) {
       queue.push(resolve(match[1], file));
     }
   }

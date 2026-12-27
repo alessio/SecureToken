@@ -64,7 +64,7 @@ EXPECTED = {
     # P3.A1
     "console-contract": ("node-test", node(2)),
     # P3.B1
-    "mobile-poc-vault": ("node-test", node(1)),
+    "mobile-poc-vault": ("node-test", node(13)),
     # P3.B2
     "mobile-poc-qr": ("node-test", node(1)),
     # P3.C1

@@ -117,10 +117,10 @@
     },
     "mobile-poc-vault": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 1, "pass": 1, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/vault.test.mjs # 1 test",
+      "expect": {"exit": 0, "tests": 13, "pass": 13, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/vault.test.mjs # 13 tests",
       "source": "apps/mobile-poc/test/vault.test.mjs",
-      "note": "P3.0 (#122)"
+      "note": "P3.0 (#122); P3.B1 (#125): 1 -> 13"
     },
     "mobile-poc-qr": {
       "parser": "node-test",
