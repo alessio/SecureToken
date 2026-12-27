@@ -4,8 +4,7 @@ import { REQUEST_PREFIX } from 'two-factor-authenticator-core/transport.mjs';
 import { CONFIG } from './config.js';
 import { createVault } from './vault.mjs';
 import { policyFromConfig } from './policy.mjs';
-// A namespace import, so that the page still loads while qr.mjs (P3.B2) is a skeleton.
-import * as qr from './qr.mjs';
+import { showQr, scanSupport, scanQr, readPasted } from './qr.mjs';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,7 +31,7 @@ const on = (id, action) => $(id).addEventListener('click', async () => {
 
 function drawQr(canvas, text) {
   try {
-    qr.showQr(canvas, text, { render: QrCreator.render });
+    showQr(canvas, text, { render: QrCreator.render });
     canvas.hidden = false;
   } catch {
     canvas.hidden = true;   // the text is always shown beside it
@@ -65,7 +64,7 @@ async function home(message) {
   show('home', message);
   let support = 'no-detector';
   try {
-    support = await qr.scanSupport();
+    support = await scanSupport();
   } catch { /* no scanner: paste instead */ }
   $('scan').hidden = support !== 'ok';
   $('no-scan').hidden = support === 'ok';
@@ -153,7 +152,7 @@ on('copy-address', () => copy($('address')));
 on('copy-response', () => copy($('response')));
 on('paste-button', () => {
   scan?.abort();   // a paste ends a running scan, so two requests never meet
-  return review(qr.readPasted($('request').value, REQUEST_PREFIX));
+  return review(readPasted($('request').value, REQUEST_PREFIX));
 });
 
 on('scan', async () => {
@@ -163,7 +162,7 @@ on('scan', async () => {
   $('video').hidden = false;
   $('cancel-scan').hidden = false;
   try {
-    const requestText = await qr.scanQr({ video: $('video'), prefix: REQUEST_PREFIX, signal });
+    const requestText = await scanQr({ video: $('video'), prefix: REQUEST_PREFIX, signal });
     // Locked, cancelled or pasted while the camera was on: drop the result.
     if (!signal.aborted) await review(requestText);
   } catch (error) {
