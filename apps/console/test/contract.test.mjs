@@ -1,4 +1,4 @@
-// node --test test/contract.test.mjs # 18 tests
+// node --test test/contract.test.mjs # 19 tests
 // The harness that Wave 1 builds on, then P3.A1 (#123): the console's config and an account's state.
 // Then P3.A3 (#138): unreadable blocks, and receipts that are late or unreadable.
 // The site tests need web/vendor (npm run web:build).
@@ -357,7 +357,42 @@ test('sendThroughWallet waits up to 5 minutes for a transaction that is not mine
   await assert.rejects(sendFrom(receiptWallet([null]), { receiptTimeout: 0 }), unconfirmed);
 });
 
-test('sendThroughWallet names the chain, so a wallet on another chain refuses it', async () => {
+test('caughtUp waits for the receipt\'s block, but not for ever', async () => {
+  /** A wallet whose latest block is the next one of `numbers`; the last one repeats. */
+  const blocks = (numbers) => ({ asked: 0, async request() {
+    const number = numbers[Math.min(this.asked++, numbers.length - 1)];
+    return { number, timestamp: '0x1' };
+  } });
+  const late = blocks(['0x5', '0x5', '0x6']);
+  await contract.caughtUp(late, 6);
+  assert.equal(late.asked, 3);
+  const ahead = blocks(['0x7']);
+  await contract.caughtUp(ahead, 6);
+  assert.equal(ahead.asked, 1);
+  const unreadable = blocks(['0x']);
+  await contract.caughtUp(unreadable, 6);
+  assert.equal(unreadable.asked, 1);
+
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    let done = false;
+    contract.caughtUp(blocks(['0x5']), 6).then(() => { done = true; });
+    const pass = async (seconds) => {
+      for (let t = 0; t < seconds * 2; t++) {
+        mock.timers.tick(500);
+        for (let turn = 0; turn < 3; turn++) await new Promise((r) => setImmediate(r));
+      }
+    };
+    await pass(20);
+    assert.equal(done, false);
+    await pass(6);
+    assert.equal(done, true);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('sendThroughWallet names the chain, and anvil refuses another one', async () => {
   const data = encode.cancelRecovery(chain.accounts[3]);
   const tx = { from: chain.accounts[3], to: chain.token, data, gas: 900000n };
   const sent = [];

@@ -583,9 +583,31 @@ test('mined, but the new state cannot be read: the flow settles and says only th
 
 test('mined, and the new state is not the one signed: that is still reported as a failure', async () => {
   const signed = (await everyFlow()).slice(0, 4);
+  const { number } = await poc.provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
   for (const [name, account, flow] of signed) {   // the wallet sent nothing, so the state is the old one
-    const w = walletThenBroken(account, (m) => (m === 'eth_getTransactionReceipt' ? MINED : undefined));
+    const w = walletThenBroken(account, (m) => (m === 'eth_getTransactionReceipt' ? { ...MINED, blockNumber: number } : undefined));
     await assert.rejects(flow(w), /did not (take effect|change by)/, name);
+  }
+});
+
+/** A wallet that sends, but whose latest block stays the one before the send, as MetaMask's can for up to 20 s. */
+function walletBehind(account) {
+  const w = walletOf(account);
+  const ask = w.request;
+  let latest = null;
+  w.request = async ({ method, params = [] }) => {
+    if (method === 'eth_sendTransaction') latest = await ask({ method: 'eth_blockNumber' });
+    return ask({ method, params: params.map((p) => (p === 'latest' && latest !== null ? latest : p)) });
+  };
+  return w;
+}
+
+test('mined, but the latest block of the wallet is still an older one: the flow succeeds', async () => {
+  for (const [name, account, flow] of signedFlows()) {
+    const snapshot = await poc.provider.request({ method: 'evm_snapshot', params: [] });
+    const { receipt } = await flow(argsFor(walletBehind(account), account, pocPhone())).catch((e) => assert.fail(`${name}: ${e.message}`));
+    assert.equal(receipt.status, 1, name);
+    await poc.provider.request({ method: 'evm_revert', params: [snapshot] });
   }
 });
 
@@ -635,4 +657,6 @@ test('the page does not call an unconfirmed transaction failed, and shows it bef
   const run = app.slice(app.indexOf('function run('), app.indexOf('function parseAmount('));
   assert.match(run, /flowProblem\(label, e\)/);
   assert.match(run, /UnconfirmedTransaction\) status\(\.\.\.outcome\);[^]*await refresh\(\)/);
+  // While it waits for the wallet's block the buttons are disabled, so it does not say "done" yet.
+  assert.match(run, /await flow\(args\);\s*status\(`\$\{label\} mined\. [^`]*\$\{receipt\.hash\}[^`]*`\);\s*await caughtUp\(provider, receipt\.blockNumber\);[^]*await refresh\(\)/);
 });
