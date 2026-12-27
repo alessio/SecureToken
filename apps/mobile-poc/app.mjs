@@ -13,6 +13,7 @@ let vault = null;
 let session = null;
 let decide = null;   // resolves the approval on screen
 let scan = null;     // aborts the running scan
+let settle;          // the timer that enables Approve
 
 function show(screen, message = '') {
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== screen;
@@ -71,7 +72,13 @@ async function home(message) {
 }
 
 async function unlock(passphrase) {
-  session = await vault.unlock(passphrase);
+  const opened = await vault.unlock(passphrase);
+  // Deleted while the passphrase was being checked: that key is gone, so its address must not be shown.
+  if (vault.address() !== opened.address) {
+    opened.lock();
+    return start();
+  }
+  session = opened;
   await home();
 }
 
@@ -83,6 +90,10 @@ function approve(lines) {
     return item;
   }));
   show('approval');
+  // A second tap meant for the previous screen's button must not approve lines nobody has read.
+  $('approve').disabled = true;
+  clearTimeout(settle);
+  settle = setTimeout(() => { $('approve').disabled = false; }, 1000);
   return new Promise((resolve) => { decide = resolve; });
 }
 
