@@ -311,6 +311,8 @@ jobs:
           - {suite: mobile-poc-qr, dir: apps/mobile-poc, command: [node, --test, test/qr.test.mjs]}
           - {suite: fuzz-scenarios-core, dir: packages/fuzz-scenarios, command: [node, --test, test/fuzz-core.test.mjs]}
           - {suite: fuzz-scenarios-flows, dir: packages/fuzz-scenarios, command: [node, --test, test/fuzz-flows.test.mjs]}
+          # The console and the phone page together, in headless Chromium on anvil (P3.D1, #141).
+          - {suite: poc-e2e, dir: apps/console, command: [node, --test, test/poc.e2e.test.mjs], web_build: true}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: {persist-credentials: false}
