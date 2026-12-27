@@ -143,6 +143,13 @@
       "source": "packages/fuzz-scenarios/test/fuzz-flows.test.mjs",
       "note": "P3.0 (#122)"
     },
+    "poc-e2e": {
+      "parser": "node-test",
+      "expect": {"exit": 0, "tests": 11, "pass": 11, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/poc.e2e.test.mjs # 11 tests",
+      "source": "apps/console/test/poc.e2e.test.mjs",
+      "note": "P3.D1 (#141)"
+    },
     "ports-rust": {
       "parser": "cargo",
       "expect": {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []},
