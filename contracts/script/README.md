@@ -199,10 +199,10 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
      git push origin v0.1.0-testnet
      ```
    - Deploy only from `git checkout v0.1.0-testnet`, with `git status --porcelain` empty.
-   - An untracked file makes that output non-empty, a build log included, so keep any log outside the repository.
-   - Then install the packages, build and export, so the bytecode you deploy is the released one. `diff -r` must print nothing. `forge build` reads OpenZeppelin from the repository-root `node_modules` and fails with `Source ... not found` without it. `--ignore-scripts` stops packages' install scripts, which could read the values this shell loaded from `.env`:
+   - An untracked file makes that output non-empty, so until step 6 has deployed keep any log of your own, such as a build log, outside the repository. The logs of steps 9 and 11 stay in `contracts/`, where step 12 reads them.
+   - Then install the packages, build and export, so the bytecode you deploy is the released one. `diff -r` must print nothing. `forge build` reads OpenZeppelin from the repository-root `node_modules` and fails with `Source ... not found` without it. `--ignore-scripts` stops packages' install scripts, which could read the values this shell loaded from `.env`. `--no-audit` drops npm's advice to run `npm audit fix`, which would rewrite the lockfile:
      ```sh
-     (cd .. && npm ci --ignore-scripts)
+     (cd .. && npm ci --ignore-scripts --no-audit)
      forge build
      out=$(mktemp -d)
      python3 ../tools/deploy/deploy_tool.py artefacts export --artifact out/TwoFactorToken.sol/TwoFactorToken.json --project . --out "$out"
