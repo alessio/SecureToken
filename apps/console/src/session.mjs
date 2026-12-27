@@ -1,4 +1,5 @@
 // The console's session with the wallet: which chain it is on, what changed in it, and what its errors mean.
+import { UnconfirmedTransaction } from './contract.mjs';
 
 const USER_REJECTED = 4001;     // EIP-1193
 const UNKNOWN_CHAIN = 4902;     // EIP-3085; some MetaMask versions nest it in data.originalError
@@ -52,6 +53,11 @@ export function watchWallet(provider, onChange) {
 export function walletError(error) {
   if (error?.code === USER_REJECTED) return 'rejected in the wallet';
   return error?.message || (typeof error === 'string' && error) || 'unknown error';
+}
+
+/** The text to show when the flow `label` threw. A transaction that went out unconfirmed is not called a failure. */
+export function flowProblem(label, error) {
+  return error instanceof UnconfirmedTransaction ? `${label}: ${error.message}` : `${label} failed: ${walletError(error)}`;
 }
 
 /** The test wallet loads only when the page asks for it with ?testwallet=1, and only on a local chain. */

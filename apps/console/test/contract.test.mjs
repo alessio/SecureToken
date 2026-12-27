@@ -1,7 +1,8 @@
-// node --test test/contract.test.mjs # 13 tests
+// node --test test/contract.test.mjs # 19 tests
 // The harness that Wave 1 builds on, then P3.A1 (#123): the console's config and an account's state.
+// Then P3.A3 (#138): unreadable blocks, and receipts that are late or unreadable.
 // The site tests need web/vendor (npm run web:build).
-import { test, before, after } from 'node:test';
+import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,6 +13,7 @@ import { getAddress, ZeroAddress } from 'ethers';
 import { startChain, mockMetaMask, phoneFor, TOKEN_META, CHAIN_ID } from './helpers.mjs';
 import { enroll, policyFor, chainNow } from '../src/flows.mjs';
 import { reader, encode, iface, sendThroughWallet, accountState, checkDeployment } from '../src/contract.mjs';
+import * as contract from '../src/contract.mjs';
 import { buildSite, configFromRecord, configFromLocal, configText } from '../scripts/site.mjs';
 
 let chain, wallet, policy;
@@ -54,7 +56,7 @@ const filesIn = (dir) => fs.readdirSync(dir, { recursive: true })
 const importText = async (text) => (await import(`data:text/javascript,${encodeURIComponent(text)}`)).CONFIG;
 const importConfig = (siteDir) => importText(fs.readFileSync(path.join(siteDir, 'config.js'), 'utf8'));
 const latestBlock = () => wallet.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
-const send = (from, data) => sendThroughWallet(wallet, { from, to: chain.token, data, gas: 900000n });
+const send = (from, data) => sendThroughWallet(wallet, { from, to: chain.token, data, gas: 900000n, chainId: CHAIN_ID });
 
 const SEPOLIA_ADDRESS = getAddress('0x' + 'ab'.repeat(20));
 const sepoliaRecord = () => ({
@@ -271,4 +273,138 @@ test('the command line builds from a record, and refuses bad input', async () =>
   assert.deepEqual(filesIn(out('full')), ['keep.txt']);
   assert.equal(run('--record', good, '--out', good).status, 2);
   assert.equal(fs.readFileSync(good, 'utf8'), JSON.stringify(sepoliaRecord()));
+});
+
+// ---------- P3.A3 (#138) ----------
+
+test('accountState refuses a block that it cannot decode', async () => {
+  const good = await latestBlock();
+  const withBlock = (block) => ({ request: async (a) => (a.method === 'eth_getBlockByNumber' ? block : wallet.request(a)) });
+  await accountState(withBlock({ number: good.number, timestamp: good.timestamp }), chain.token, chain.owner);
+  const bad = [undefined, null, '', '0x', 'soon', '0x12zz', 7, {}, '0x' + 'f'.repeat(16)];
+  for (const block of [null, undefined, '0x', {}, [], ...bad.flatMap((v) => [{ ...good, timestamp: v }, { ...good, number: v }])]) {
+    await assert.rejects(accountState(withBlock(block), chain.token, chain.owner), /unreadable block/, JSON.stringify(block));
+  }
+});
+
+const HASH = '0x' + 'ab'.repeat(32);
+const receiptOf = (change) => ({ transactionHash: HASH, blockNumber: '0x10', status: '0x1', ...change });
+/** A wallet that sends nothing, answers HASH, then gives the `answers` to the receipt in turn, the last one for ever. */
+function receiptWallet(answers) {
+  const w = { sent: 0, asked: 0, async request({ method }) {
+    if (method === 'eth_sendTransaction') { w.sent++; return HASH; }
+    assert.equal(method, 'eth_getTransactionReceipt', 'the receipt is the only thing read after the send');
+    const answer = answers[Math.min(w.asked++, answers.length - 1)];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  } };
+  return w;
+}
+const sendFrom = (w, options) => sendThroughWallet(w, { from: SEPOLIA_ADDRESS, to: SEPOLIA_ADDRESS, data: '0x', chainId: CHAIN_ID, ...options });
+const unconfirmed = (e) => e instanceof contract.UnconfirmedTransaction && e.hash === HASH && e.message.includes(HASH)
+  && /was sent/.test(e.message) && !/fail|revert|success|done/i.test(e.message);
+
+test('sendThroughWallet waits through late and unreadable receipts, and reports a revert', async () => {
+  const down = new Error('the node did not answer');
+  const w = receiptWallet([null, down, '0x', null, down, {}, receiptOf()]);
+  assert.deepEqual(await sendFrom(w), { hash: HASH, status: 1, blockNumber: 16 });
+  assert.equal(w.asked, 7);
+  assert.equal(w.sent, 1);
+  const upper = receiptWallet([receiptOf({ transactionHash: '0x' + 'AB'.repeat(32) })]);
+  assert.equal((await sendFrom(upper)).hash, HASH);
+  await assert.rejects(sendFrom(receiptWallet([receiptOf({ status: '0x0' })])), new RegExp(`transaction failed: ${HASH}`));
+});
+
+test('sendThroughWallet gives up on a receipt that stays unreadable, and says only that the transaction was sent', async () => {
+  const unreadable = [new Error('down'), undefined, '0x', 7, {}, [], receiptOf({ transactionHash: '0x' + 'cd'.repeat(32) }),
+    receiptOf({ transactionHash: undefined }), receiptOf({ status: undefined }), receiptOf({ status: '0x2' }), receiptOf({ status: 1 }),
+    receiptOf({ blockNumber: null }), receiptOf({ blockNumber: '0x' })];
+  await Promise.all(unreadable.map(async (answer) => {
+    const w = receiptWallet([answer]);
+    await assert.rejects(sendFrom(w), unconfirmed, JSON.stringify(answer));
+    assert.equal(w.asked, 3);
+    assert.equal(w.sent, 1);
+  }));
+});
+
+test('sendThroughWallet waits up to 5 minutes for a transaction that is not mined yet', async () => {
+  /** Passes `ms` of mocked time, a second at a time, letting each answer arrive. */
+  const pass = async (ms) => {
+    for (let t = 0; t < ms; t += 1000) {
+      mock.timers.tick(1000);
+      for (let turn = 0; turn < 3; turn++) await new Promise((r) => setImmediate(r));
+    }
+  };
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const answers = [null];
+    const mined = sendFrom(receiptWallet(answers));
+    await pass(290_000);
+    answers.push(receiptOf());
+    await pass(2_000);
+    assert.equal((await mined).status, 1);
+
+    let settled = null;
+    const stuck = sendFrom(receiptWallet([null])).catch((e) => { settled = e; });
+    await pass(290_000);
+    assert.equal(settled, null);
+    await pass(15_000);
+    await stuck;
+    assert.ok(unconfirmed(settled), String(settled));
+  } finally {
+    mock.timers.reset();
+  }
+  await assert.rejects(sendFrom(receiptWallet([null]), { receiptTimeout: 0 }), unconfirmed);
+});
+
+test('caughtUp waits for the receipt\'s block, but not for ever', async () => {
+  /** A wallet whose latest block is the next one of `numbers`; the last one repeats. */
+  const blocks = (numbers) => ({ asked: 0, async request() {
+    const number = numbers[Math.min(this.asked++, numbers.length - 1)];
+    return { number, timestamp: '0x1' };
+  } });
+  const late = blocks(['0x5', '0x5', '0x6']);
+  await contract.caughtUp(late, 6);
+  assert.equal(late.asked, 3);
+  const ahead = blocks(['0x7']);
+  await contract.caughtUp(ahead, 6);
+  assert.equal(ahead.asked, 1);
+  const unreadable = blocks(['0x']);
+  await contract.caughtUp(unreadable, 6);
+  assert.equal(unreadable.asked, 1);
+
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    let done = false;
+    contract.caughtUp(blocks(['0x5']), 6).then(() => { done = true; });
+    const pass = async (seconds) => {
+      for (let t = 0; t < seconds * 2; t++) {
+        mock.timers.tick(500);
+        for (let turn = 0; turn < 3; turn++) await new Promise((r) => setImmediate(r));
+      }
+    };
+    await pass(20);
+    assert.equal(done, false);
+    await pass(6);
+    assert.equal(done, true);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('sendThroughWallet names the chain, and anvil refuses another one', async () => {
+  const data = encode.cancelRecovery(chain.accounts[3]);
+  const tx = { from: chain.accounts[3], to: chain.token, data, gas: 900000n };
+  const sent = [];
+  const w = { request: (a) => {
+    if (a.method === 'eth_sendTransaction') sent.push(a.params[0]);
+    return wallet.request(a);
+  } };
+  const count = () => wallet.request({ method: 'eth_getTransactionCount', params: [tx.from, 'latest'] });
+  const before = await count();
+  await assert.rejects(sendThroughWallet(w, { ...tx, chainId: 1 }), /chain/i);
+  assert.equal(sent[0].chainId, '0x1');
+  await assert.rejects(sendThroughWallet(w, tx));       // no chain: nothing is sent
+  assert.equal(sent.length, 1);
+  assert.equal(await count(), before);
 });

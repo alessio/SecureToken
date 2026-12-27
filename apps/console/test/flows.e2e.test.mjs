@@ -1,15 +1,17 @@
 // End to end: the console flows against the real v5 contract, a mock MetaMask, and a phone stand-in.
 // Then P3.A2 (#124): the PoC flows on a token with another name, the wallet session, the camera scan and the page.
+// Then P3.A3 (#138): what the flows do when the wallet cannot be read, and signatures the token does not take.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
-import { getAddress, ZeroAddress, BrowserProvider } from 'ethers';
+import { getAddress, recoverAddress, Signature, ZeroAddress, BrowserProvider } from 'ethers';
 import { startChain, mockMetaMask, phoneFor, TOKEN_META, CHAIN_ID, DEVICE_KEY } from './helpers.mjs';
 import { enroll, secureTransfer, disable, policyFor, chainNow, requestDeviceSignature } from '../src/flows.mjs';
 import * as flows from '../src/flows.mjs';
 import { reader, iface, accountState, sendThroughWallet } from '../src/contract.mjs';
-import { encodeRequest, RESPONSE_PREFIX } from '../src/transport.mjs';
+import * as contract from '../src/contract.mjs';
+import { encodeRequest, encodeResponse, decodeResponse, RESPONSE_PREFIX } from '../src/transport.mjs';
 import { handleRequest } from '../src/device-app.mjs';
 
 let chain, wallet, phone, policy;
@@ -164,7 +166,7 @@ const NEW_DEVICE = getAddress('0x' + '66'.repeat(20));
 /** Enrolls `account` with accounts[4] as its guardian. */
 const enrollWithGuardian = (account) => enroll({ ...argsFor(walletOf(account), account, pocPhone()), guardian: poc.accounts[4], backup: null });
 const propose = (account) => sendThroughWallet(walletOf(poc.accounts[4]), { from: poc.accounts[4], to: poc.token,
-  data: iface.encodeFunctionData('proposeRecovery', [account, NEW_DEVICE]), gas: GAS });
+  data: iface.encodeFunctionData('proposeRecovery', [account, NEW_DEVICE]), gas: GAS, chainId: CHAIN_ID });
 async function mineAt(timestamp) {
   await poc.provider.request({ method: 'evm_setNextBlockTimestamp', params: [timestamp] });
   await poc.provider.request({ method: 'evm_mine', params: [] });
@@ -479,4 +481,182 @@ test('the page: the notice, no innerHTML, and a test wallet only on a local chai
   // The one place that loads it is behind that check.
   assert.equal((app + html).match(/test-wallet\.mjs/g).length, 1);
   assert.match(html, /if \(usesTestWallet\(location\.search, CONFIG\.chainId\)\) await import\('\.\/test-wallet\.mjs'\)/);
+});
+
+// ---------- P3.A3 (#138) ----------
+
+const SENT = '0x' + 'ab'.repeat(32);
+const NO_ANSWER = () => new Promise(() => {});
+const FAILS = () => { throw new Error('the node did not answer'); };
+const MINED = { transactionHash: SENT, blockNumber: '0x1', status: '0x1' };
+
+/** Puts accounts[5] in a recovery that its wallet can veto and that can also execute. */
+async function dueRecovery() {
+  const account = poc.accounts[5];
+  if ((await stateOf(account)).pending) return;
+  await sendThroughWallet(walletOf(poc.accounts[4]), { from: poc.accounts[4], to: poc.token,
+    data: iface.encodeFunctionData('proposeRecovery', [account, getAddress('0x' + '88'.repeat(20))]), gas: GAS, chainId: CHAIN_ID });
+  await mineAt((await stateOf(account)).pending.executeAfter);
+}
+
+/** Every flow, ready to run through a wallet that shares its account: [name, account, (wallet, options) => promise]. */
+async function everyFlow() {
+  await dueRecovery();
+  const account = poc.accounts[5];
+  return [
+    ...signedFlows().map(([name, who, flow]) => [name, who, (w, options) => flow({ ...argsFor(w, who, pocPhone()), ...options })]),
+    ['cancelRecovery', account, (w, options) => flows.cancelRecovery({ ...recoveryArgs(w, account), ...options })],
+    ['executeRecovery', account, (w, options) => flows.executeRecovery({ ...recoveryArgs(w, account), ...options })],
+  ];
+}
+
+/** A wallet that answers SENT without sending, then answers every request with `after(method)`, or as usual if that is undefined. */
+function walletThenBroken(account, after) {
+  const w = walletOf(account);
+  const ask = w.request;
+  w.asked = 0;   // requests after the send
+  w.request = async (call) => {
+    if (call.method === 'eth_sendTransaction') {
+      w.sent.push(call.params[0]);
+      w.sentAt = performance.now();
+      return SENT;
+    }
+    if (w.sent.length === 0) return ask(call);
+    w.asked++;
+    const answer = await after(call.method);
+    return answer === undefined ? ask(call) : answer;
+  };
+  return w;
+}
+
+/** The flow settles within 10 s of the send, says that the transaction was sent, and leaves nothing running. */
+async function settlesUnconfirmed(label, flow, w, options) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(reject, 12000, new Error(`${label}: never settled`)); });
+  const error = await Promise.race([flow(w, options).then(() => null, (e) => e), late]).finally(() => clearTimeout(timer));
+  assert.ok(performance.now() - w.sentAt < 10000, `${label}: settled too late`);
+  assert.ok(error instanceof contract.UnconfirmedTransaction, `${label}: ${error}`);
+  assert.equal(error.hash, SENT);
+  assert.match(error.message, new RegExp(`was sent.*${SENT}`), label);
+  assert.doesNotMatch(error.message, /fail|revert|success|done/i, label);
+  assert.equal(w.sent.length, 1, label);
+  const { asked } = w;
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(w.asked, asked, `${label}: still asks the wallet`);
+}
+
+test('no readable receipt after the send: every flow settles within 10 s and says only that it was sent', async () => {
+  const only = (method, answer) => (asked) => (asked === method ? answer() : undefined);
+  const faults = {
+    'receipt fails': only('eth_getTransactionReceipt', FAILS),
+    'receipt never comes': only('eth_getTransactionReceipt', NO_ANSWER),
+    'receipt undecodable': only('eth_getTransactionReceipt', () => '0x'),
+    'every read fails': FAILS,
+    'no read is answered': NO_ANSWER,
+  };
+  const all = await everyFlow();
+  await Promise.all(Object.entries(faults).flatMap(([fault, after]) =>
+    all.map(([name, account, flow]) => settlesUnconfirmed(`${name}, ${fault}`, flow, walletThenBroken(account, after)))));
+});
+
+test('not mined within the wait: every flow says only that the transaction was sent', async () => {
+  const faults = [(m) => (m === 'eth_getTransactionReceipt' ? null : undefined),
+    (m) => (m === 'eth_getTransactionReceipt' ? null : FAILS())];     // the block number cannot be read either
+  const all = await everyFlow();
+  await Promise.all(faults.flatMap((after) => all.map(([name, account, flow]) =>
+    settlesUnconfirmed(name, flow, walletThenBroken(account, after), { receiptTimeout: 1000 }))));
+});
+
+test('every flow names the chain in its transaction', async () => {
+  for (const [name, account, flow] of await everyFlow()) {
+    const w = walletThenBroken(account, () => null);
+    await assert.rejects(flow(w, { receiptTimeout: 0 }));
+    assert.deepEqual(w.sent.map((tx) => tx.chainId), ['0x539'], name);
+  }
+});
+
+test('mined, but the new state cannot be read: the flow settles and says only that it was sent', async () => {
+  const signed = (await everyFlow()).slice(0, 4);   // the recovery flows read nothing after the receipt
+  await Promise.all([FAILS, NO_ANSWER, () => '0x'].flatMap((answer) => signed.map(([name, account, flow]) =>
+    settlesUnconfirmed(name, flow, walletThenBroken(account, (m) => (m === 'eth_getTransactionReceipt' ? MINED : answer()))))));
+});
+
+test('mined, and the new state is not the one signed: that is still reported as a failure', async () => {
+  const signed = (await everyFlow()).slice(0, 4);
+  const { number } = await poc.provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
+  for (const [name, account, flow] of signed) {   // the wallet sent nothing, so the state is the old one
+    const w = walletThenBroken(account, (m) => (m === 'eth_getTransactionReceipt' ? { ...MINED, blockNumber: number } : undefined));
+    await assert.rejects(flow(w), /did not (take effect|change by)/, name);
+  }
+});
+
+/** A wallet that sends, but whose latest block stays the one before the send, as MetaMask's can for up to 20 s. */
+function walletBehind(account) {
+  const w = walletOf(account);
+  const ask = w.request;
+  let latest = null;
+  w.request = async ({ method, params = [] }) => {
+    if (method === 'eth_sendTransaction') latest = await ask({ method: 'eth_blockNumber' });
+    return ask({ method, params: params.map((p) => (p === 'latest' && latest !== null ? latest : p)) });
+  };
+  return w;
+}
+
+test('mined, but the latest block of the wallet is still an older one: the flow succeeds', async () => {
+  for (const [name, account, flow] of signedFlows()) {
+    const snapshot = await poc.provider.request({ method: 'evm_snapshot', params: [] });
+    const { receipt } = await flow(argsFor(walletBehind(account), account, pocPhone())).catch((e) => assert.fail(`${name}: ${e.message}`));
+    assert.equal(receipt.status, 1, name);
+    await poc.provider.request({ method: 'evm_revert', params: [snapshot] });
+  }
+});
+
+test('a latest block that cannot be decoded: no flow sends anything', async () => {
+  const { number, timestamp } = await poc.provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
+  for (const [name, account, flow] of await everyFlow()) {
+    for (const block of [null, '0x', {}, { number }, { timestamp }, { number, timestamp: null }, { number, timestamp: 'soon' }, { number, timestamp: `${timestamp}zz` }]) {
+      const w = walletOf(account);
+      const ask = w.request;
+      w.request = async (call) => (call.method === 'eth_getBlockByNumber' ? block : ask(call));
+      await assert.rejects(flow(w), /unreadable block/, `${name}: ${JSON.stringify(block)}`);
+      assert.deepEqual(w.sent, [], name);
+    }
+  }
+});
+
+test('a signature in a form the token does not take is refused: nothing sent', async () => {
+  /** The same signature in 64 bytes (EIP-2098): v is the top bit of s. */
+  const compact = (signature) => Signature.from(signature).compactSerialized;
+  /** The same signature with v as 0 or 1. */
+  const zeroV = (signature) => signature.slice(0, -2) + (signature.endsWith('1b') ? '00' : '01');
+  for (const change of [compact, zeroV]) {
+    for (const [name, account, flow] of signedFlows()) {
+      const w = walletOf(account);
+      const inner = pocPhone();
+      const device = { address: inner.address, async requestSignature(text) {
+        const { digest, signature } = decodeResponse(await inner.requestSignature(text));
+        const changed = change(signature);
+        assert.equal(recoverAddress(digest, changed), inner.address, 'it is the device that signed');
+        return encodeResponse({ digest, signature: changed });
+      } };
+      await assert.rejects(flow(argsFor(w, account, device)), /not a 65-byte signature/, `${name}, ${change.name}`);
+      assert.deepEqual(w.sent, [], name);
+    }
+  }
+});
+
+test('the page does not call an unconfirmed transaction failed, and shows it before it reads the state again', async () => {
+  const { flowProblem } = await import('../src/session.mjs');
+  const text = flowProblem('Veto', new contract.UnconfirmedTransaction(SENT));
+  assert.match(text, new RegExp(`^Veto: .*was sent.*${SENT}`));
+  assert.doesNotMatch(text, /fail|success|done/i);
+  assert.equal(flowProblem('Veto', new Error('no')), 'Veto failed: no');
+  assert.equal(flowProblem('Veto', { code: 4001 }), 'Veto failed: rejected in the wallet');
+
+  const app = fs.readFileSync(new URL('../web/app.mjs', import.meta.url), 'utf8');
+  const run = app.slice(app.indexOf('function run('), app.indexOf('function parseAmount('));
+  assert.match(run, /flowProblem\(label, e\)/);
+  assert.match(run, /UnconfirmedTransaction\) status\(\.\.\.outcome\);[^]*await refresh\(\)/);
+  // While it waits for the wallet's block the buttons are disabled, so it does not say "done" yet.
+  assert.match(run, /await flow\(args\);\s*status\(`\$\{label\} mined\. [^`]*\$\{receipt\.hash\}[^`]*`\);\s*await caughtUp\(provider, receipt\.blockNumber\);[^]*await refresh\(\)/);
 });

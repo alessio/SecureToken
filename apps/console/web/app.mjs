@@ -3,8 +3,8 @@
 import { getAddress } from 'ethers';
 import { selectMetaMask } from 'console/discovery.mjs';
 import { enroll, secureTransfer, rotate, disable, cancelRecovery, executeRecovery, vetoProblem, executeProblem } from 'console/flows.mjs';
-import { accountState, checkDeployment } from 'console/contract.mjs';
-import { checkWallet, ensureChain, watchWallet, walletError } from 'console/session.mjs';
+import { accountState, checkDeployment, caughtUp, UnconfirmedTransaction } from 'console/contract.mjs';
+import { checkWallet, ensureChain, watchWallet, walletError, flowProblem } from 'console/session.mjs';
 import { canScan, scanQr } from 'console/scan.mjs';
 import { RESPONSE_PREFIX } from 'console/transport.mjs';
 import QrCreator from 'qr-creator';
@@ -182,9 +182,12 @@ function run(label, needsDevice, flow) {
     try {
       status(needsDevice ? `${label}: asking the phone to sign…` : `${label}: confirm the transaction in the wallet…`);
       const { receipt } = await flow(args);
+      status(`${label} mined. Transaction ${receipt.hash}. Waiting for the wallet to see the new block…`);
+      await caughtUp(provider, receipt.blockNumber);   // before that, the page would show the old state and the next flow would sign it
       outcome = [`${label} done. Transaction ${receipt.hash}`];
     } catch (e) {
-      outcome = [`${label} failed: ${walletError(e)}`, true];
+      outcome = [flowProblem(label, e), true];
+      if (e instanceof UnconfirmedTransaction) status(...outcome);   // now: a wallet that does not answer also holds up the refresh
     }
     const problem = await refresh();
     return problem ? [`${outcome[0]}. ${problem}`, true] : outcome;

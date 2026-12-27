@@ -3,11 +3,13 @@
 //   2. validate and render it (the core), and ask the device to sign it (QR round trip)
 //   3. check the device's response on the console side: digest and signer must both match
 //   4. check that the wallet is still on the same chain and account, and only then send the transaction
+//   5. read the new state back; if that or the receipt cannot be read, throw UnconfirmedTransaction (contract.mjs)
 // The recovery flows (cancelRecovery, executeRecovery) need no device: they check the pending recovery, then do step 4.
-import { verifyTypedData, getAddress, ZeroAddress, BrowserProvider } from 'ethers';
+// `receiptTimeout` (ms, optional) is how long a flow waits for its transaction to be mined.
+import { verifyTypedData, getAddress, Signature, ZeroAddress } from 'ethers';
 import { digest, validateRequest, summarize, TYPES, DOMAIN_NAME } from './core.mjs';
 import { encodeRequest, decodeResponse } from './transport.mjs';
-import { reader, encode, accountState, sendThroughWallet } from './contract.mjs';
+import { reader, encode, accountState, latestBlock, call, readAfterSend, sendThroughWallet } from './contract.mjs';
 import { checkWallet } from './session.mjs';
 
 // Each window is 300 s under the device's MAX_VALIDITY (core.mjs), so a phone up to 300 s behind the chain still signs.
@@ -16,8 +18,7 @@ const TRANSFER_WINDOW = 600;
 
 /** Chain time from the wallet's latest block. */
 export async function chainNow(eip1193) {
-  const block = await eip1193.request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
-  return parseInt(block.timestamp, 16);
+  return (await latestBlock(eip1193)).time;
 }
 
 /** Policy the console uses to validate and render. It is the same allowlist the phone app holds. */
@@ -58,6 +59,10 @@ export async function requestDeviceSignature({ policy, request, device }) {
   if (gotDigest.toLowerCase() !== expectedDigest.toLowerCase()) {
     throw new Error('device signed a different digest than the console built');
   }
+  // ethers also reads 64-byte signatures and a last byte of 0 or 1. The token refuses both, and the user would pay for the revert.
+  if (Signature.from(signature).serialized !== signature.toLowerCase()) {
+    throw new Error('the response is not a 65-byte signature that ends in 1b or 1c');
+  }
   const signer = verifyTypedData(
     { name: request.domain.name, version: request.domain.version, chainId: BigInt(request.domain.chainId),
       verifyingContract: getAddress(request.domain.verifyingContract) },
@@ -76,13 +81,20 @@ function domainOf({ chainId, token, tokenMeta }) {
 }
 
 /** Sends from `account`, after checking that the wallet still has the chain and the account the flow started with. */
-async function send({ eip1193, chainId, token, account, gas }, data) {
+async function send({ eip1193, chainId, token, account, gas, receiptTimeout }, data) {
   await checkWallet(eip1193, { chainId, account });
-  return sendThroughWallet(eip1193, { from: account, to: token, data, gas });
+  return sendThroughWallet(eip1193, { from: account, to: token, data, gas, chainId, receiptTimeout });
+}
+
+/** One value of the token's state in the receipt's block. The wallet's `latest` can still be an older block. */
+async function readBack({ eip1193, token }, receipt, name, account) {
+  const block = '0x' + receipt.blockNumber.toString(16);
+  const [value] = await readAfterSend(receipt.hash, () => call(eip1193, getAddress(token), name, [getAddress(account)], block));
+  return value;
 }
 
 /** Enroll the account: wallet key submits, device signs the roles. */
-export async function enroll({ eip1193, chainId, token, tokenMeta, account, device, guardian, backup, gas }) {
+export async function enroll({ eip1193, chainId, token, tokenMeta, account, device, guardian, backup, gas, receiptTimeout }) {
   const now = await chainNow(eip1193);
   const policy = policyFor({ now, chainId, token, tokenMeta });
   const nonce = await reader(eip1193, token).nonces(getAddress(account));
@@ -98,14 +110,14 @@ export async function enroll({ eip1193, chainId, token, tokenMeta, account, devi
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.enroll(device.address, request.message.guardian, request.message.backup, nonce, deadline, signature);
-  const receipt = await send({ eip1193, chainId, token, account, gas }, data);
-  const onChain = await reader(eip1193, token).authenticatorOf(getAddress(account));
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  const onChain = await readBack({ eip1193, token }, receipt, 'authenticatorOf', account);
   if (getAddress(onChain) !== getAddress(device.address)) throw new Error('enrollment did not take effect on chain');
   return { receipt, lines };
 }
 
 /** Send tokens from an enrolled account. The device signs the payload; the wallet key pays gas. */
-export async function secureTransfer({ eip1193, chainId, token, tokenMeta, account, device, to, amount, gas }) {
+export async function secureTransfer({ eip1193, chainId, token, tokenMeta, account, device, to, amount, gas, receiptTimeout }) {
   const now = await chainNow(eip1193);
   const policy = policyFor({ now, chainId, token, tokenMeta });
   const nonce = await reader(eip1193, token).nonces(getAddress(account));
@@ -118,15 +130,15 @@ export async function secureTransfer({ eip1193, chainId, token, tokenMeta, accou
   const before = await reader(eip1193, token).balanceOf(getAddress(to));
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.secureTransfer(getAddress(account), getAddress(to), amount, nonce, deadline, signature);
-  const receipt = await send({ eip1193, chainId, token, account, gas }, data);
-  const after = await reader(eip1193, token).balanceOf(getAddress(to));
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  const after = await readBack({ eip1193, token }, receipt, 'balanceOf', to);
   const expected = getAddress(to) === getAddress(account) ? 0n : BigInt(amount);   // to oneself, nothing moves
   if (after - before !== expected) throw new Error('recipient balance did not change by the amount signed');
   return { receipt, lines };
 }
 
 /** The current device signs SetAuthenticator for `newAuthenticator`, and the wallet sends it. */
-async function setAuthenticator({ eip1193, chainId, token, tokenMeta, account, device, gas }, newAuthenticator, failure) {
+async function setAuthenticator({ eip1193, chainId, token, tokenMeta, account, device, gas, receiptTimeout }, newAuthenticator, failure) {
   const now = await chainNow(eip1193);
   const policy = policyFor({ now, chainId, token, tokenMeta });
   const nonce = await reader(eip1193, token).nonces(getAddress(account));
@@ -138,8 +150,8 @@ async function setAuthenticator({ eip1193, chainId, token, tokenMeta, account, d
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.setAuthenticator(getAddress(account), newAuthenticator, nonce, deadline, signature);
-  const receipt = await send({ eip1193, chainId, token, account, gas }, data);
-  const onChain = await reader(eip1193, token).authenticatorOf(getAddress(account));
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  const onChain = await readBack({ eip1193, token }, receipt, 'authenticatorOf', account);
   if (onChain !== newAuthenticator) throw new Error(failure);
   return { receipt, lines };
 }
@@ -172,10 +184,10 @@ export function executeProblem({ pending, blockTime }) {
     : `the recovery cannot execute before ${utc(pending.executeAfter)} (the last block is at ${utc(blockTime)})`;
 }
 
-async function recoveryCall({ eip1193, chainId, token, account, gas }, problemOf, encodeCall) {
+async function recoveryCall({ eip1193, chainId, token, account, gas, receiptTimeout }, problemOf, encodeCall) {
   const problem = problemOf(await accountState(eip1193, token, account));
   if (problem) throw new Error(problem);
-  const receipt = await send({ eip1193, chainId, token, account, gas }, encodeCall(getAddress(account)));
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, encodeCall(getAddress(account)));
   return { receipt };
 }
 
