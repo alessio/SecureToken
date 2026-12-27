@@ -87,7 +87,9 @@ test('accountState of a new account is Locked, every role null, read at one bloc
   assert.equal((await accountState(wallet, chain.token, chain.owner)).balance, 10n ** 24n);
 });
 
-const enrollArgs = () => ({ eip1193: wallet, chainId: CHAIN_ID, token: chain.token, tokenMeta: TOKEN_META,
+/** The mock wallet shares only the owner; this one shares `account`. */
+const walletOf = (account) => ({ request: async (a) => (a.method === 'eth_accounts' ? [account] : wallet.request(a)) });
+const enrollArgs = () => ({ eip1193: walletOf(chain.accounts[3]), chainId: CHAIN_ID, token: chain.token, tokenMeta: TOKEN_META,
   account: chain.accounts[3], guardian: chain.accounts[4], backup: chain.accounts[5], gas: 900000n });
 
 test('after enroll the account is Enrolled with its roles and nonce 1', async () => {
