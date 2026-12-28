@@ -47,7 +47,7 @@ KOTLIN_SETUP = ["Install the Kotlin port's packages (ports/kotlin/apt-packages.t
                 "Use the distribution's JRE",
                 "Java and Kotlin versions"]
 SWIFT_PATHS = ["ports/swift/**", "packages/authenticator-core/vectors/**",
-               ".github/workflows/swift.yml", "tools/ci/**"]
+               ".github/workflows/swift.yml"]
 EXACT_VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -421,6 +421,16 @@ class TriggersTest(unittest.TestCase):
         self.assertRegex(text, re.compile(r"^  pull_request:\n    paths:", re.M))
         self.assertRegex(text, re.compile(r"^  push:\n    branches: \[main\]\n    paths:", re.M))
         self.assertRegex(text, re.compile(r"^  workflow_dispatch:\s*$", re.M))
+
+    def test_a_newer_commit_cancels_only_its_own_pull_requests_swift_run(self):
+        # The run id makes every other run its own group, so nothing on main is ever cancelled.
+        lines = code_lines(read("swift.yml"))
+        starts = [i for i, line in enumerate(lines) if line.strip().startswith("concurrency:")]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(lines[starts[0]:starts[0] + 3], [
+            "concurrency:",
+            "  group: swift-${{ github.event.pull_request.number || github.run_id }}",
+            "  cancel-in-progress: true"])
 
 
 class GitignoreTest(unittest.TestCase):
