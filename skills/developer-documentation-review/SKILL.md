@@ -9,11 +9,11 @@ Read `tasks.md` in this folder first. The `reviewer` skill still governs indepen
 
 ## Method
 
-1. **Follow it, do not just read it.** Start with a fresh clone, a new browser profile and a new wallet. Run the blocks as printed, in the printed order, keeping only the state the guide creates.
-2. **Use the real software** the reader will use. Where it cannot run, use the closest stand-in, such as a local chain with a public network's chain ID, and say so.
+1. **Follow it, do not just read it.** Start with a fresh clone, a new browser profile and a new wallet. Run the blocks as printed, in the printed order, keeping only the state the guide creates. Give the most attention to what the pull request lists as not run.
+2. **Use the real software** the reader will use. Where it cannot run, or a step is owner-only or needs a real key or `.env`, use the closest stand-in, such as a local chain with a public network's chain ID, and say so.
 3. **Check every claim against the code:** commands, paths, addresses, keys, numbers, menu names, expected text and troubleshooting symptoms. Bring each failure symptom about and see that it looks as described.
 4. **Try the reader's mistakes and leftovers:** already connected, wrong account selected, wrong network, a second run, a cached page, a rejected prompt, a reload.
-5. **Check safety:** keys, hosting, clean-up, and whether a test account can reach real funds. Compare with the issue that defines the test.
+5. **Check safety:** keys, hosting, clean-up, and whether an account with a public key can be used on a public network. Compare with the issue that defines the test.
 
 ## Findings
 
@@ -29,4 +29,4 @@ Read the whole file again, not only the changes, and run the changed blocks. A h
 
 ## Keeping tasks.md current
 
-Add each new rule, lesson, decision or question to `tasks.md` in the same turn. Never delete an entry; move it to Closed.
+When the owner gives a new rule, lesson, decision or question for this skill, add an entry to `tasks.md` in the same turn. Never delete an entry: move it to Closed and set its status.

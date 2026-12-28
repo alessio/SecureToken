@@ -31,13 +31,13 @@ Entry format:
 - Status: open
 
 ### DW-002 [lesson] A test double hid a first-run failure
-- Source: review of #146, #147 (2026-12-28)
-- Detail: the guide's steps passed with the console's built-in test wallet. With real MetaMask, the first transaction failed with code 4100. Verify with the reader's software, or say clearly that you did not.
+- Source: #146 and its review, #147 (2026-12-28)
+- Detail: enroll, send, veto, disable and execute passed with the console's built-in test wallet. With real MetaMask, the first transaction failed with code 4100. The pull request had listed real MetaMask, steps 1 and 5 to 7, and Sepolia as not checked, and all three must-fix findings of the review were in those parts. Listing them is not enough: run as much as you can, and ask the reviewer to try the rest.
 - Status: open
 
 ### DW-001 [lesson] Two tests on one address leak state into each other
 - Source: review of #146 (2026-12-28)
-- Detail: serving the Sepolia pages on the local test's ports made the wallet offer the account with a public key, and the browser could keep the old `config.js`. Give each test its own ports.
+- Detail: with the Sepolia pages on the local test's ports, the console connected as the imported account, whose key is public, although another account was selected in MetaMask. The browser could also keep the old `config.js`, which leaves the phone page on the local chain. Give each test its own ports.
 - Status: open
 
 ## Closed

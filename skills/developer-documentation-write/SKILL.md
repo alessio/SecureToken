@@ -26,14 +26,15 @@ Setup (tools with versions, and where to get them), build, run, test steps, clea
 ## Safety
 
 - Only public test keys may appear, each labelled as public. Warn where an account holding one can still be selected on a public network.
-- Never tell a reader to import a deployer key, a recovery phrase or a key with real value, or to open or source a `.env` file.
-- Give the risk with each hosting option: who can read or change the page, and what happens to stored keys at a new address.
+- Never tell a developer or tester to import a deployer key, a recovery phrase or a key with real value, or to open or source a `.env` file. The one exception is the owner's deployment runbook in `contracts/script/README.md` (CLAUDE.md §6).
+- Give the risk with each hosting option: who can change the page, what else on the same origin can read its stored keys, and what happens to them at a new address.
 
 ## Verify before opening the pull request
 
-1. On a **fresh clone**, run every command block as printed, in order.
-2. Follow the steps with the **software the reader will use**. A test double is not the real thing: a built-in test wallet passed every step while real MetaMask failed on the first transaction (#147).
-3. In the pull request, list what ran and what did not (platforms, devices, networks, installers). Never describe an unrun step as working.
+1. On a **fresh clone**, run every command block as printed, in order. Never run a step that is owner-only or needs a real key or `.env`: rehearse it on a local chain and say so.
+2. Follow **every step** with the **software the reader will use**. A test double is not the real thing: the steps tried with a built-in test wallet passed, but real MetaMask failed on the first transaction (#147). Take menu names from the real software and name its version.
+3. Bring about each symptom in the troubleshooting table, and copy its text from the screen.
+4. In the pull request, list what ran and what did not (platforms, devices, networks, installers). Never describe an unrun step as working.
 
 ## When the guide meets a product bug
 
@@ -45,4 +46,4 @@ Fetch all review comments from the API before answering: notifications can arriv
 
 ## Keeping tasks.md current
 
-Add each new rule, lesson, decision or question to `tasks.md` in the same turn. Never delete an entry; move it to Closed.
+When the owner gives a new rule, lesson, decision or question for this skill, add an entry to `tasks.md` in the same turn. Never delete an entry: move it to Closed and set its status.

@@ -26,13 +26,13 @@ Entry format:
 ## Open
 
 ### DR-002 [lesson] A suggested fix needs the states a real user is in
-- Source: reviews of #146 and #148 (2026-12-28)
-- Detail: swapping two calls fixed a new page but not one the wallet had already connected. That was found only by testing an already-connected page.
+- Source: review of #146, corrected in a comment on #147 (2026-12-28)
+- Detail: the review proposed swapping two calls and reported that it worked. It had been tried only on a page the wallet had never connected to. On an already connected page, sends still failed, which came out after #146 had merged. Test a proposed fix in every state a user can be in, or say which states you did not test.
 - Status: open
 
 ### DR-001 [lesson] Following the guide with real software finds what reading does not
 - Source: review of #146 (2026-12-28)
-- Detail: the commands, keys and addresses were all correct and CI was green, yet a newcomer was stuck at the third step, and menu names, waits, a platform note and a symptom were wrong.
+- Detail: the build and `cast` commands, keys and addresses were correct and CI was green. Yet a newcomer was stuck at step 3, could not get step 7's result, and in section 4 connected as an account whose key is public. Menu names, waits, a platform note and a symptom were wrong too.
 - Status: open
 
 ## Closed
