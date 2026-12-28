@@ -366,9 +366,11 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
   another. Each job prints its toolchain versions and the token's SHA-256, for S1.4 (#6), then
   runs its suite through `run_suite.py`, so its log ends with the `BASELINE` line and its verdict.
 - **`swift.yml` is path-filtered** (the owner's decision 2 on #1): it runs on a pull request or a
-  push to `main` that changes `ports/swift/**`, `packages/authenticator-core/vectors/**`, the
-  workflow itself or `tools/ci/**`, and on demand (`workflow_dispatch`). macOS minutes cost ten
-  times Linux minutes on a private repository.
+  push to `main` that changes `ports/swift/**`, `packages/authenticator-core/vectors/**` or the
+  workflow itself, and on demand (`workflow_dispatch`). GitHub is short of macOS runners, so a
+  change to `tools/ci/**` alone does not start it (#155): the parser's unit tests cover it on Linux.
+  Run it by hand after a change to how `run_suite.py` reads XCTest output. A newer commit on a pull
+  request cancels the older run.
 - **A matrix value reaches a command only through `env`.** A `js` command is a JSON list in the
   matrix, split with `jq`, so `run_suite.py` still runs it without a shell.
 - **Hardening** (the review of PR #29, #30): every job has `timeout-minutes`, so a suite whose

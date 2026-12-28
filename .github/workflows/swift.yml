@@ -1,16 +1,20 @@
 name: Swift
 # The Swift port's tests on macOS (S1.3, #5), through tools/ci/run_suite.py like every other suite.
-# Path-filtered by the owner's decision 2 on #1: it runs only when the port, the shared vectors,
-# this workflow or the baseline checker change, and on demand. macOS minutes cost ten times Linux
-# minutes on a private repository.
+# Path-filtered by the owner's decision 2 on #1: it runs only when the port, the shared vectors or
+# this workflow change, and on demand. GitHub is short of macOS runners, so a change to tools/ci
+# alone does not start it (#155). Run it by hand after a change to how run_suite.py reads XCTest.
 on:
   pull_request:
-    paths: [ports/swift/**, packages/authenticator-core/vectors/**, .github/workflows/swift.yml, tools/ci/**]
+    paths: [ports/swift/**, packages/authenticator-core/vectors/**, .github/workflows/swift.yml]
   push:
     branches: [main]
-    paths: [ports/swift/**, packages/authenticator-core/vectors/**, .github/workflows/swift.yml, tools/ci/**]
+    paths: [ports/swift/**, packages/authenticator-core/vectors/**, .github/workflows/swift.yml]
   workflow_dispatch:
 permissions: {contents: read}
+# A newer commit on a pull request cancels the older run. Every other run is its own group.
+concurrency:
+  group: swift-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   ports-swift:
     runs-on: macos-15
