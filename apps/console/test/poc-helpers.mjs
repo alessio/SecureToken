@@ -161,7 +161,7 @@ export async function expectedLines(env, requestText) {
 // ---- the console page ----
 
 /** Stand-in for MetaMask, in the page. It forwards to anvil and records what the page asked it to do. */
-function fakeWallet({ rpcUrl, account, chainId }) {
+function fakeWallet({ rpcUrl, account, chainId, unknownChain, permitted }) {
   let id = 0;
   const rpc = async (method, params) => {
     const response = await fetch(rpcUrl, {
@@ -181,7 +181,11 @@ function fakeWallet({ rpcUrl, account, chainId }) {
     lagMs: 0,        // after a send, `latest` stays the block from before it for this long
     lagUntil: 0,
     staleBlock: null,
-    grantedOn: null,   // the chain the account was shared on: MetaMask authorizes no send on another (#147)
+    // As MetaMask (#147): an account may send only on a permitted chain. Connecting permits the chain the wallet is
+    // on, switching to a chain it already knew permits that one too, and adding a chain does not.
+    permitted: new Set(permitted),
+    unknown: unknownChain,   // the site's chain is not in the wallet until the page adds it
+    justAdded: false,
     sent: [],        // every eth_sendTransaction
     switches: [],    // every wallet_switchEthereumChain
     emit(name, value) {
@@ -190,11 +194,22 @@ function fakeWallet({ rpcUrl, account, chainId }) {
   };
   const provider = {
     async request({ method, params = [] }) {
-      if (method === 'eth_requestAccounts') wallet.grantedOn = wallet.chainId;
+      if (method === 'eth_requestAccounts' && !wallet.permitted.size) wallet.permitted.add(wallet.chainId);
+      if (method === 'wallet_requestPermissions') {
+        wallet.permitted.add(wallet.chainId);
+        return [{ parentCapability: 'eth_accounts' }];
+      }
+      if (method === 'wallet_addEthereumChain') {
+        wallet.unknown = false;
+        wallet.justAdded = true;
+        return null;
+      }
       if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [wallet.account];
       if (method === 'eth_chainId') return '0x' + wallet.chainId.toString(16);
       if (method === 'wallet_switchEthereumChain') {
         wallet.switches.push(params[0].chainId);
+        if (wallet.unknown) throw Object.assign(new Error('Unrecognized chain ID'), { code: 4902 });
+        if (wallet.permitted.size && !wallet.justAdded) wallet.permitted.add(Number(params[0].chainId));
         wallet.chainId = Number(params[0].chainId);
         wallet.emit('chainChanged', params[0].chainId);
         return null;
@@ -204,7 +219,7 @@ function fakeWallet({ rpcUrl, account, chainId }) {
         return wallet.staleBlock;
       }
       if (method === 'eth_sendTransaction') {
-        if (wallet.grantedOn !== wallet.chainId) {
+        if (!wallet.permitted.has(wallet.chainId)) {
           throw Object.assign(new Error('The requested account and/or method has not been authorized by the user.'), { code: 4100 });
         }
         wallet.sent.push(params[0]);
@@ -227,9 +242,9 @@ function fakeWallet({ rpcUrl, account, chainId }) {
 }
 
 /** The console page with a fake wallet on `chainId`, not yet connected. */
-export async function openConsole(env, { chainId = env.chain.chainId } = {}) {
+export async function openConsole(env, { chainId = env.chain.chainId, unknownChain = false, permitted = [] } = {}) {
   const page = await newPage(env);
-  await page.evaluateOnNewDocument(fakeWallet, { rpcUrl: env.chain.rpcUrl, account: env.chain.owner, chainId });
+  await page.evaluateOnNewDocument(fakeWallet, { rpcUrl: env.chain.rpcUrl, account: env.chain.owner, chainId, unknownChain, permitted });
   await page.goto(env.consoleUrl, { waitUntil: 'networkidle0' });
   return page;
 }

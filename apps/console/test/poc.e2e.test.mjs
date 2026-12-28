@@ -198,14 +198,35 @@ test('console: a wallet that shows no code at the token address is not connected
   assert.equal(await sentCount(page), 0);
 });
 
-test('console: a wallet on another chain is asked to switch once, then can send', LIMIT, async () => {
-  const phone = await openPhone(env);
+test('console: a wallet on another chain is asked to switch once', LIMIT, async () => {
   const page = await openConsole(env, { chainId: 1 });
   await connect(page);
   assert.deepEqual(await page.evaluate(() => window.__wallet.switches), ['0x539']);
   assert.match(await text(page, '#wallet'), new RegExp(`${env.chain.owner} · chain ${env.chain.chainId}`));
-  // The account must be asked for on the site's chain (#147): the fake wallet, like MetaMask, refuses to send otherwise.
+});
+
+test('console: after adding its chain to the wallet, one Connect is enough to send', LIMIT, async () => {
+  const phone = await openPhone(env);
+  // A first visit, and a page the wallet had already connected on another chain (#147).
+  for (const permitted of [[], [1]]) {
+    const snapshot = await env.provider.send('evm_snapshot', []);
+    const page = await openConsole(env, { chainId: 1, unknownChain: true, permitted });
+    await connect(page);
+    await setValue(page, '#device', phone.address);
+    await signedAction(env, page, phone, 'enroll', 'Enroll');
+    await env.provider.send('evm_revert', [snapshot]);
+  }
+});
+
+test('console: a send the wallet has not authorized is allowed after connecting again', LIMIT, async () => {
+  const phone = await openPhone(env);
+  const page = await openConsole(env, { permitted: [1] });   // connected on another chain, and now on the site's
+  await connect(page);
   await setValue(page, '#device', phone.address);
+  await review(env, phone, await startRequest(page, 'enroll'));
+  await submitResponse(page, await approve(phone));
+  await statusMatches(page, /^Enroll failed: .*not authorized.*Connect wallet again/);
+  await connect(page);
   await signedAction(env, page, phone, 'enroll', 'Enroll');
 });
 
