@@ -181,6 +181,7 @@ function fakeWallet({ rpcUrl, account, chainId }) {
     lagMs: 0,        // after a send, `latest` stays the block from before it for this long
     lagUntil: 0,
     staleBlock: null,
+    grantedOn: null,   // the chain the account was shared on: MetaMask authorizes no send on another (#147)
     sent: [],        // every eth_sendTransaction
     switches: [],    // every wallet_switchEthereumChain
     emit(name, value) {
@@ -189,6 +190,7 @@ function fakeWallet({ rpcUrl, account, chainId }) {
   };
   const provider = {
     async request({ method, params = [] }) {
+      if (method === 'eth_requestAccounts') wallet.grantedOn = wallet.chainId;
       if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [wallet.account];
       if (method === 'eth_chainId') return '0x' + wallet.chainId.toString(16);
       if (method === 'wallet_switchEthereumChain') {
@@ -202,6 +204,9 @@ function fakeWallet({ rpcUrl, account, chainId }) {
         return wallet.staleBlock;
       }
       if (method === 'eth_sendTransaction') {
+        if (wallet.grantedOn !== wallet.chainId) {
+          throw Object.assign(new Error('The requested account and/or method has not been authorized by the user.'), { code: 4100 });
+        }
         wallet.sent.push(params[0]);
         if (!wallet.lagMs) return rpc(method, params);
         wallet.staleBlock = await rpc('eth_getBlockByNumber', ['latest', false]);

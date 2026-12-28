@@ -198,11 +198,15 @@ test('console: a wallet that shows no code at the token address is not connected
   assert.equal(await sentCount(page), 0);
 });
 
-test('console: a wallet on another chain is asked to switch once', LIMIT, async () => {
+test('console: a wallet on another chain is asked to switch once, then can send', LIMIT, async () => {
+  const phone = await openPhone(env);
   const page = await openConsole(env, { chainId: 1 });
   await connect(page);
   assert.deepEqual(await page.evaluate(() => window.__wallet.switches), ['0x539']);
   assert.match(await text(page, '#wallet'), new RegExp(`${env.chain.owner} · chain ${env.chain.chainId}`));
+  // The account must be asked for on the site's chain (#147): the fake wallet, like MetaMask, refuses to send otherwise.
+  await setValue(page, '#device', phone.address);
+  await signedAction(env, page, phone, 'enroll', 'Enroll');
 });
 
 test('console: an account or chain change closes the phone request and drops the wallet', LIMIT, async () => {
