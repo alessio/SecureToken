@@ -29,7 +29,7 @@ Use macOS or Linux. On Windows, use WSL2 for the commands (this guide has not be
 | Node.js | the one in `.nvmrc` (22.x) | [nvm](https://github.com/nvm-sh/nvm), see 1.2 |
 | Python 3 | any recent | your package manager; used to serve the phone page |
 | Foundry (`anvil`, `cast`) | v1.9.0 | see below |
-| Desktop browser with the MetaMask extension | current | [metamask.io/download](https://metamask.io/download). Use Chrome: the console's camera scan needs `BarcodeDetector`, which many desktop browsers lack |
+| Desktop browser with the MetaMask extension | current | [metamask.io/download](https://metamask.io/download). Use Chrome. On macOS the console can scan with the camera. On Linux and Windows it cannot, so you paste the phone's response |
 | `adb` (Android phone only) | any recent | macOS: `brew install android-platform-tools`; Ubuntu: `sudo apt install adb` |
 
 Install Foundry:
@@ -115,7 +115,7 @@ It starts a chain on `127.0.0.1:8545`, deploys the token and serves the console 
 
 ### 3.2 Terminal 2: chain clock and phone page
 
-The local chain creates a block only when a transaction arrives, so its clock falls behind and the phone rejects requests as expired. Make it create a block every 5 seconds. **Do this again each time you restart terminal 1.**
+The local chain creates a block only when a transaction arrives, so its clock falls behind and the phone rejects requests as expired. Make it create a block every 5 seconds. **Do this again each time you restart terminal 1** (in terminal 3, because terminal 2 is busy by then).
 
 ```bash
 cast rpc evm_setIntervalMining 5 --rpc-url http://127.0.0.1:8545
@@ -157,21 +157,27 @@ adb reverse tcp:8081 tcp:8081
 
 Then open `http://localhost:8081/` in Chrome on the phone.
 
-**iPhone:** put the folder `artefacts/smoke-local/mobile-poc` on an HTTPS host or tunnel that serves nothing else on the same origin, open it in Safari, add it to the home screen and use it only from there. A plain `http://` network address does not work.
+**iPhone:** put the folder `artefacts/smoke-local/mobile-poc` on an HTTPS host or tunnel that serves nothing else on the same origin (all GitHub Pages projects of one account share an origin). Open it in Safari, add it to the home screen and use it only from there. A tunnel's provider can change the page, so use this key for the test only. A new address means a new, empty key store. A plain `http://` network address does not work.
 
 ### 3.4 MetaMask
 
-Import the `owner key` from terminal 1 (MetaMask: add account, then import a private key). It is a **public test key**, for the local chain only. This account holds 1,000,000 test tokens.
+Import the `owner key` from terminal 1 (in MetaMask: account menu, **Add wallet**, **Import an account**). It is a **public test key**, for the local chain only. This account holds 1,000,000 test tokens.
 
 Open `http://localhost:8080/` in the same browser. Do not add `?testwallet=1`: that replaces MetaMask with a built-in test wallet.
 
-After you restart terminal 1, clear MetaMask's history for this account (Settings, Advanced, Clear activity tab data), or its transactions can hang.
+After you restart terminal 1, clear MetaMask's data for this account, or its transactions can hang: select the imported account and the local network, then open **Settings**, **Developer tools**, **Delete activity and nonce data**. It clears only the selected account and network.
 
 ### 3.5 Test steps
 
 To move texts between the computer and the phone, scan the QR code where a scan button is shown, or copy and paste (a Mac and an iPhone on one Apple ID share a clipboard).
 
 The phone's **device address** has to reach the computer once. Send it to yourself, or read it from the QR code with any scanner.
+
+**First connection.** Because of a console bug, current MetaMask (13.61.1) needs an extra step. Without it, step 3 fails with "The requested account and/or method has not been authorized by the user".
+
+1. With the imported account selected, and MetaMask on another network, click **Connect wallet** and accept the prompts. If the console asks you to connect again, click it again.
+2. In MetaMask, open the menu, then **Permissions**, then `localhost:8080`, and disconnect it with the icon at the top right.
+3. Click **Connect wallet** again. In the prompt, open the account list, tick both the imported account and your own account (step 7 needs both), save, and connect.
 
 After each transaction, wait for the buttons to come back (up to about 25 s).
 
@@ -183,8 +189,8 @@ After each transaction, wait for the buttons to come back (up to about 25 s).
 | 4 | Send `1` token to `0xE11BA2b4D45Eaed5996Cd0823791E0C93114882d` with **Send with phone** | "Send done"; the nonce goes up by 1 |
 | 5 | Start a Send, **Reject** it on the phone, then **Cancel** in the console | No response and no transaction |
 | 6 | Start a Send, approve it on the phone, then reject it in MetaMask | "rejected in the wallet"; the nonce does not change |
-| 7 | Start a Send, then switch MetaMask to another account while the request is open | The request closes and the console asks you to connect again. Switch back and connect |
-| 8 | Propose a recovery as the guardian (command below), then click **Refresh state** | Recovering; **Veto** is enabled, **Execute** is not |
+| 7 | Start a Send, then switch MetaMask to your other account while the request is open. Both accounts must be connected to the console | The request closes and the console asks you to connect again. Switch back and connect |
+| 8 | Propose a recovery as the guardian (command below), wait 20 seconds, then click **Refresh state**. If nothing has changed, refresh again | Recovering; **Veto** is enabled, **Execute** is not |
 | 9 | Click **Veto with wallet** | Enrolled again, 2 vetoes left |
 | 10 | **Disable with phone** | Locked |
 
@@ -207,13 +213,13 @@ This moves the chain's clock into the future, so the phone can sign nothing afte
    cast rpc evm_increaseTime 1500000 --rpc-url http://127.0.0.1:8545
    ```
 
-3. Wait 5 seconds, click **Refresh state**, then **Execute with wallet**. The account's device becomes `0x1111111111111111111111111111111111111111`.
+3. Click **Refresh state** every few seconds until **Execute with wallet** is enabled (up to about 20 seconds), then click it. The account's device becomes `0x1111111111111111111111111111111111111111`.
 
 The wait is 2 days at first and doubles with each veto, up to 16 days. The value above is more than 16 days.
 
 ### 3.7 Clean up
 
-Stop terminals 1 and 2 with Ctrl-C. On the phone, delete the stored key. Remove the adb forward:
+Stop terminals 1 and 2 with Ctrl-C. On the phone, click **Lock**, then **Delete stored key**. Remove the adb forward:
 
 ```bash
 adb reverse --remove tcp:8081
@@ -225,7 +231,7 @@ Do this after the local test passes. It needs the project's token on Sepolia.
 
 ### 4.1 Accounts
 
-- Two **new** MetaMask accounts: the owner and the guardian. Get a little Sepolia ETH for each from a faucet.
+- Two **new** MetaMask accounts: the owner and the guardian. Get a little Sepolia ETH for each from a faucet. Never use the account imported in section 3 here: its key is public, so anyone can take what it holds.
 - Turn on test networks in MetaMask so that Sepolia is listed. The console does not add it.
 - **Never** import the project's deployer key or walkthrough phrase. You do not need them.
 
@@ -255,7 +261,7 @@ EOF
 RECORD=artefacts/smoke-record.json
 ```
 
-The name must match the token's exactly, or every signature is refused.
+The name must match the token's exactly, or the console refuses to connect.
 
 ### 4.3 Build and serve
 
@@ -272,28 +278,30 @@ buildMobile('../../artefacts/smoke-sepolia/mobile-poc', configFromRecord(JSON.pa
 ")
 ```
 
-Stop the local test's servers first. Then, in two terminals:
+Serve them on ports of their own. On the local test's addresses, MetaMask would connect the imported test account again, and the phone page could keep the local chain's settings from the browser's cache. In two terminals:
 
 ```bash
-python3 -m http.server 8080 --bind 127.0.0.1 --directory artefacts/smoke-sepolia/console
+python3 -m http.server 8082 --bind 127.0.0.1 --directory artefacts/smoke-sepolia/console
 ```
 
 ```bash
-python3 -m http.server 8081 --bind 127.0.0.1 --directory artefacts/smoke-sepolia/mobile-poc
+python3 -m http.server 8083 --bind 127.0.0.1 --directory artefacts/smoke-sepolia/mobile-poc
 ```
 
-Connect the phone as in 3.3, with the folder `artefacts/smoke-sepolia/mobile-poc`. If the phone page's address is the same as in the local test, the phone still has that test's key: delete it first, so that step 2 is tested again.
+Select your owner account in MetaMask, then open `http://localhost:8082/`. Connect the phone as in 3.3, with port 8083 and the folder `artefacts/smoke-sepolia/mobile-poc`. For an iPhone, host the folder at a new address.
 
 ### 4.4 Test steps
 
-Follow 3.5 with these changes:
+Follow 3.5, but skip its **First connection** steps. Click **Connect wallet**, and tick both the owner and the guardian account in MetaMask's prompt (step 7 needs both). If the console asks you to connect again, click again. If a later step fails with "has not been authorized by the user", disconnect `localhost:8082` under MetaMask's **Permissions** and connect again.
+
+These are the other changes:
 
 | Step | On Sepolia |
 |---|---|
 | 1 | The console asks to switch to Sepolia |
 | 3 | The guardian is your second account. MetaMask must show Sepolia and the token's address |
 | 4 | Send `0` tokens to any address: your account holds none, and 0 still tests both signatures and the transaction |
-| 8 | From the guardian account, on the token's page on `sepolia.etherscan.io`, use **Contract, Write Contract**, `proposeRecovery(account, newDevice)`, with your owner account and an unused address. This needs the contract to be verified |
+| 8 | From the guardian account, on the token's page on `sepolia.etherscan.io`, use **Contract, Write Contract**, `proposeRecovery(account, newDevice)`, with your owner account and an unused address. This needs the contract to be verified. Then switch MetaMask back to the owner account and click **Connect wallet** |
 | Execute | Leave it out: it takes at least 2 days |
 
 A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed" or "failed", check MetaMask's activity before you try again.
@@ -315,7 +323,7 @@ This guide builds the pages from your checkout. The release test in #143 runs th
 |---|---|
 | Phone says the deadline has passed or is too far away | The local chain's clock differs from the phone's. Run the `evm_setIntervalMining` command in 3.2. After 3.6, restart terminal 1. Check that the phone's clock is set automatically |
 | Phone page says it needs HTTPS or localhost | You opened it by a network address. Use `adb reverse` or HTTPS |
-| Phone page says it is not configured | You served `apps/mobile-poc/` itself. Serve the built folder under `artefacts/` |
+| Phone page shows only its title and a note, with nothing to fill in | You served `apps/mobile-poc/` itself. Serve the built folder under `artefacts/` |
 | Phone refuses the request (token or chain) | The phone page was built for another token. Rebuild it with the address from terminal 1, into an empty folder |
 | No scan button | That browser has no `BarcodeDetector`. Paste instead |
 | MetaMask transaction stays pending on the local chain | Clear the activity data (3.4) |
