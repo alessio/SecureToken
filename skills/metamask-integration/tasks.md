@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### MM-004 [lesson] Put the wallet on the site's chain before asking for the account
+- Source: #147, #148 and its review, #151 (2026-12-28)
+- Detail: MetaMask permits an account per chain. Switching to a chain it knows permits it; adding a chain does not. If the page asks for the account first and then adds its chain, it looks connected, but every send is refused with code 4100. Call `ensureChain` before `eth_requestAccounts`. After adding the chain, or after a 4100, call `wallet_requestPermissions`, then `ensureChain` again, because a permission that leaves out the site's chain moves MetaMask to another network. A fake wallet that permits every chain hides all of this: keep the per-chain permissions in `apps/console/test/poc-helpers.mjs`, and check connection changes with the real MetaMask.
+- Status: open
+
 ### MM-003 [rule] Keep ?testwallet=1 local-only and retain paste fallback for headless E2E
 - Source: `apps/console/README.md`, `docs/plans/0003-poc-bundle.md` §2 A3/A4 (2026-12-16)
 - Detail: Headless Chromium CI cannot run the real MetaMask browser extension or a physical camera. Keep `?testwallet=1` restricted to local anvil and keep textarea paste fallback alongside camera QR scanning.
