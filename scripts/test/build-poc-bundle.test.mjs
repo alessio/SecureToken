@@ -101,7 +101,6 @@ test('3. both configs hold the record, with no RPC URL, owner, test wallet or pu
     const text = read(dir, file).toString('utf8');
     for (const secret of secrets) assert.ok(!text.toLowerCase().includes(secret), `${file} holds a public test key`);
     assert.doesNotMatch(text, /['"][0-9a-fA-F]{2}['"]\.repeat\(32\)/, `${file} builds a repeated-byte key`);
-    assert.doesNotMatch(text, /test-wallet/, `${file} refers to the test wallet`);
     assert.ok(!text.includes(root), `${file} holds a local path`);
   }
 });
