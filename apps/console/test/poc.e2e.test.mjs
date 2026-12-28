@@ -230,6 +230,35 @@ test('console: a send the wallet has not authorized is allowed after connecting 
   await signedAction(env, page, phone, 'enroll', 'Enroll');
 });
 
+test('console: a new permission that leaves out its chain still ends on its chain', LIMIT, async () => {
+  const phone = await openPhone(env);
+  const page = await openConsole(env, { permitted: [1] });
+  await connect(page);
+  await setValue(page, '#device', phone.address);
+  await review(env, phone, await startRequest(page, 'enroll'));
+  await submitResponse(page, await approve(phone));
+  await statusMatches(page, /^Enroll failed: .*not authorized/);
+  await page.evaluate(() => { window.__wallet.grantOnly = 1; });
+  await page.click('#connect');
+  await statusMatches(page, /^(Connected\.|.*chain)/);
+  assert.match(await text(page, '#status'), /^Connected\./);
+  await signedAction(env, page, phone, 'enroll', 'Enroll');
+});
+
+test('console: a rejected permission is asked for again, and a granted one is not', LIMIT, async () => {
+  const phone = await openPhone(env);
+  const page = await openConsole(env, { chainId: 1, unknownChain: true, permitted: [1] });
+  await page.evaluate(() => { window.__wallet.rejectNext = true; });
+  await page.click('#connect');
+  await statusMatches(page, /^rejected in the wallet/);
+  await connect(page);   // the chain is in the wallet now, so only the remembered question can ask again
+  await setValue(page, '#device', phone.address);
+  await signedAction(env, page, phone, 'enroll', 'Enroll');
+  await page.evaluate(() => { document.getElementById('status').textContent = ''; });
+  await connect(page);
+  assert.equal(await page.evaluate(() => window.__wallet.asked), 2);
+});
+
 test('console: an account or chain change closes the phone request and drops the wallet', LIMIT, async () => {
   const phone = await openPhone(env);
   const events = [

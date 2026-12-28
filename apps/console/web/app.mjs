@@ -104,7 +104,8 @@ async function connect() {
     if (await ensureChain(provider, CONFIG)) askAgain = true;
     if (askAgain) {
       await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
-      askAgain = false;
+      // A permission that leaves out the site's chain moves the wallet to another one: go back (#151).
+      askAgain = await ensureChain(provider, CONFIG);
     }
     const [first] = await provider.request({ method: 'eth_requestAccounts' });
     if (!first) throw new Error('the wallet shared no account');

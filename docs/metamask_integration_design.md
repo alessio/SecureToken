@@ -36,7 +36,7 @@ If the device key is a software account in the same MetaMask profile, one compro
 
 1. Detect providers with **EIP-6963** (multi-provider discovery), not `window.ethereum`. This avoids a second wallet extension hijacking the injected provider.
 2. Select the provider whose `info.rdns` is MetaMask's. Show the user which wallet was selected.
-3. `eth_requestAccounts` to get the wallet account. Check `eth_chainId` against the deployment chain. If it differs, call `wallet_switchEthereumChain`, and stop if the user refuses.
+3. Put the wallet on the deployment chain first, then ask for the account. Check `eth_chainId`. If it differs, call `wallet_switchEthereumChain` (after `wallet_addEthereumChain` if the wallet does not know the chain), and stop if the user refuses. Then call `eth_requestAccounts`. MetaMask permits an account per chain, and adding a chain does not permit it: with the account asked for first, the page looks connected but its first transaction is refused with code 4100. If the page had to add the chain, or a transaction was refused with 4100, call `wallet_requestPermissions` for `eth_accounts` before `eth_requestAccounts`, then check the chain again, because MetaMask changes network when the new permission leaves out the current one.
 4. For the device, ask the user to connect it: a hardware account already added to MetaMask, or a WalletConnect session to a phone. Read its address and confirm it with the user.
 5. Pin the contract address and chain ID in the console build. Do not accept them from a URL parameter.
 
@@ -88,7 +88,9 @@ sequenceDiagram
     participant T as TwoFactorToken
 
     U->>C: Open console (pinned origin)
-    C->>M: EIP-6963 discovery, eth_requestAccounts
+    C->>M: EIP-6963 discovery
+    C->>M: eth_chainId, and wallet_switchEthereumChain if it differs
+    C->>M: eth_requestAccounts
     C->>T: authenticatorOf(account), nonces(account)
     Note over C,D: Enrollment
     C->>D: eth_signTypedData_v4 Enroll(account, device, guardian, backup, nonce, deadline)
@@ -125,6 +127,7 @@ sequenceDiagram
 | MetaMask not installed | Show install guidance; no fallback provider |
 | Two wallets installed | Use EIP-6963 `rdns`; show the selected wallet |
 | Wrong chain | Request switch; refuse to continue if declined |
+| MetaMask refuses a transaction with code 4100 | Tell the user to connect again; ask for the permission again on that connect (section 4, step 3) |
 | Device disconnected mid-flow | Abort; no transaction is sent; nonce is unchanged |
 | User rejects transaction in MetaMask | Abort; device signature is discarded; nothing on chain changed |
 | Transaction fails (for example nonce moved) | Re-read nonce, rebuild, ask device to sign again |

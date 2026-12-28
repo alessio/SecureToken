@@ -186,6 +186,9 @@ function fakeWallet({ rpcUrl, account, chainId, unknownChain, permitted }) {
     permitted: new Set(permitted),
     unknown: unknownChain,   // the site's chain is not in the wallet until the page adds it
     justAdded: false,
+    asked: 0,            // every wallet_requestPermissions
+    rejectNext: false,   // the user rejects the next one
+    grantOnly: null,     // the next one permits only this chain, and the wallet moves there (#151)
     sent: [],        // every eth_sendTransaction
     switches: [],    // every wallet_switchEthereumChain
     emit(name, value) {
@@ -196,6 +199,17 @@ function fakeWallet({ rpcUrl, account, chainId, unknownChain, permitted }) {
     async request({ method, params = [] }) {
       if (method === 'eth_requestAccounts' && !wallet.permitted.size) wallet.permitted.add(wallet.chainId);
       if (method === 'wallet_requestPermissions') {
+        wallet.asked += 1;
+        if (wallet.rejectNext) {
+          wallet.rejectNext = false;
+          throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+        }
+        if (wallet.grantOnly !== null) {
+          wallet.chainId = wallet.grantOnly;
+          wallet.permitted = new Set([wallet.grantOnly]);
+          wallet.grantOnly = null;
+          wallet.emit('chainChanged', '0x' + wallet.chainId.toString(16));
+        }
         wallet.permitted.add(wallet.chainId);
         return [{ parentCapability: 'eth_accounts' }];
       }
