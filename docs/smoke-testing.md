@@ -306,6 +306,14 @@ These are the other changes:
 
 A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed" or "failed", check MetaMask's activity before you try again.
 
+### 4.5 Clean up
+
+Stop both servers with Ctrl-C. On the phone, click **Lock**, then **Delete stored key**. If you hosted the phone page, take it down, or say in your report that it stays up. Remove the adb forward:
+
+```bash
+adb reverse --remove tcp:8083
+```
+
 ## 5. Report the results
 
 Report on [issue #143](https://github.com/alessio/SecureToken/issues/143), or open a `type:bug` issue for each failure.
