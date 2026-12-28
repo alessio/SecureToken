@@ -4,7 +4,7 @@ import { getAddress } from 'ethers';
 import { selectMetaMask } from 'console/discovery.mjs';
 import { enroll, secureTransfer, rotate, disable, cancelRecovery, executeRecovery, vetoProblem, executeProblem } from 'console/flows.mjs';
 import { accountState, checkDeployment, caughtUp, UnconfirmedTransaction } from 'console/contract.mjs';
-import { checkWallet, ensureChain, watchWallet, walletError, flowProblem } from 'console/session.mjs';
+import { checkWallet, ensureChain, watchWallet, walletError, flowProblem, isUnauthorized } from 'console/session.mjs';
 import { canScan, scanQr } from 'console/scan.mjs';
 import { RESPONSE_PREFIX } from 'console/transport.mjs';
 import QrCreator from 'qr-creator';
@@ -19,6 +19,7 @@ const camera = { mediaDevices: navigator.mediaDevices, Detector: globalThis.Barc
 let session = null;
 let state = null;    // accountState of the session's account, or null
 let busy = false;    // one connect, flow or refresh at a time
+let askAgain = false;   // the wallet's permission for this page does not cover the site's chain (#147)
 
 function status(msg, bad = false) {
   $('status').textContent = msg;
@@ -98,10 +99,16 @@ async function connect() {
   forget('connecting again');
   try {
     const { provider, info } = await selectMetaMask(window);
+    // The chain first: MetaMask authorizes no account on a chain that was added after the account was shared (#147).
+    // A page that was already connected needs the permission asked for again.
+    if (await ensureChain(provider, CONFIG)) askAgain = true;
+    if (askAgain) {
+      await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+      askAgain = false;
+    }
     const [first] = await provider.request({ method: 'eth_requestAccounts' });
     if (!first) throw new Error('the wallet shared no account');
     const account = getAddress(first);
-    await ensureChain(provider, CONFIG);
     await checkDeployment(provider, CONFIG);
     // Watch first, then check: a change during the steps above is found by the check, a later one by the watch.
     // (The switch that ensureChain makes is itself a wallet event, so watching earlier would drop the session.)
@@ -186,6 +193,7 @@ function run(label, needsDevice, flow) {
       await caughtUp(provider, receipt.blockNumber);   // before that, the page would show the old state and the next flow would sign it
       outcome = [`${label} done. Transaction ${receipt.hash}`];
     } catch (e) {
+      if (isUnauthorized(e)) askAgain = true;
       outcome = [flowProblem(label, e), true];
       if (e instanceof UnconfirmedTransaction) status(...outcome);   // now: a wallet that does not answer also holds up the refresh
     }

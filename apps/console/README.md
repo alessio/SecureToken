@@ -21,7 +21,7 @@ npm run dev           # starts a local chain (127.0.0.1:8545), deploys the token
 
 ### Using the console
 
-1. **Connect wallet.** In the test wallet, the connected account is the token owner. The console switches the wallet to the site's chain, then checks that the token is there. If the check fails, no flow can start. The page then shows the account's state: status, device, guardian, backup, nonce, vetoes left, and any pending recovery. It refreshes after each flow and with *Refresh state*.
+1. **Connect wallet.** In the test wallet, the connected account is the token owner. The console switches the wallet to the site's chain, asks for the account, then checks that the token is there. If the check fails, no flow can start. The page then shows the account's state: status, device, guardian, backup, nonce, vetoes left, and any pending recovery. It refreshes after each flow and with *Refresh state*.
 2. Copy the **phone device address** from the phone page into the console's *Phone device address* field.
 3. **Enroll.** Enter an optional guardian and backup, click *Enroll with phone*. The console shows the lines to check and a QR code. On the phone page, paste the request (or the request text copied from the console), click *Read request*, check the lines, click *Approve*. Copy the response into the console and click *Use this response*, or click *Scan response* to read the phone's QR code with the camera.
 4. **Send.** Enter a recipient and an amount (up to 18 decimal places), then repeat the phone steps.
