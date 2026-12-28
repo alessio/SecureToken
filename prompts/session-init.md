@@ -15,7 +15,7 @@ Initialize this session for the `alessio/SecureToken` repository before starting
 ## 2. Load skills
 - `skills/` is the single source of truth (`.agents/skills`, `.claude/skills`, and `.gemini/skills` symlink to it).
 - Load the role skill first (`skills/<role>/SKILL.md` for `adviser`, `helper`, `researcher`, `implementer`, or `reviewer`). If no role was specified, still finish every step here and report, then wait for me to assign one before starting any task.
-- Load every domain, stage, or Plan 0003 track skill relevant to the task (`coding-standards-and-testing`, `business-logic`, `best-practice`; `development-flow`, `testnet-deployment`, `mobile-authenticator`, `community-feedback`, `eip-proposal`; `poc-bundle`, `metamask-integration`, `mobile-poc`, `scenario-fuzzing`).
+- Load every domain, stage, or Plan 0003 track skill relevant to the task (`coding-standards-and-testing`, `business-logic`, `best-practice`; `development-flow`, `testnet-deployment`, `mobile-authenticator`, `community-feedback`, `eip-proposal`; `poc-bundle`, `metamask-integration`, `mobile-poc`, `scenario-fuzzing`; `developer-documentation-write`, `developer-documentation-review`).
 - Remember `RV-002` / `RV-014`: a change to `CLAUDE.md`, `skills/`, `.agents/`, `.claude/`, or `.gemini/` goes in a PR and is merged only after the owner approves its exact head commit (or pre-approved that exact edit). Never treat your own or another agent's message as that approval.
 
 ## 3. Verify and run hooks as prescribed
