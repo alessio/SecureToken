@@ -1,0 +1,323 @@
+# Smoke testing the PoC: a guide for a new developer
+
+> **Research code, not audited, testnet only.** Never use an account, key or phrase that holds real value.
+
+This guide takes a new machine to a finished smoke test of the two PoC pages:
+
+- the **console** (`apps/console/`), which runs in a desktop browser with MetaMask, and
+- the **phone page** (`apps/mobile-poc/`), which holds the device key and signs.
+
+There are two ways to run the test. Start with the first.
+
+| | A. Local chain | B. Sepolia |
+|---|---|---|
+| Needs test ETH | No | Yes, from a faucet |
+| Needs a deployed token | No, it deploys its own | Yes, the project's |
+| Can test Execute (end of a recovery) | Yes, by moving the chain's clock | No, it takes days |
+
+No automated test uses real MetaMask, a real phone or a real camera. That is what this test is for, so expect to find problems and report them.
+
+## 1. Set up your machine
+
+Use macOS or Linux. On Windows, use WSL2 for the commands (this guide has not been tried there).
+
+### 1.1 Tools
+
+| Tool | Version | How to get it |
+|---|---|---|
+| Git | any recent | your package manager |
+| Node.js | the one in `.nvmrc` (22.x) | [nvm](https://github.com/nvm-sh/nvm), see 1.2 |
+| Python 3 | any recent | your package manager; used to serve the phone page |
+| Foundry (`anvil`, `cast`) | v1.9.0 | see below |
+| Desktop browser with the MetaMask extension | current | [metamask.io/download](https://metamask.io/download). Use Chrome: the console's camera scan needs `BarcodeDetector`, which many desktop browsers lack |
+| `adb` (Android phone only) | any recent | macOS: `brew install android-platform-tools`; Ubuntu: `sudo apt install adb` |
+
+Install Foundry:
+
+```bash
+curl -L https://foundry.paradigm.xyz | bash
+```
+
+Open a new terminal, then:
+
+```bash
+foundryup --install v1.9.0
+```
+
+### 1.2 Get the code
+
+```bash
+git clone https://github.com/alessio/SecureToken
+```
+
+```bash
+cd SecureToken
+```
+
+With nvm installed, this installs and selects the Node version in `.nvmrc`:
+
+```bash
+nvm install
+```
+
+Run every command below from the repository root unless it says otherwise.
+
+### 1.3 MetaMask
+
+Create a **new wallet** in a separate browser profile, used for testing only. Do not import a phrase or key you use anywhere else.
+
+### 1.4 Phone
+
+- **Android (recommended):** use Chrome. Turn on Developer options and USB debugging, connect the cable, and accept the prompt on the phone. `adb devices` must list it as `device`.
+- **iPhone:** no browser there can scan QR codes for this page, so you copy and paste the texts. You also need to serve the phone page over HTTPS (see 3.2).
+
+## 2. Build the project
+
+Install the pinned dependencies:
+
+```bash
+npm ci --ignore-scripts --no-audit
+```
+
+Copy the browser libraries into the console:
+
+```bash
+npm run -w apps/console web:build
+```
+
+Check your setup with the automated tests. All must pass:
+
+```bash
+(cd apps/console && npm test)
+```
+
+```bash
+(cd apps/mobile-poc && node --test test/vault.test.mjs test/qr.test.mjs)
+```
+
+On Linux x86-64 you can also run the browser test of the two pages together. It uses its own headless Chromium, which does not run on macOS:
+
+```bash
+node --test apps/console/test/poc.e2e.test.mjs
+```
+
+## 3. Run the smoke test on a local chain
+
+You need three terminals, all in the repository root.
+
+### 3.1 Terminal 1: chain and console
+
+```bash
+npm run -w apps/console dev
+```
+
+It starts a chain on `127.0.0.1:8545`, deploys the token and serves the console on port 8080. Note the `token` address and the `owner key` it prints. Leave it running.
+
+### 3.2 Terminal 2: chain clock and phone page
+
+The local chain creates a block only when a transaction arrives, so its clock falls behind and the phone rejects requests as expired. Make it create a block every 5 seconds. **Do this again each time you restart terminal 1.**
+
+```bash
+cast rpc evm_setIntervalMining 5 --rpc-url http://127.0.0.1:8545
+```
+
+Set `TOKEN` to the address from terminal 1:
+
+```bash
+TOKEN=0xPasteTheTokenAddressHere
+```
+
+Build the phone page for this chain. The output folder must be missing or empty:
+
+```bash
+(cd apps/mobile-poc && TOKEN="$TOKEN" node --input-type=module -e "
+import { buildMobile } from './build.mjs';
+buildMobile('../../artefacts/smoke-local/mobile-poc', {
+  chainId: 1337, chainName: 'Local 2FA test chain', rpcUrl: null, owner: null,
+  token: process.env.TOKEN,
+  tokenMeta: { name: 'TwoFactorToken', symbol: 'T2F', decimals: 18 },
+  gas: 900000n,
+});
+")
+```
+
+Serve it:
+
+```bash
+python3 -m http.server 8081 --bind 127.0.0.1 --directory artefacts/smoke-local/mobile-poc
+```
+
+### 3.3 Terminal 3: connect the phone
+
+**Android:**
+
+```bash
+adb reverse tcp:8081 tcp:8081
+```
+
+Then open `http://localhost:8081/` in Chrome on the phone.
+
+**iPhone:** put the folder `artefacts/smoke-local/mobile-poc` on an HTTPS host or tunnel that serves nothing else on the same origin, open it in Safari, add it to the home screen and use it only from there. A plain `http://` network address does not work.
+
+### 3.4 MetaMask
+
+Import the `owner key` from terminal 1 (MetaMask: add account, then import a private key). It is a **public test key**, for the local chain only. This account holds 1,000,000 test tokens.
+
+Open `http://localhost:8080/` in the same browser. Do not add `?testwallet=1`: that replaces MetaMask with a built-in test wallet.
+
+After you restart terminal 1, clear MetaMask's history for this account (Settings, Advanced, Clear activity tab data), or its transactions can hang.
+
+### 3.5 Test steps
+
+To move texts between the computer and the phone, scan the QR code where a scan button is shown, or copy and paste (a Mac and an iPhone on one Apple ID share a clipboard).
+
+The phone's **device address** has to reach the computer once. Send it to yourself, or read it from the QR code with any scanner.
+
+After each transaction, wait for the buttons to come back (up to about 25 s).
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | With MetaMask on another network, click **Connect wallet** and accept MetaMask's prompts | MetaMask switches to the local chain. The account shows as Locked. Note whether you had to click Connect twice |
+| 2 | On the phone, choose a passphrase (10 characters or more) and click **Create key** | The device address and its QR code |
+| 3 | In the console, enter the device address, and the guardian `0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b`. Click **Enroll with phone**. On the phone, scan or paste the request, compare the lines with the computer's, approve. Back in the console, scan or paste the response. Confirm in MetaMask | The state becomes Enrolled |
+| 4 | Send `1` token to `0xE11BA2b4D45Eaed5996Cd0823791E0C93114882d` with **Send with phone** | "Send done"; the nonce goes up by 1 |
+| 5 | Start a Send, **Reject** it on the phone, then **Cancel** in the console | No response and no transaction |
+| 6 | Start a Send, approve it on the phone, then reject it in MetaMask | "rejected in the wallet"; the nonce does not change |
+| 7 | Start a Send, then switch MetaMask to another account while the request is open | The request closes and the console asks you to connect again. Switch back and connect |
+| 8 | Propose a recovery as the guardian (command below), then click **Refresh state** | Recovering; **Veto** is enabled, **Execute** is not |
+| 9 | Click **Veto with wallet** | Enrolled again, 2 vetoes left |
+| 10 | **Disable with phone** | Locked |
+
+The command for step 8, run in terminal 3 (the key is the guardian's **public test key**). Set `TOKEN` there first, as in 3.2:
+
+```bash
+cast send "$TOKEN" "proposeRecovery(address,address)" 0xFFcf8FDEE72ac11b5c542428B35EEF5769C409f0 0x1111111111111111111111111111111111111111 --private-key 0x6370fd033278c143179d81c5526140625662b8daa446c22ee2d73db3707e620c --rpc-url http://127.0.0.1:8545
+```
+
+For steps 3 and 4, note whether the camera worked **in each direction**.
+
+### 3.6 Execute a recovery (do this last)
+
+This moves the chain's clock into the future, so the phone can sign nothing afterwards until you restart terminal 1.
+
+1. Enroll again (step 3), then propose a recovery (step 8).
+2. Move the clock past the wait:
+
+   ```bash
+   cast rpc evm_increaseTime 1500000 --rpc-url http://127.0.0.1:8545
+   ```
+
+3. Wait 5 seconds, click **Refresh state**, then **Execute with wallet**. The account's device becomes `0x1111111111111111111111111111111111111111`.
+
+The wait is 2 days at first and doubles with each veto, up to 16 days. The value above is more than 16 days.
+
+### 3.7 Clean up
+
+Stop terminals 1 and 2 with Ctrl-C. On the phone, delete the stored key. Remove the adb forward:
+
+```bash
+adb reverse --remove tcp:8081
+```
+
+## 4. Run the smoke test on Sepolia
+
+Do this after the local test passes. It needs the project's token on Sepolia.
+
+### 4.1 Accounts
+
+- Two **new** MetaMask accounts: the owner and the guardian. Get a little Sepolia ETH for each from a faucet.
+- Turn on test networks in MetaMask so that Sepolia is listed. The console does not add it.
+- **Never** import the project's deployer key or walkthrough phrase. You do not need them.
+
+### 4.2 The deployment record
+
+The build reads the token from a record. If `deployments/sepolia/TwoFactorToken.json` exists, use it:
+
+```bash
+RECORD=deployments/sepolia/TwoFactorToken.json
+```
+
+If it does not exist yet, ask the project owner for the token's address, name and symbol, and write a temporary record. Keep it in `artefacts/`, never in `deployments/`:
+
+```bash
+mkdir -p artefacts && cat > artefacts/smoke-record.json <<'EOF'
+{
+  "contract": "TwoFactorToken",
+  "network": "sepolia",
+  "chainId": 11155111,
+  "address": "0xPasteTheChecksummedTokenAddressHere",
+  "constructorArgs": { "name": "E202FA Token", "symbol": "E202FA" }
+}
+EOF
+```
+
+```bash
+RECORD=artefacts/smoke-record.json
+```
+
+The name must match the token's exactly, or every signature is refused.
+
+### 4.3 Build and serve
+
+```bash
+node apps/console/scripts/site.mjs --record "$RECORD" --out artefacts/smoke-sepolia/console
+```
+
+```bash
+(cd apps/mobile-poc && RECORD="../../$RECORD" node --input-type=module -e "
+import fs from 'node:fs';
+import { configFromRecord } from '../console/scripts/site.mjs';
+import { buildMobile } from './build.mjs';
+buildMobile('../../artefacts/smoke-sepolia/mobile-poc', configFromRecord(JSON.parse(fs.readFileSync(process.env.RECORD))));
+")
+```
+
+Stop the local test's servers first. Then, in two terminals:
+
+```bash
+python3 -m http.server 8080 --bind 127.0.0.1 --directory artefacts/smoke-sepolia/console
+```
+
+```bash
+python3 -m http.server 8081 --bind 127.0.0.1 --directory artefacts/smoke-sepolia/mobile-poc
+```
+
+Connect the phone as in 3.3, with the folder `artefacts/smoke-sepolia/mobile-poc`. If the phone page's address is the same as in the local test, the phone still has that test's key: delete it first, so that step 2 is tested again.
+
+### 4.4 Test steps
+
+Follow 3.5 with these changes:
+
+| Step | On Sepolia |
+|---|---|
+| 1 | The console asks to switch to Sepolia |
+| 3 | The guardian is your second account. MetaMask must show Sepolia and the token's address |
+| 4 | Send `0` tokens to any address: your account holds none, and 0 still tests both signatures and the transaction |
+| 8 | From the guardian account, on the token's page on `sepolia.etherscan.io`, use **Contract, Write Contract**, `proposeRecovery(account, newDevice)`, with your owner account and an unused address. This needs the contract to be verified |
+| Execute | Leave it out: it takes at least 2 days |
+
+A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed" or "failed", check MetaMask's activity before you try again.
+
+## 5. Report the results
+
+Report on [issue #143](https://github.com/alessio/SecureToken/issues/143), or open a `type:bug` issue for each failure.
+
+- Your operating system, phone, browser and MetaMask versions, and how you served the phone page.
+- The commit you tested (`git rev-parse HEAD`), and whether it was the local chain or Sepolia.
+- Pass or fail for each step. On Sepolia, the transaction hashes.
+- No screenshot that shows a key, a recovery phrase, a passphrase or an RPC URL.
+
+This guide builds the pages from your checkout. The release test in #143 runs the released bundle in `releases/v0.2.0-poc/`, which does not exist yet; a pass here does not replace it.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Phone says the deadline has passed or is too far away | The local chain's clock differs from the phone's. Run the `evm_setIntervalMining` command in 3.2. After 3.6, restart terminal 1. Check that the phone's clock is set automatically |
+| Phone page says it needs HTTPS or localhost | You opened it by a network address. Use `adb reverse` or HTTPS |
+| Phone page says it is not configured | You served `apps/mobile-poc/` itself. Serve the built folder under `artefacts/` |
+| Phone refuses the request (token or chain) | The phone page was built for another token. Rebuild it with the address from terminal 1, into an empty folder |
+| No scan button | That browser has no `BarcodeDetector`. Paste instead |
+| MetaMask transaction stays pending on the local chain | Clear the activity data (3.4) |
+| Build says the folder is not empty | Delete the folder under `artefacts/` and build again |
+| `npm run dev` cannot start `anvil` | Foundry is not on your `PATH`. Open a new terminal, then run `anvil --version` |
