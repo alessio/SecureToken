@@ -356,7 +356,7 @@ test('ensureChain switches, adds an unknown chain, and checks where the wallet e
     [{ unknown: nested }, [SWITCH, ADD, SWITCH]],
   ]) {
     const w = chainWallet(options);
-    await ensureChain(w, config);
+    assert.equal(await ensureChain(w, config), expected.includes(ADD), 'true when it added the chain');
     assert.deepEqual(w.log, expected);
   }
 

@@ -145,8 +145,8 @@
     },
     "poc-e2e": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 11, "pass": 11, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/poc.e2e.test.mjs # 11 tests",
+      "expect": {"exit": 0, "tests": 13, "pass": 13, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/poc.e2e.test.mjs # 13 tests",
       "source": "apps/console/test/poc.e2e.test.mjs",
       "note": "P3.D1 (#141)"
     },

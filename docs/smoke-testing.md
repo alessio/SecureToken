@@ -173,11 +173,7 @@ To move texts between the computer and the phone, scan the QR code where a scan 
 
 The phone's **device address** has to reach the computer once. Send it to yourself, or read it from the QR code with any scanner.
 
-**First connection.** Because of a console bug, current MetaMask (13.61.1) needs an extra step. Without it, step 3 fails with "The requested account and/or method has not been authorized by the user".
-
-1. With the imported account selected, and MetaMask on another network, click **Connect wallet** and accept the prompts. If the console asks you to connect again, click it again.
-2. In MetaMask, open the menu, then **Permissions**, then `localhost:8080`, and disconnect it with the icon at the top right.
-3. Click **Connect wallet** again. In the prompt, open the account list, tick both the imported account and your own account (step 7 needs both), save, and connect.
+**Connect both accounts.** In MetaMask's connect prompt, open the account list and tick both the imported account and your own account: step 7 needs both. MetaMask may prompt more than once.
 
 After each transaction, wait for the buttons to come back (up to about 25 s).
 
@@ -292,7 +288,7 @@ Select your owner account in MetaMask, then open `http://localhost:8082/`. Conne
 
 ### 4.4 Test steps
 
-Follow 3.5, but skip its **First connection** steps. Click **Connect wallet**, and tick both the owner and the guardian account in MetaMask's prompt (step 7 needs both). If the console asks you to connect again, click again. If a later step fails with "has not been authorized by the user", disconnect `localhost:8082` under MetaMask's **Permissions** and connect again.
+Follow 3.5. In MetaMask's connect prompt, tick both the owner and the guardian account (step 7 needs both).
 
 These are the other changes:
 
@@ -335,5 +331,6 @@ This guide builds the pages from your checkout. The release test in #143 runs th
 | Phone refuses the request (token or chain) | The phone page was built for another token. Rebuild it with the address from terminal 1, into an empty folder |
 | No scan button | That browser has no `BarcodeDetector`. Paste instead |
 | MetaMask transaction stays pending on the local chain | Clear the activity data (3.4) |
+| "the wallet has not authorized this account on this network" | Click **Connect wallet** again and accept the prompt |
 | Build says the folder is not empty | Delete the folder under `artefacts/` and build again |
 | `npm run dev` cannot start `anvil` | Foundry is not on your `PATH`. Open a new terminal, then run `anvil --version` |
