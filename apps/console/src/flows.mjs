@@ -80,10 +80,13 @@ function domainOf({ chainId, token, tokenMeta }) {
   return { name: tokenMeta.name ?? DOMAIN_NAME, version: '1', chainId, verifyingContract: getAddress(token) };
 }
 
+/** When it is safe to send again after an unclear error. Names the number: the page can already show the new nonce by then. */
+const nonceIsStill = (nonce) => `the nonce is still ${nonce}`;
+
 /** Sends from `account`, after checking that the wallet still has the chain and the account the flow started with. */
-async function send({ eip1193, chainId, token, account, gas, receiptTimeout }, data) {
+async function send({ eip1193, chainId, token, account, gas, receiptTimeout }, data, unsentIf) {
   await checkWallet(eip1193, { chainId, account });
-  return sendThroughWallet(eip1193, { from: account, to: token, data, gas, chainId, receiptTimeout });
+  return sendThroughWallet(eip1193, { from: account, to: token, data, gas, chainId, receiptTimeout, unsentIf });
 }
 
 /** One value of the token's state in the receipt's block, or in `blockNumber`. The wallet's `latest` can still be an older block. */
@@ -110,7 +113,7 @@ export async function enroll({ eip1193, chainId, token, tokenMeta, account, devi
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.enroll(device.address, request.message.guardian, request.message.backup, nonce, deadline, signature);
-  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data, nonceIsStill(nonce));
   const onChain = await readBack({ eip1193, token }, receipt, 'authenticatorOf', account);
   if (getAddress(onChain) !== getAddress(device.address)) throw new Error('enrollment did not take effect on chain');
   return { receipt, lines };
@@ -129,7 +132,7 @@ export async function secureTransfer({ eip1193, chainId, token, tokenMeta, accou
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.secureTransfer(getAddress(account), getAddress(to), amount, nonce, deadline, signature);
-  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data, nonceIsStill(nonce));
   // The block before, not the balance before the phone signed: someone else can pay the same recipient meanwhile.
   const before = await readBack({ eip1193, token }, receipt, 'balanceOf', to, receipt.blockNumber - 1);
   const after = await readBack({ eip1193, token }, receipt, 'balanceOf', to);
@@ -151,7 +154,7 @@ async function setAuthenticator({ eip1193, chainId, token, tokenMeta, account, d
   };
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.setAuthenticator(getAddress(account), newAuthenticator, nonce, deadline, signature);
-  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data, nonceIsStill(nonce));
   const onChain = await readBack({ eip1193, token }, receipt, 'authenticatorOf', account);
   if (onChain !== newAuthenticator) throw new Error(failure);
   return { receipt, lines };
@@ -188,7 +191,8 @@ export function executeProblem({ pending, blockTime }) {
 async function recoveryCall({ eip1193, chainId, token, account, gas, receiptTimeout }, problemOf, encodeCall) {
   const problem = problemOf(await accountState(eip1193, token, account));
   if (problem) throw new Error(problem);
-  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, encodeCall(getAddress(account)));
+  const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, encodeCall(getAddress(account)),
+    'the recovery is still pending');   // the nonce does not change here
   return { receipt };
 }
 

@@ -31,7 +31,7 @@ npm run dev           # starts a local chain (127.0.0.1:8545), deploys the token
 
 Every phone flow checks the phone's response before the wallet sends a transaction. A response signed by a different key, or for a different amount, is refused and nothing is sent. So is a signature in a form that the token does not take. Every flow also checks, just before sending, that the wallet is still on the same chain and still shares the same account. It names the chain in the transaction too, but MetaMask may ignore that, so check the network it shows before you confirm.
 
-After sending, the console waits up to 5 minutes for the transaction to be mined. If it is not mined by then, or if the wallet's answers cannot be read (this takes at most 10 seconds), the console says that the transaction was *sent, not yet confirmed*, and shows its hash. Look the hash up before you send again: the transaction may still succeed. If the wallet reports an error instead of a hash, the transaction may still go out too: check the wallet's activity first.
+After sending, the console waits up to 5 minutes for the transaction to be mined. If it is not mined by then, or if the wallet's answers cannot be read (this takes at most 10 seconds), the console says that the transaction was *sent, not yet confirmed*, and shows its hash. Look the hash up before you send again: the transaction may still succeed. If the wallet reports an error instead of a hash, the transaction may still go out too, and MetaMask can list it as failed even then. The console's message says how to find out: do that before you send again.
 
 Once the transaction is mined, the buttons stay disabled until the wallet's latest block has caught up with it. This usually takes a second or two, and about 25 seconds at most.
 
@@ -62,7 +62,7 @@ Sepolia must be enabled in MetaMask (show test networks). The console does not a
 ## Tests
 
 ```bash
-npm test          # 42 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
+npm test          # 43 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
 npm run e2e       # browser end-to-end: headless Chromium drives the console and the phone pages
 ```
 

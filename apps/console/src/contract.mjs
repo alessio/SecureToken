@@ -149,10 +149,11 @@ async function readReceipt(eip1193, hash) {
 /**
  * Sends a transaction through the wallet and waits for the receipt: { hash, status, blockNumber }.
  * Names `chainId` in it, but a wallet may ignore that: MetaMask does not always refuse another chain.
- * Throws the wallet's own error if it refused, an error that says to check the wallet's activity if it failed in another way,
+ * Throws the wallet's own error if it refused, if it failed in another way an error
+ * that says to send again only if `unsentIf` holds (MetaMask can list a transaction as failed although it went out, #137),
  * an error if the transaction reverted, and UnconfirmedTransaction if it is not mined after `receiptTimeout` ms or the receipt cannot be read.
  */
-export async function sendThroughWallet(eip1193, { from, to, data, gas, chainId, receiptTimeout = RECEIPT_TIMEOUT }) {
+export async function sendThroughWallet(eip1193, { from, to, data, gas, chainId, receiptTimeout = RECEIPT_TIMEOUT, unsentIf = 'it is not on the chain' }) {
   const tx = { from, to, data, chainId: '0x' + BigInt(chainId).toString(16) };
   if (gas !== undefined) tx.gas = '0x' + BigInt(gas).toString(16);
   let hash;
@@ -161,7 +162,8 @@ export async function sendThroughWallet(eip1193, { from, to, data, gas, chainId,
   } catch (error) {
     if (REFUSED.includes(error?.code)) throw error;
     const reason = String(error?.message ?? error).replace(/\.$/, '');
-    throw new Error(`${reason}. The transaction may still go out: check the wallet's activity before you send again`, { cause: error });
+    throw new Error(`${reason}. The transaction may still go out, even if the wallet shows it as failed: `
+      + `wait a minute, refresh the state, and send again only if ${unsentIf}`, { cause: error });
   }
   const end = Date.now() + receiptTimeout;
   for (;;) {

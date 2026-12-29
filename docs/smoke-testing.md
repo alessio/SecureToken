@@ -300,7 +300,7 @@ These are the other changes:
 | 8 | From the guardian account, on the token's page on `sepolia.etherscan.io`, use **Contract, Write Contract**, `proposeRecovery(account, newDevice)`, with your owner account and an unused address. This needs the contract to be verified. Then switch MetaMask back to the owner account and click **Connect wallet** |
 | Execute | Leave it out: it takes at least 2 days |
 
-A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed" or "failed", check MetaMask's activity before you try again.
+A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed", check MetaMask's activity before you try again. If it says that the transaction may still go out, do what that message says instead: MetaMask can list a transaction as failed although it went through.
 
 ### 4.5 Clean up
 
