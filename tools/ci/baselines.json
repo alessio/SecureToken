@@ -71,8 +71,8 @@
     },
     "console": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 39, "pass": 39, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "npm test # 39 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
+      "expect": {"exit": 0, "tests": 42, "pass": 42, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 42 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
       "source": "apps/console/README.md",
       "note": "canonical token"
     },
@@ -110,8 +110,8 @@
     },
     "console-contract": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 19, "pass": 19, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/contract.test.mjs # 19 tests",
+      "expect": {"exit": 0, "tests": 20, "pass": 20, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/contract.test.mjs # 20 tests",
       "source": "apps/console/test/contract.test.mjs",
       "note": "P3.0 (#122)"
     },
@@ -145,8 +145,8 @@
     },
     "poc-e2e": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 15, "pass": 15, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/poc.e2e.test.mjs # 15 tests",
+      "expect": {"exit": 0, "tests": 18, "pass": 18, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/poc.e2e.test.mjs # 18 tests",
       "source": "apps/console/test/poc.e2e.test.mjs",
       "note": "P3.D1 (#141)"
     },

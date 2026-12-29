@@ -188,7 +188,11 @@ function fakeWallet({ rpcUrl, account, chainId, unknownChain, permitted }) {
     justAdded: false,
     asked: 0,            // every wallet_requestPermissions
     rejectNext: false,   // the user rejects the next one
-    grantOnly: null,     // the next one permits only this chain, and the wallet moves there (#151)
+    grantOnly: null,     // the next one that names no chain permits only this chain, and the wallet moves there (#151)
+    ignoresNames: false, // it does not read the chain that a permission request names
+    rejectSwitch: false, // the user rejects the next network prompt
+    eventDelay: 200,     // ms from the answer to a switch to its chainChanged, as measured in MetaMask 13.61.1 (#137)
+    chainEvents: 0,      // chainChanged events of switches that have arrived
     sent: [],        // every eth_sendTransaction
     switches: [],    // every wallet_switchEthereumChain
     emit(name, value) {
@@ -203,6 +207,12 @@ function fakeWallet({ rpcUrl, account, chainId, unknownChain, permitted }) {
         if (wallet.rejectNext) {
           wallet.rejectNext = false;
           throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+        }
+        const named = wallet.ignoresNames ? undefined
+          : params[0]['endowment:permitted-chains']?.caveats.find((c) => c.type === 'restrictNetworkSwitching')?.value.map(Number);
+        if (named) {
+          wallet.permitted = new Set(named);
+          return [{ parentCapability: 'eth_accounts' }, { parentCapability: 'endowment:permitted-chains' }];
         }
         if (wallet.grantOnly !== null) {
           wallet.chainId = wallet.grantOnly;
@@ -222,10 +232,17 @@ function fakeWallet({ rpcUrl, account, chainId, unknownChain, permitted }) {
       if (method === 'eth_chainId') return '0x' + wallet.chainId.toString(16);
       if (method === 'wallet_switchEthereumChain') {
         wallet.switches.push(params[0].chainId);
+        if (wallet.rejectSwitch) {
+          wallet.rejectSwitch = false;
+          throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+        }
         if (wallet.unknown) throw Object.assign(new Error('Unrecognized chain ID'), { code: 4902 });
         if (wallet.permitted.size && !wallet.justAdded) wallet.permitted.add(Number(params[0].chainId));
         wallet.chainId = Number(params[0].chainId);
-        wallet.emit('chainChanged', params[0].chainId);
+        setTimeout(() => {
+          wallet.emit('chainChanged', params[0].chainId);
+          wallet.chainEvents += 1;
+        }, wallet.eventDelay);
         return null;
       }
       if (method === 'eth_getCode' && wallet.noCode) return '0x';
