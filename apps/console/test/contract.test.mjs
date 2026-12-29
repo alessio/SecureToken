@@ -408,3 +408,15 @@ test('sendThroughWallet names the chain, and anvil refuses another one', async (
   assert.equal(sent.length, 1);
   assert.equal(await count(), before);
 });
+
+test('an error from the wallet says that the transaction may still go out, unless the wallet refused it', async () => {
+  const failing = (error) => ({ request: async () => { throw error; } });
+  for (const code of [4001, 4100]) {
+    const refusal = Object.assign(new Error('no'), { code });
+    await assert.rejects(sendFrom(failing(refusal)), (e) => e === refusal);
+  }
+  for (const error of [Object.assign(new Error('Request timed out.'), { code: -32603 }), new Error('Request timed out'), 'Request timed out']) {
+    await assert.rejects(sendFrom(failing(error)), (e) => e instanceof Error && e.cause === error
+      && e.message === "Request timed out. The transaction may still go out, even if the wallet shows it as failed: wait a minute, refresh the state, and send again only if it is not on the chain");
+  }
+});

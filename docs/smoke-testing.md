@@ -179,7 +179,7 @@ After each transaction, wait for the buttons to come back (up to about 25 s).
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | With MetaMask on another network, click **Connect wallet** and accept MetaMask's prompts | MetaMask switches to the local chain. The account shows as Locked. Note whether you had to click Connect twice |
+| 1 | With MetaMask on another network, click **Connect wallet** and accept MetaMask's prompts | MetaMask switches to the local chain. The account shows as Locked. One click is enough: report it if you needed two |
 | 2 | On the phone, choose a passphrase (10 characters or more) and click **Create key** | The device address and its QR code |
 | 3 | In the console, enter the device address, and the guardian `0x22d491Bde2303f2f43325b2108D26f1eAbA1e32b`. Click **Enroll with phone**. On the phone, scan or paste the request, compare the lines with the computer's, approve. Back in the console, scan or paste the response. Confirm in MetaMask | The state becomes Enrolled |
 | 4 | Send `1` token to `0xE11BA2b4D45Eaed5996Cd0823791E0C93114882d` with **Send with phone** | "Send done"; the nonce goes up by 1 |
@@ -300,7 +300,7 @@ These are the other changes:
 | 8 | From the guardian account, on the token's page on `sepolia.etherscan.io`, use **Contract, Write Contract**, `proposeRecovery(account, newDevice)`, with your owner account and an unused address. This needs the contract to be verified. Then switch MetaMask back to the owner account and click **Connect wallet** |
 | Execute | Leave it out: it takes at least 2 days |
 
-A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed" or "failed", check MetaMask's activity before you try again.
+A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed", check MetaMask's activity before you try again. If it says that the transaction may still go out, do what that message says instead: MetaMask can list a transaction as failed although it went through.
 
 ### 4.5 Clean up
 
@@ -331,6 +331,6 @@ This guide builds the pages from your checkout. The release test in #143 runs th
 | Phone refuses the request (token or chain) | The phone page was built for another token. Rebuild it with the address from terminal 1, into an empty folder |
 | No scan button | That browser has no `BarcodeDetector`. Paste instead |
 | MetaMask transaction stays pending on the local chain | Clear the activity data (3.4) |
-| "the wallet has not authorized this account on this network" | Click **Connect wallet** again and accept the prompt |
+| "the wallet has not authorized this account on this network" | Click **Connect wallet** again and accept each prompt |
 | Build says the folder is not empty | Delete the folder under `artefacts/` and build again |
 | `npm run dev` cannot start `anvil` | Foundry is not on your `PATH`. Open a new terminal, then run `anvil --version` |

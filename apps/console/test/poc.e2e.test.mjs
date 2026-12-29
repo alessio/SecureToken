@@ -230,19 +230,53 @@ test('console: a send the wallet has not authorized is allowed after connecting 
   await signedAction(env, page, phone, 'enroll', 'Enroll');
 });
 
-test('console: a new permission that leaves out its chain still ends on its chain', LIMIT, async () => {
-  const phone = await openPhone(env);
+/** An open console whose last send the wallet refused with code 4100. Its next Connect asks for the permission again. */
+async function refusedConsole(phone) {
   const page = await openConsole(env, { permitted: [1] });
   await connect(page);
   await setValue(page, '#device', phone.address);
   await review(env, phone, await startRequest(page, 'enroll'));
   await submitResponse(page, await approve(phone));
   await statusMatches(page, /^Enroll failed: .*not authorized/);
-  await page.evaluate(() => { window.__wallet.grantOnly = 1; });
-  await page.click('#connect');
-  await statusMatches(page, /^(Connected\.|.*chain)/);
-  assert.match(await text(page, '#status'), /^Connected\./);
+  await page.evaluate(() => { window.__wallet.grantOnly = 1; });   // MetaMask itself is on chain 1
+  return page;
+}
+
+test('console: the new permission names its chain, so the wallet stays there', LIMIT, async () => {
+  const phone = await openPhone(env);
+  const page = await refusedConsole(phone);
+  await connect(page);
+  assert.deepEqual(await page.evaluate(() => window.__wallet.switches), [], 'no network prompt');
   await signedAction(env, page, phone, 'enroll', 'Enroll');
+});
+
+test('console: a new permission that leaves out its chain still ends on its chain', LIMIT, async () => {
+  const phone = await openPhone(env);
+  for (const reject of [false, true]) {   // the user rejects the network prompt that follows, or not
+    const before = await env.provider.send('evm_snapshot', []);
+    const page = await refusedConsole(phone);
+    await page.evaluate((rejectSwitch) => { Object.assign(window.__wallet, { ignoresNames: true, rejectSwitch }); }, reject);
+    if (reject) {
+      await page.click('#connect');
+      await statusMatches(page, /^rejected in the wallet/);
+      assert.equal(await text(page, '#wallet'), 'not connected');
+    }
+    await page.click('#connect');
+    await statusMatches(page, /^(Connected\.|.*chain)/);
+    assert.match(await text(page, '#status'), /^Connected\./);
+    await signedAction(env, page, phone, 'enroll', 'Enroll');
+    await env.provider.send('evm_revert', [before]);
+  }
+});
+
+test('console: a late event for its own switch does not drop the wallet', LIMIT, async () => {
+  const page = await openConsole(env, { chainId: 1 });
+  await page.evaluate(() => { window.__wallet.eventDelay = 1500; });
+  await connect(page);
+  assert.equal(await page.evaluate(() => window.__wallet.chainEvents), 0, 'connected before the event');
+  await until(page, () => window.__wallet.chainEvents === 1);
+  assert.match(await text(page, '#status'), /^Connected\./);
+  assert.match(await text(page, '#wallet'), new RegExp(env.chain.owner));
 });
 
 test('console: a rejected permission is asked for again, and a granted one is not', LIMIT, async () => {
@@ -370,4 +404,25 @@ test('console: veto, then execute a second recovery, and the new phone signs a s
   await setValue(page, '#amount', '2.5');
   await signedAction(env, page, second, 'send', 'Send');
   assert.equal(await env.token.balanceOf(RECIPIENT), AMOUNT);
+});
+
+test('console: Execute does not install a device that the page has not shown', LIMIT, async () => {
+  const phone = await openPhone(env);
+  const [shownDevice, laterDevice] = [env.chain.accounts[3], env.chain.accounts[0]];
+  const page = await enrolledConsole(env, phone, { guardian });
+  await advanceTime(env, await propose(shownDevice) - await chainTime(env) + 1);
+  await refreshState(page);
+  assert.equal(await disabled(page, 'execute'), false);
+
+  // Elsewhere, the owner vetoes it and the guardian proposes another device. The page stays open without a refresh.
+  const owner = await env.provider.getSigner(env.chain.owner);
+  await (await env.token.connect(owner).cancelRecovery(env.chain.owner)).wait();
+  await advanceTime(env, await propose(laterDevice) - await chainTime(env) + 1);
+  const sent = await sentCount(page);
+  await page.click('#execute');
+  await statusMatches(page, OUTCOME);
+  assert.match(await text(page, '#status'), new RegExp(`^Execute failed: the pending device is now ${getAddress(laterDevice)}, not ${getAddress(shownDevice)}`));
+  assert.equal(await sentCount(page), sent);
+  assert.equal(await authenticatorOf(), phone.address);
+  assert.match(await text(page, '#state'), new RegExp(getAddress(laterDevice)), 'the page now shows it');
 });
