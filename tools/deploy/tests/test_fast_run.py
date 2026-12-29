@@ -94,12 +94,23 @@ class TestFastRun(unittest.TestCase):
         every = text[text.index("**Every fast run**"):]
         self.assertLess(every.index("cast balance "), every.index("forge script script/DeployFast.s.sol"))
         self.assertIn("press Ctrl-C", every)
-        self.assertIn("`--start-fresh`", every)
+        # The other way round can pay for two tokens: the stopped run's deployment may have been mined.
+        self.assertLess(every.index("with `--resume` added"), every.index("`--start-fresh`"))
 
-    def test_verification_is_for_the_fast_token(self):
-        found = [c for c in commands() if c.startswith("forge verify-contract ")]
-        self.assertEqual(len(found), 1)
-        self.assertIn('"$TOKEN_ADDRESS" script/fast/FastRecoveryToken.sol:FastRecoveryToken --chain sepolia ', found[0])
+    def test_verification_is_release_step_7_for_the_fast_token(self):
+        release = [line.strip() for line in README.read_text(encoding="utf-8").splitlines()
+                   if line.strip().startswith("forge verify-contract <address> ")]
+        self.assertEqual(len(release), 1)
+        self.assertEqual([c for c in commands() if c.startswith("forge verify-contract ")], [
+            release[0].replace("<address>", '"$TOKEN_ADDRESS"').replace(
+                "src/TwoFactorToken.sol:TwoFactorToken", "script/fast/FastRecoveryToken.sol:FastRecoveryToken")])
+
+    def test_the_smoke_test_names_the_steps_that_the_owner_runs_for_it(self):
+        every = "\n".join(section()).split("**Every fast run**")[1]
+        steps = [re.findall(r"(?m)^(\d+)\. ", every[:every.index(command)])[-1] for command in
+                 ("forge script script/DeployFast.s.sol", "forge verify-contract ", "rm -rf cache/DeployFast.s.sol")]
+        guide = (ROOT / "docs" / "smoke-testing.md").read_text(encoding="utf-8")
+        self.assertIn('"Sepolia: a fast run", steps {}, {} and {})'.format(*steps), guide)
 
     def test_values_fit_the_script(self):
         text = "\n".join(section())

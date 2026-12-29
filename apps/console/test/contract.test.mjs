@@ -337,7 +337,9 @@ test('the command line builds for a fast token, and never mixes it with a record
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /name: must start with "TEST "/);
   for (const args of [fast, [...fast.slice(0, 4), ...never], [...fast.slice(0, 2), ...fast.slice(4), ...never], [...fast.slice(2), ...never],
-    ['--record', record, ...fast, ...never], ['--record', record, '--name', FAST.name, ...never]]) {
+    ['--record', record, ...fast, ...never], ['--record', record, '--name', FAST.name, ...never],
+    // An unset shell variable gives an empty option: never the other kind of site.
+    ['--record', record, '--fast-token', '', ...never], [...fast, '--record', '', ...never]]) {
     assert.equal(run(...args).status, 2, args.join(' '));
   }
   assert.equal(fs.existsSync(out('never')), false);
