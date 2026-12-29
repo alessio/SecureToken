@@ -36,7 +36,7 @@ The contract `contracts/src/TwoFactorToken.sol` already implements the Stage 1 s
 
 | Run | When | Token | Record |
 |---|---|---|---|
-| **Fork rehearsal** | After a change to a script, or before a release run. Nothing is broadcast | The real one, on a local fork. Not in the release checkout between its steps 6 and 12: it would write over that run's files and `checks-waiting.log` | None |
+| **Fork rehearsal** | After a change to a script, or before a release run. Nothing is broadcast | The real one, on a local fork. Not in the release checkout from its step 6 until its evidence is committed: it would write over that run's files and `checks-waiting.log` | None |
 | **Fast run** | Repeated runs on Sepolia: a wait of about 20 minutes | `FastRecoveryToken` | None |
 | **Release run** | Once for each change of the contract's bytecode: a wait of at least 4 days | `TwoFactorToken` | `deployments/sepolia/` and `releases/` |
 

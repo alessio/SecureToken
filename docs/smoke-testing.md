@@ -298,7 +298,7 @@ These are the other changes:
 | 3 | The guardian is your second account. MetaMask must show Sepolia and the token's address |
 | 4 | Send `0` tokens to any address: your account holds none, and 0 still tests both signatures and the transaction |
 | 8 | From the guardian account, on the token's page on `sepolia.etherscan.io`, use **Contract, Write Contract**, `proposeRecovery(account, newDevice)`, with your owner account and an unused address. This needs the contract to be verified. Then switch MetaMask back to the owner account and click **Connect wallet** |
-| Execute | Leave it out: it takes at least 2 days |
+| Execute | Leave it out: it takes at least 2 days. To try it in minutes, do 4.6 afterwards |
 
 A transaction can take longer than on the local chain. If the console says "sent, not yet confirmed", check MetaMask's activity before you try again. If it says that the transaction may still go out, do what that message says instead: MetaMask can list a transaction as failed although it went through.
 
@@ -310,12 +310,63 @@ Stop both servers with Ctrl-C. On the phone, click **Lock**, then **Delete store
 adb reverse --remove tcp:8083
 ```
 
+### 4.6 Optional: try Execute on Sepolia
+
+A recovery on the project's token takes at least 2 days. A **fast test token** is a testnet-only copy whose wait is minutes. It is a different contract, so a pass here does not replace 4.4.
+
+**Ask the project owner** for a fast token that is verified on Etherscan (`contracts/script/README.md`, "Sepolia: a fast run", steps 1 and 6), and for its address, name, symbol and recovery delay. Set the first three, from the repository root:
+
+```bash
+export FAST_TOKEN=0xPasteTheChecksummedTokenAddressHere
+export FAST_NAME='TEST My Token'
+export FAST_SYMBOL=TST
+```
+
+Build both pages into new folders:
+
+```bash
+node apps/console/scripts/site.mjs --fast-token "$FAST_TOKEN" --name "$FAST_NAME" --symbol "$FAST_SYMBOL" --out artefacts/smoke-fast/console
+```
+
+```bash
+(cd apps/mobile-poc && node --input-type=module -e "
+import { configFromFastToken } from '../console/scripts/site.mjs';
+import { buildMobile } from './build.mjs';
+const { FAST_TOKEN: address, FAST_NAME: name, FAST_SYMBOL: symbol } = process.env;
+buildMobile('../../artefacts/smoke-fast/mobile-poc', configFromFastToken({ address, name, symbol }));
+")
+```
+
+Serve them on ports of their own, in two terminals:
+
+```bash
+python3 -m http.server 8084 --bind 127.0.0.1 --directory artefacts/smoke-fast/console
+```
+
+```bash
+python3 -m http.server 8085 --bind 127.0.0.1 --directory artefacts/smoke-fast/mobile-poc
+```
+
+Use the owner and guardian accounts from 4.1. Select the owner account in MetaMask, then open `http://localhost:8084/`. Connect the phone as in 3.3, with port 8085 and the folder `artefacts/smoke-fast/mobile-poc`. For an iPhone, host the folder at a new address.
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Open the console | Under the title: "Fast test token. Its recovery delay is minutes, not days." |
+| 2 | Click **Connect wallet**, create a key on the phone, and enroll with your second account as the guardian (steps 1 to 3 of 3.5) | Enrolled |
+| 3 | From the guardian account, propose a recovery to an unused address on `sepolia.etherscan.io` (step 8 of 4.4). Use the **fast** token's page. Then switch MetaMask back to the owner account and click **Connect wallet** | Recovering. **Execute** is not enabled, and **Pending device** shows the time from which it can execute |
+| 4 | After that time, click **Refresh state** until **Execute with wallet** is enabled. With a delay of 600 seconds, this is about 10 minutes after the proposal | **Execute** is enabled |
+| 5 | Click **Execute with wallet** and confirm in MetaMask | Enrolled. **Device** is the address from step 3 |
+
+The account's device on this token is now an address without a key, so it cannot send this token any more. For another try, use new accounts or ask for a new fast token. Do not click **Veto** if you want the short wait: each veto doubles the next one.
+
+Clean up as in 4.5, with port 8085.
+
 ## 5. Report the results
 
 Report on [issue #143](https://github.com/alessio/SecureToken/issues/143), or open a `type:bug` issue for each failure.
 
 - Your operating system, phone, browser and MetaMask versions, and how you served the phone page.
-- The commit you tested (`git rev-parse HEAD`), and whether it was the local chain or Sepolia.
+- The commit you tested (`git rev-parse HEAD`), and whether it was the local chain, Sepolia or a fast token on Sepolia.
 - Pass or fail for each step. On Sepolia, the transaction hashes.
 - No screenshot that shows a key, a recovery phrase, a passphrase or an RPC URL.
 

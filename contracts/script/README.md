@@ -319,7 +319,7 @@ A fast run is the whole walkthrough and every check on Sepolia in under an hour,
 
 | Run | When | Token | Record |
 |---|---|---|---|
-| **Fork rehearsal** | After a change to a script, or before a release run. Nothing is broadcast | The real one, on a local fork (release step 5). Not in the release checkout between its steps 6 and 12: it would write over that run's files and `checks-waiting.log` | None |
+| **Fork rehearsal** | After a change to a script, or before a release run. Nothing is broadcast | The real one, on a local fork (release step 5). Not in the release checkout from its step 6 until its evidence is committed: it would write over that run's files and `checks-waiting.log` | None |
 | **Fast run** | Repeated runs on Sepolia: a wait of about 20 minutes | `FastRecoveryToken` | None |
 | **Release run** | Once for each change of the contract's bytecode: a wait of at least 4 days | `TwoFactorToken` (the 13 steps above) | `deployments/sepolia/` and `releases/` |
 
@@ -340,7 +340,7 @@ A fast run is never release evidence: do not copy its files or its address to `d
    - `RECOVERY_DELAY=600`: 10 minutes, so the wait is 20 minutes. The limits are 300 and 3600.
    - `WALKTHROUGH_MNEMONIC`: its own phrase, never the release run's. You can keep it for later fast runs, because each run has a new token. The test accounts then keep their gas money too.
 
-   The first fast run sends 0.03 Sepolia ETH to the three test accounts. Later runs with the same phrase top up only an account that runs low. A whole run uses about 32 million gas, nearly all of it for the deployment. `cast balance "$HOLDER_ADDRESS" --ether --rpc-url "$SEPOLIA_RPC_URL"` shows what the deployer has. The deploy command below prints `Estimated amount required` before it asks for the keystore password, and sends nothing until you type it. Type it only if the deployer has at least 0.05 ETH more than that amount: the test accounts, and a release run that is still waiting, need the rest. Otherwise press Ctrl-C and fund the deployer first.
+   The first fast run sends 0.03 Sepolia ETH to the three test accounts. Later runs with the same phrase top up only an account that runs low. A whole run uses about 32 million gas, nearly all of it for the deployment.
 
 Release step 3 ("Never do this") applies to every command here.
 
@@ -348,11 +348,11 @@ Release step 3 ("Never do this") applies to every command here.
 
 Run these in the terminal where that `.env` is loaded, from `SecureToken-fast/contracts`. Never let a fast command and a release command send at the same time: they share the deployer's nonces, so either one can stop part-way.
 
-1. **Deploy a new fast token:**
+1. **Check the deployer's balance, then deploy a new fast token.** `cast balance "$HOLDER_ADDRESS" --ether --rpc-url "$SEPOLIA_RPC_URL"` shows the balance. The deploy command prints `Estimated amount required` before it asks for the keystore password, and sends nothing until you type it. Type it only if the deployer has at least 0.05 ETH more than that amount: the test accounts, and a release run that is still waiting, need the rest. Otherwise press Ctrl-C and fund the deployer first.
    ```sh
    forge script script/DeployFast.s.sol:DeployFast --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
    ```
-   Expect `token: contract FastRecoveryToken <address>` under `== Return ==`, and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. If this step stopped, or the deployer had too little ETH, forge refuses the next try with "previous broadcast has unfinished operations". Then run the same command with `--resume` added: it sends the deployment only if it was not sent yet, and the address is the one that the stopped run printed. Put that address in the shell:
+   Expect `token: contract FastRecoveryToken <address>` under `== Return ==`, and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. If this step stopped, or the deployer had too little ETH, forge refuses the next try with "previous broadcast has unfinished operations". Then run the same command with `--resume` added: it sends the deployment only if it was not sent yet, and the address is the one that the stopped run printed. If `--resume` fails because the gas price has risen, run the command with `--start-fresh` instead, and take the address that it prints. Put that address in the shell:
    ```sh
    export TOKEN_ADDRESS=<address>
    ```
@@ -372,7 +372,12 @@ Run these in the terminal where that `.env` is loaded, from `SecureToken-fast/co
    ```
    It prints `wait until <unix> (<UTC>)`. Do not use forge's `resume after`: it can be minutes early. If the walkthrough stopped part-way, pass every run file of this token, as release step 8 says. The folder also holds the files of your earlier fast runs, and the tool refuses those.
 5. **After that time, finish the walkthrough:** run step 2's command again. Expect `status: string "complete"`. Then run step 3's command again. Expect `revoked-device` in place of `early-execute`.
-6. **Delete forge's cache for Sepolia**, which holds the RPC URL:
+6. **Only for the smoke test in `docs/smoke-testing.md` (4.6): verify the token on Etherscan**, so that the tester can call it there. `ETHERSCAN_API_KEY` comes from the environment, as in release step 7:
+   ```sh
+   forge verify-contract "$TOKEN_ADDRESS" script/fast/FastRecoveryToken.sol:FastRecoveryToken --chain sepolia --constructor-args "$(cast abi-encode 'constructor(string,string,uint256,uint256)' "$TOKEN_NAME" "$TOKEN_SYMBOL" "$TOKEN_SUPPLY" "$RECOVERY_DELAY")" --watch
+   ```
+   Steps 2 to 5 are not needed for the smoke test: it uses accounts of its own.
+7. **Delete forge's cache for Sepolia**, which holds the RPC URL:
    ```sh
    rm -rf cache/DeployFast.s.sol/11155111 cache/Walkthrough.s.sol/11155111 cache/Checks.s.sol/11155111
    ```

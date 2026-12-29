@@ -308,10 +308,10 @@ test('only the site of a fast token says so; a site from a record has the page u
 
   const dir = buildSite(tmp(), site.configFromFastToken(FAST), { fastToken: true });
   const page = pageOf(dir);
-  const notice = page.match(/<p class="warn" id="fast-token">.*<\/p>\n/)[0];
+  const notice = page.match(/  <p class="warn" id="fast-token">.*<\/p>\n/)[0];
   assert.match(notice, /Fast test token/);
   assert.match(notice, /minutes, not days/);
-  assert.equal(page.replace(notice, '').replace(/ +(?=\n)/g, ''), source, 'nothing else changes');
+  assert.equal(page.replace(notice, ''), source, 'nothing else changes');
   assert.ok(page.indexOf(notice) < page.indexOf('<fieldset>'), 'above the first control');
   assert.deepEqual(filesIn(dir), filesIn(recorded));
   assert.throws(() => buildSite(dir, localChain(), { fastToken: true }), /fastToken/);

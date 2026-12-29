@@ -14,6 +14,8 @@ const GAS = 900000n;
 const LOCAL_CHAIN_IDS = [1337, 31337];
 const NETWORKS = { sepolia: { chainId: 11155111, chainName: 'Sepolia' } };
 const LOCAL_ONLY = ['test-wallet.mjs', 'phone.html', 'phone.mjs'];   // they hold or use public test keys
+const RESEARCH = '  <p class="warn"><strong>Research code, not audited, testnet only.</strong></p>\n';   // in index.html
+const FAST_NOTICE = '  <p class="warn" id="fast-token"><strong>Fast test token.</strong> Its recovery delay is minutes, not days. Use it for tests only.</p>\n';
 const NOT_SERVED = ['build.mjs', 'serve.mjs', 'vendor'];             // vendor/ is copied on its own
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,6 +34,9 @@ function isChecksummed(value) {
 const needAddress = (value, field) =>
   need(isChecksummed(value) && value !== ZeroAddress, field, 'must be a non-zero EIP-55 address');
 
+const needText = (value, field) =>
+  need(typeof value === 'string' && /^[\x20-\x7e]{1,64}$/.test(value), field, 'must be 1 to 64 printable ASCII characters');
+
 /** The frozen CONFIG shape (#122), in one place. */
 function config({ chainId, chainName, rpcUrl, owner, token, name, symbol }) {
   return { chainId, chainName, rpcUrl, owner, token, tokenMeta: { name, symbol, decimals: DECIMALS }, gas: GAS };
@@ -48,11 +53,21 @@ export function configFromRecord(record) {
   needAddress(address, 'address');
   need(isObject(constructorArgs), 'constructorArgs', 'must be an object');
   const { name, symbol } = constructorArgs;
-  for (const [field, value] of [['name', name], ['symbol', symbol]]) {
-    need(typeof value === 'string' && /^[\x20-\x7e]{1,64}$/.test(value),
-      `constructorArgs.${field}`, 'must be 1 to 64 printable ASCII characters');
-  }
+  needText(name, 'constructorArgs.name');
+  needText(symbol, 'constructorArgs.symbol');
   return config({ chainId, chainName, rpcUrl: null, owner: null, token: address, name, symbol });
+}
+
+/**
+ * CONFIG for a testnet-only fast token on Sepolia (contracts/script/DeployFast.s.sol), which has no record.
+ * Throws an Error naming a bad field. Build its site with `{ fastToken: true }`.
+ */
+export function configFromFastToken({ address, name, symbol }) {
+  needAddress(address, 'address');
+  needText(name, 'name');
+  need(name.startsWith('TEST ') && name.length > 5, 'name', 'must start with "TEST ", as every fast token does');
+  needText(symbol, 'symbol');
+  return config({ ...NETWORKS.sepolia, rpcUrl: null, owner: null, token: address, name, symbol });
 }
 
 /** CONFIG for a local test chain, from startLocalChain()'s result. */
@@ -91,10 +106,14 @@ export const CONFIG = {
 /**
  * Copies web/ and its vendored dependencies (build them first with `npm run web:build`) into outDir,
  * replacing it. `deployment` is a local chain (startLocalChain()'s result) or a ready CONFIG.
+ * With `fastToken`, the page says that the token is a fast test token.
  */
-export function buildSite(outDir, deployment) {
+export function buildSite(outDir, deployment, { fastToken = false } = {}) {
   const ready = 'tokenMeta' in deployment ? deployment : configFromLocal(deployment);
   const text = configText(ready);                     // refuse before anything is deleted
+  need(!fastToken || !LOCAL_CHAIN_IDS.includes(ready.chainId), 'fastToken', 'is only for a public test chain');
+  const page = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
+  need(!fastToken || page.split(RESEARCH).length === 2, 'web/index.html', 'has no place for the notice');
   need(fs.existsSync(path.join(webDir, 'vendor')), 'web/vendor', 'is missing: run npm run web:build');
   const skip = LOCAL_CHAIN_IDS.includes(ready.chainId) ? NOT_SERVED : [...NOT_SERVED, ...LOCAL_ONLY];
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -105,6 +124,7 @@ export function buildSite(outDir, deployment) {
   }
   fs.cpSync(path.join(webDir, 'vendor'), path.join(outDir, 'vendor'), { recursive: true });
   fs.writeFileSync(path.join(outDir, 'config.js'), text);
+  if (fastToken) fs.writeFileSync(path.join(outDir, 'index.html'), page.replace(RESEARCH, RESEARCH + FAST_NOTICE));
   return outDir;
 }
 
@@ -126,12 +146,14 @@ export async function serveSite(dir, port) {
   return server;
 }
 
-const USAGE = 'usage: node scripts/site.mjs --record <file> --out <dir>';
+const USAGE = `usage: node scripts/site.mjs --record <file> --out <dir>
+       node scripts/site.mjs --fast-token <address> --name <name> --symbol <symbol> --out <dir>`;
+const OPTIONS = ['record', 'fast-token', 'name', 'symbol', 'out'];
 
 const isEmptyOrAbsent = (dir) => !fs.existsSync(dir)
   || (fs.statSync(dir).isDirectory() && fs.readdirSync(dir).length === 0);
 
-/** Exit codes: 0 built, 1 bad record, 2 usage, an unreadable file or an --out that is not empty. */
+/** Exit codes: 0 built, 1 a bad record or token value, 2 usage, an unreadable file or an --out that is not empty. */
 function main(argv) {
   const fail = (code, message) => {
     console.error(`error: ${message}`);
@@ -139,29 +161,31 @@ function main(argv) {
   };
   let values;
   try {
-    ({ values } = parseArgs({ args: argv, options: { record: { type: 'string' }, out: { type: 'string' } } }));
+    ({ values } = parseArgs({ args: argv, options: Object.fromEntries(OPTIONS.map((o) => [o, { type: 'string' }])) }));
   } catch (e) {
     return fail(2, `${e.message}\n${USAGE}`);
   }
-  if (!values.record || !values.out) return fail(2, USAGE);
+  const given = OPTIONS.filter((o) => values[o]).join(' ');
+  const fastToken = given === 'fast-token name symbol out';
+  if (!fastToken && given !== 'record out') return fail(2, USAGE);
 
   let text, ready;
   try {
-    text = fs.readFileSync(values.record, 'utf8');
+    if (!fastToken) text = fs.readFileSync(values.record, 'utf8');
   } catch (e) {
     return fail(2, `cannot read --record: ${e.message}`);
   }
   try {
-    ready = configFromRecord(JSON.parse(text));
+    ready = fastToken ? configFromFastToken({ ...values, address: values['fast-token'] }) : configFromRecord(JSON.parse(text));
   } catch (e) {
-    return fail(1, `bad record ${values.record}: ${e.message}`);
+    return fail(1, `bad ${fastToken ? 'fast token' : `record ${values.record}`}: ${e.message}`);
   }
   try {
     const out = path.resolve(values.out);
     // buildSite replaces its target, so the command line never gives it one that holds anything.
     if (!isEmptyOrAbsent(out)) return fail(2, `--out ${out} exists and is not an empty directory`);
-    buildSite(out, ready);
-    console.log(`built ${out}: ${ready.chainName}, token ${ready.token}`);
+    buildSite(out, ready, { fastToken });
+    console.log(`built ${out}: ${ready.chainName}, ${fastToken ? 'fast test token' : 'token'} ${ready.token}`);
     return 0;
   } catch (e) {
     return fail(2, e.message);
