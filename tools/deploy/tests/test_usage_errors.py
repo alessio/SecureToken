@@ -22,6 +22,8 @@ VALID = {
     ("check",): [],
     ("artefacts", "export"): ["--artifact", "a", "--project", "p", "--out", "o"],
     ("artefacts", "verify"): ["--dir", "d", "--solc", "s"],
+    ("fast-token", "write"): [],
+    ("fast-token", "check"): [],
     ("sums", "write"): ["d"],
     ("sums", "check"): ["d"],
 }

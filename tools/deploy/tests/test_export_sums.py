@@ -74,6 +74,20 @@ class TestExport(ExportCase):
         export_artefacts(self.art, str(self.project), str(self.tmp), str(out))
         self.assertEqual(len(os.listdir(out)), 5)
 
+    def test_another_contract_is_refused(self):
+        # The fast token (#160) is almost the same contract, and forge builds it into the same folder.
+        for target in ({"script/fast/FastRecoveryToken.sol": "FastRecoveryToken"}, {"src/TwoFactorToken.sol": "Other"}, {}, None):
+            self.art["metadata"]["settings"]["compilationTarget"] = target
+            with self.assertRaisesRegex(ValueError, "src/TwoFactorToken.sol:TwoFactorToken"):
+                self.export()
+            self.assertFalse((self.tmp / "out").exists())
+
+    def test_an_artifact_without_usable_metadata_is_refused(self):
+        for bad in ({}, {"metadata": {}}, {"metadata": None}, {"metadata": {"settings": []}}):
+            self.art = bad
+            with self.assertRaisesRegex(ValueError, "src/TwoFactorToken.sol:TwoFactorToken"):
+                self.export()
+
     def test_unlinked_library_placeholder_is_refused(self):
         self.art["bytecode"]["object"] = "0x6080__$" + "a" * 34 + "$__6080"
         with self.assertRaises(ValueError):

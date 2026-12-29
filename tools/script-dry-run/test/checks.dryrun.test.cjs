@@ -250,3 +250,41 @@ test('14 Checks.s.sol never broadcasts: no startBroadcast and no broadcast cheat
   assert.doesNotMatch(src, /\bbroadcast\s*\(/);
   assert.doesNotMatch(src, /VM\.stopBroadcast|\.stopBroadcast/);
 });
+
+// Spec #160 (FT.A): the testnet-only fast token, with the unchanged Walkthrough and Checks scripts.
+const DEPLOY_FAST = 'script/DeployFast.s.sol:DeployFast';
+const FAST_ENV = { ...DEPLOY_ENV, TOKEN_NAME: 'TEST Dry Run', RECOVERY_DELAY: '600' };
+
+test('fast token: the whole walkthrough and every check, with waits of minutes', opts, async () => {
+  const { c, sender, accounts } = await chain();
+  const d = track(await runForgeScript({ target: DEPLOY_FAST, rpcUrl: c.rpcUrl, sender, broadcast: true, env: FAST_ENV }));
+  assert.equal(d.code, 0, out(d));
+  assert.equal(d.run.transactions.length, 1);
+  assert.equal(d.run.transactions[0].contractName, 'FastRecoveryToken');
+  const token = d.run.transactions[0].contractAddress;
+
+  assert.equal((await walk(c, sender, token)).run.returns.status.value, 'waiting');
+  const pending = call(c.rpcUrl, token, 'pendingRecovery(address)(address,uint64)', addressOf(IDX.alice)).split('\n');
+  const wait = Number(pending[1].split(' ')[0]) - (await latestTimestamp(c));
+  assert.ok(wait > 0 && wait <= 1200, `twice the delay after one veto: ${wait} s`);
+  await assertLinesAreEthCalls(c, token, await runChecks(c, sender, token), WAITING);
+
+  await waitOut(c, token);
+  assert.equal((await walk(c, sender, token)).run.returns.status.value, 'complete');
+  await assertLinesAreEthCalls(c, token, await runChecks(c, sender, token), COMPLETE);
+  assert.equal(await nonce(c, accounts[0]), 0n, 'a device key never sends');
+});
+
+test('fast token: each deploy script refuses the values of the other', opts, async () => {
+  const { c, sender } = await chain();
+  for (const [target, env, error] of [
+    [DEPLOY_FAST, DEPLOY_ENV, 'NameMustStartWithTest'],
+    [DEPLOY_FAST, { ...DEPLOY_ENV, TOKEN_NAME: FAST_ENV.TOKEN_NAME }, 'DelayTooLong'],
+    [DEPLOY, FAST_ENV, 'DelayTooShort'],
+  ]) {
+    const r = track(await runForgeScript({ target, rpcUrl: c.rpcUrl, sender, broadcast: true, env }));
+    assert.notEqual(r.code, 0, error);
+    assert.ok(out(r).includes(error), `${error}: ${out(r)}`);
+  }
+  assert.equal(await nonce(c, sender), 0n, 'nothing was sent');
+});

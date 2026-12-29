@@ -91,6 +91,13 @@ def export_artefacts(artifact: dict, project_root: str, repo_root: str, out_dir:
     `out_dir` is created if missing and must be empty (ValueError). Nothing is written if any
     input is bad.
     """
+    # forge builds other contracts into the same folder, the testnet-only fast token (#160) among them.
+    try:
+        target = artifact["metadata"]["settings"]["compilationTarget"]
+    except (KeyError, TypeError):
+        target = None
+    if target != {SOURCE_UNIT: CONTRACT}:
+        raise ValueError(f"the artifact is not of {SOURCE_UNIT}:{CONTRACT}")
     if is_link(out_dir):
         raise ValueError(f"{out_dir} is a symlink")
     if os.path.exists(out_dir) and (not os.path.isdir(out_dir) or os.listdir(out_dir)):
