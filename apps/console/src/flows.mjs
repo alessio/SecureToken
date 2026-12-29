@@ -86,9 +86,9 @@ async function send({ eip1193, chainId, token, account, gas, receiptTimeout }, d
   return sendThroughWallet(eip1193, { from: account, to: token, data, gas, chainId, receiptTimeout });
 }
 
-/** One value of the token's state in the receipt's block. The wallet's `latest` can still be an older block. */
-async function readBack({ eip1193, token }, receipt, name, account) {
-  const block = '0x' + receipt.blockNumber.toString(16);
+/** One value of the token's state in the receipt's block, or in `blockNumber`. The wallet's `latest` can still be an older block. */
+async function readBack({ eip1193, token }, receipt, name, account, blockNumber = receipt.blockNumber) {
+  const block = '0x' + blockNumber.toString(16);
   const [value] = await readAfterSend(receipt.hash, () => call(eip1193, getAddress(token), name, [getAddress(account)], block));
   return value;
 }
@@ -127,10 +127,11 @@ export async function secureTransfer({ eip1193, chainId, token, tokenMeta, accou
     primaryType: 'SecureTransfer',
     message: { from: getAddress(account), to: getAddress(to), amount: String(amount), nonce: nonce.toString(), deadline: String(deadline) },
   };
-  const before = await reader(eip1193, token).balanceOf(getAddress(to));
   const { signature, lines } = await requestDeviceSignature({ policy, request, device });
   const data = encode.secureTransfer(getAddress(account), getAddress(to), amount, nonce, deadline, signature);
   const receipt = await send({ eip1193, chainId, token, account, gas, receiptTimeout }, data);
+  // The block before, not the balance before the phone signed: someone else can pay the same recipient meanwhile.
+  const before = await readBack({ eip1193, token }, receipt, 'balanceOf', to, receipt.blockNumber - 1);
   const after = await readBack({ eip1193, token }, receipt, 'balanceOf', to);
   const expected = getAddress(to) === getAddress(account) ? 0n : BigInt(amount);   // to oneself, nothing moves
   if (after - before !== expected) throw new Error('recipient balance did not change by the amount signed');
@@ -196,7 +197,16 @@ export async function cancelRecovery(args) {
   return recoveryCall(args, vetoProblem, encode.cancelRecovery);
 }
 
-/** Execute the pending recovery once its wait is over (R14). No device signature. */
-export async function executeRecovery(args) {
-  return recoveryCall(args, executeProblem, encode.executeRecovery);
+/**
+ * Execute the pending recovery once its wait is over (R14). No device signature.
+ * With `expectedDevice`, the device the user saw, it refuses if another one is pending now.
+ */
+export async function executeRecovery({ expectedDevice, ...args }) {
+  const problemOf = (state) => {
+    const problem = executeProblem(state);
+    if (problem || expectedDevice === undefined) return problem;
+    const [now, seen] = [getAddress(state.pending.newAuthenticator), getAddress(expectedDevice)];
+    return now === seen ? null : `the pending device is now ${now}, not ${seen}: check it before you execute`;
+  };
+  return recoveryCall(args, problemOf, encode.executeRecovery);
 }

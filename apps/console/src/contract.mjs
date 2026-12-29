@@ -92,6 +92,7 @@ export class UnconfirmedTransaction extends Error {
   }
 }
 
+const REFUSED = [4001, 4100];       // EIP-1193: rejected by the user, not authorized. Nothing was sent
 const POLL = 500;                  // ms between two reads after a send
 const ANSWER_TIMEOUT = 2500;       // ms for the wallet to answer one read
 const TRIES = 3;                   // reads in a row that may fail: 3 * 2.5 s + 2 * 0.5 s = 8.5 s at most
@@ -148,12 +149,20 @@ async function readReceipt(eip1193, hash) {
 /**
  * Sends a transaction through the wallet and waits for the receipt: { hash, status, blockNumber }.
  * Names `chainId` in it, but a wallet may ignore that: MetaMask does not always refuse another chain.
- * Throws if it reverted, and UnconfirmedTransaction if it is not mined after `receiptTimeout` ms or the receipt cannot be read.
+ * Throws the wallet's own error if it refused, an error that says to check the wallet's activity if it failed in another way,
+ * an error if the transaction reverted, and UnconfirmedTransaction if it is not mined after `receiptTimeout` ms or the receipt cannot be read.
  */
 export async function sendThroughWallet(eip1193, { from, to, data, gas, chainId, receiptTimeout = RECEIPT_TIMEOUT }) {
   const tx = { from, to, data, chainId: '0x' + BigInt(chainId).toString(16) };
   if (gas !== undefined) tx.gas = '0x' + BigInt(gas).toString(16);
-  const hash = await eip1193.request({ method: 'eth_sendTransaction', params: [tx] });
+  let hash;
+  try {
+    hash = await eip1193.request({ method: 'eth_sendTransaction', params: [tx] });
+  } catch (error) {
+    if (REFUSED.includes(error?.code)) throw error;
+    const reason = String(error?.message ?? error).replace(/\.$/, '');
+    throw new Error(`${reason}. The transaction may still go out: check the wallet's activity before you send again`, { cause: error });
+  }
   const end = Date.now() + receiptTimeout;
   for (;;) {
     const receipt = await readAfterSend(hash, () => readReceipt(eip1193, hash));

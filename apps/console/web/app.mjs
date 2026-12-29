@@ -4,7 +4,7 @@ import { getAddress } from 'ethers';
 import { selectMetaMask } from 'console/discovery.mjs';
 import { enroll, secureTransfer, rotate, disable, cancelRecovery, executeRecovery, vetoProblem, executeProblem } from 'console/flows.mjs';
 import { accountState, checkDeployment, caughtUp, UnconfirmedTransaction } from 'console/contract.mjs';
-import { checkWallet, ensureChain, watchWallet, walletError, flowProblem, isUnauthorized } from 'console/session.mjs';
+import { checkWallet, ensureChain, requestPermission, watchWallet, walletError, flowProblem, isUnauthorized } from 'console/session.mjs';
 import { canScan, scanQr } from 'console/scan.mjs';
 import { RESPONSE_PREFIX } from 'console/transport.mjs';
 import QrCreator from 'qr-creator';
@@ -89,7 +89,8 @@ function forget(reason) {
   render();
 }
 
-function onWalletEvent({ kind }) {
+function onWalletEvent({ kind, chainId }) {
+  if (kind === 'chain' && chainId === CONFIG.chainId) return;   // connect()'s own switch: MetaMask reports it late (#137)
   const reason = `the wallet changed its ${kind === 'chain' ? 'chain' : 'account'}: connect again`;
   forget(reason);
   status(reason, true);
@@ -103,8 +104,8 @@ async function connect() {
     // A page that was already connected needs the permission asked for again.
     if (await ensureChain(provider, CONFIG)) askAgain = true;
     if (askAgain) {
-      await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
-      // A permission that leaves out the site's chain moves the wallet to another one: go back (#151).
+      await requestPermission(provider, CONFIG);
+      // A wallet that ignores the named chain can have moved to another one: go back (#151).
       askAgain = await ensureChain(provider, CONFIG);
     }
     const [first] = await provider.request({ method: 'eth_requestAccounts' });
@@ -112,7 +113,6 @@ async function connect() {
     const account = getAddress(first);
     await checkDeployment(provider, CONFIG);
     // Watch first, then check: a change during the steps above is found by the check, a later one by the watch.
-    // (The switch that ensureChain makes is itself a wallet event, so watching earlier would drop the session.)
     const stopWatching = watchWallet(provider, onWalletEvent);
     session = { provider, name: info.name, account, changed: new AbortController(), stopWatching };
     const { signal } = session.changed;
@@ -228,7 +228,7 @@ $('send').onclick = () => run('Send', true, async (args) => secureTransfer({ ...
 $('rotate').onclick = () => run('Rotate', true, (args) => rotate({ ...args, newDevice: field('new-device') }));
 $('disable').onclick = () => run('Disable', true, disable);
 $('veto').onclick = () => run('Veto', false, cancelRecovery);
-$('execute').onclick = () => run('Execute', false, executeRecovery);
+$('execute').onclick = () => run('Execute', false, (args) => executeRecovery({ ...args, expectedDevice: state.pending.newAuthenticator }));
 
 render();
 if (await canScan({ isSecureContext, ...camera })) {

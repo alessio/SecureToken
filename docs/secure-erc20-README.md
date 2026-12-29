@@ -121,7 +121,7 @@ A runnable web app for MetaMask and the phone flow, with a local test chain:
 
 ```bash
 cd apps/console && npm install && npm run web:build && npm run dev   # then open http://localhost:8080/?testwallet=1
-cd apps/console && npm test && npm run e2e                           # 16 unit checks; browser end-to-end in headless Chromium
+cd apps/console && npm test && npm run e2e                           # 42 unit and integration checks; browser end-to-end in headless Chromium
 ```
 
 See `apps/console/README.md` for the walkthrough, the MetaMask steps on the local chain, and the limits.

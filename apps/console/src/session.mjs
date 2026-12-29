@@ -44,11 +44,18 @@ export async function ensureChain(provider, { chainId, chainName, rpcUrl }) {
   return added;
 }
 
-/** Calls onChange({ kind: 'accounts' | 'chain' }) on each wallet event. Returns a function that stops it. */
+/** Asks the user to let this page use an account on `chainId`. Naming the chain matters: without it, MetaMask can leave
+ * it out of the permission and move to another network (#137). A wallet that ignores the name still can. */
+export async function requestPermission(provider, { chainId }) {
+  const chains = { caveats: [{ type: 'restrictNetworkSwitching', value: ['0x' + chainId.toString(16)] }] };
+  await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {}, 'endowment:permitted-chains': chains }] });
+}
+
+/** Calls onChange({ kind: 'accounts' }) or onChange({ kind: 'chain', chainId }) on each wallet event. Returns a function that stops it. */
 export function watchWallet(provider, onChange) {
   if (typeof provider.on !== 'function') return () => {};   // the test wallet has no events
   const onAccounts = () => onChange({ kind: 'accounts' });
-  const onChain = () => onChange({ kind: 'chain' });
+  const onChain = (chainId) => onChange({ kind: 'chain', chainId: Number(chainId) });
   provider.on('accountsChanged', onAccounts);
   provider.on('chainChanged', onChain);
   return () => {
