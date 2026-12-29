@@ -38,7 +38,8 @@ contract DeployFastScriptTest {
     }
 
     function test02_nameMustSayTest() public {
-        string[6] memory bad = ["", "TEST", "TEST ", "test Token", "TESTToken", "E202FA Token"];
+        string[10] memory bad =
+            ["", "TEST", "TEST ", "test Token", "TESTToken", "E202FA Token", "REST Token", "TOST Token", "TEXT Token", "TESS Token"];
         for (uint256 i = 0; i < bad.length; i++) {
             DeployFast.Config memory c = good();
             c.name = bad[i];
@@ -84,11 +85,12 @@ contract DeployFastScriptTest {
 
     function test06_deployMintsToLockedDeployer() public {
         DeployFast.Config memory c = good();
+        c.recoveryDelay = 7 minutes; // not the value every other test uses
         FastRecoveryToken token = script.deploy(c, ALICE);
         require(keccak256(bytes(token.name())) == keccak256(bytes(c.name)), "name");
         require(keccak256(bytes(token.symbol())) == keccak256(bytes(c.symbol)), "symbol");
         require(token.totalSupply() == c.supply, "totalSupply");
-        require(token.recoveryDelay() == 600, "recoveryDelay");
+        require(token.recoveryDelay() == 420, "recoveryDelay");
         require(token.MIN_RECOVERY_DELAY() == script.MIN_DELAY(), "MIN_DELAY");
         require(token.balanceOf(ALICE) == c.supply, "balanceOf");
         require(token.authenticatorOf(ALICE) == address(0), "locked");

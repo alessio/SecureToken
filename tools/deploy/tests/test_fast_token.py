@@ -1,6 +1,7 @@
 """Spec #160 (FT.A) tests 1 and 2: the testnet-only fast token is the real contract with a short delay, and nothing else."""
 import contextlib
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,6 +85,32 @@ class FastTokenTest(unittest.TestCase):
                 code, out, err = run("fast-token", action, "--repo", repo)
                 self.assertEqual((code, out), (2, ""))
                 self.assertTrue(err.startswith("error: "))
+
+    def test_nothing_is_read_or_written_through_a_symlink(self):
+        for linked in (TARGET, os.path.dirname(TARGET), "contracts/script", SOURCE, "contracts"):
+            for action in ("write", "check"):
+                with self.subTest(linked=linked, action=action):
+                    repo = Path(self.repo(self.source, derive(self.source)))
+                    # The linked file is the real contract, or a folder that holds the right files.
+                    moved = repo / "moved"
+                    (repo / linked).rename(moved)
+                    (repo / linked).symlink_to(repo / SOURCE if linked == TARGET else moved)
+                    code, out, err = run("fast-token", action, "--repo", str(repo))
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn("symlink", err)
+                    self.assertEqual((repo / SOURCE).read_text(encoding="utf-8"), self.source)
+
+    def test_a_repository_that_is_itself_a_link_works(self):
+        repo = Path(self.repo(self.source))
+        link = repo / "link"
+        link.symlink_to(repo)
+        self.assertEqual(run("fast-token", "write", "--repo", str(link)), (0, "", ""))
+
+    def test_an_empty_repo_is_refused(self):
+        for action in ("write", "check"):
+            code, out, err = run("fast-token", action, "--repo", "")
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("not a directory", err)
 
     def test_a_fast_token_never_gets_a_record(self):
         fast = run_latest()
