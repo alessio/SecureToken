@@ -26,8 +26,8 @@ Entry format:
 ## Open
 
 ### TD-007 [decision] Fast runs for testing, release runs for evidence
-- Source: owner's approval of #159 parts A, B and C (2026-12-29); #160, #161
-- Detail: Repeated Sepolia runs use the testnet-only `FastRecoveryToken` (`DeployFast.s.sol`, a wait of about 20 minutes). A release run is needed once for each change of the contract's bytecode. `TwoFactorToken` and its 2-day minimum do not change. A fast run has its own checkout, because forge keeps one recovery file per script and chain (TD-006), and its own phrase, which fast runs may share.
+- Source: owner's approval of #159 parts A, B and C (2026-12-29); #160, #161. The rule on phrases is not in #159: the owner decides it with the approval of PR #164.
+- Detail: Repeated Sepolia runs use the testnet-only `FastRecoveryToken` (`DeployFast.s.sol`, a wait of about 20 minutes). A release run is needed once for each change of the contract's bytecode. `TwoFactorToken` and its 2-day minimum do not change. A fast run has its own checkout, because forge keeps one recovery file per script and chain (TD-006), and its own phrase, which fast runs may share. A whole fast run uses about 32 million gas on Sepolia's rules, nearly all for the deployment: do not measure it with anvil's `--hardfork osaka`, which gives 5 million.
 - Status: open
 
 ### TD-006 [lesson] Concurrent broadcasts and RPC URLs in errors
