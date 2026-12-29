@@ -353,7 +353,7 @@ Run these in the terminal where that `.env` is loaded, from `SecureToken-fast/co
    ```sh
    forge script script/DeployFast.s.sol:DeployFast --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
    ```
-   Expect the `FastRecoveryToken <address> chain 11155111 ...` line. Put that address in the shell:
+   Expect `token: contract FastRecoveryToken <address>` under `== Return ==`, and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. Put that address in the shell:
    ```sh
    export TOKEN_ADDRESS=<address>
    ```

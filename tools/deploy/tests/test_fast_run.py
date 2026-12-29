@@ -68,6 +68,12 @@ class TestFastRun(unittest.TestCase):
         self.assertEqual(commands()[-1], "rm -rf cache/DeployFast.s.sol/11155111 cache/Walkthrough.s.sol/11155111 "
                                          "cache/Checks.s.sol/11155111")
 
+    def test_the_deploy_output_is_what_the_script_returns(self):
+        # Forge prints a named return value as `<name>: contract <Type> <address>`.
+        script = (ROOT / "contracts" / "script" / "DeployFast.s.sol").read_text(encoding="utf-8")
+        self.assertIn("function run() external returns (FastRecoveryToken token)", script)
+        self.assertIn("`token: contract FastRecoveryToken <address>`", "\n".join(section()))
+
     def test_values_fit_the_script(self):
         text = "\n".join(section())
         self.assertIn("RECOVERY_DELAY=600", text)
