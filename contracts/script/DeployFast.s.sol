@@ -64,6 +64,6 @@ contract DeployFast {
 
     /// Wallets and explorers show the name, so it must say what the token is: "TEST " and then more.
     function _saysTest(bytes memory name) private pure returns (bool) {
-        return name.length > 5 && name[0] == "T" && name[1] == "E" && name[2] == "S" && name[3] == "T" && name[4] == " ";
+        return name.length > 5 && bytes5(name) == "TEST ";
     }
 }

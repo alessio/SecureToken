@@ -82,6 +82,12 @@ class TestExport(ExportCase):
                 self.export()
             self.assertFalse((self.tmp / "out").exists())
 
+    def test_an_artifact_without_usable_metadata_is_refused(self):
+        for bad in ({}, {"metadata": {}}, {"metadata": None}, {"metadata": {"settings": []}}):
+            self.art = bad
+            with self.assertRaisesRegex(ValueError, "src/TwoFactorToken.sol:TwoFactorToken"):
+                self.export()
+
     def test_unlinked_library_placeholder_is_refused(self):
         self.art["bytecode"]["object"] = "0x6080__$" + "a" * 34 + "$__6080"
         with self.assertRaises(ValueError):

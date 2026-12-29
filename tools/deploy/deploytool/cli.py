@@ -328,6 +328,8 @@ def _check(a):
 
 
 def _fast_token(a):
+    if not os.path.isdir(a.repo):
+        raise Unusable(f"{a.repo} is not a directory")
     try:
         if a.action == "write":
             write_fast_token(a.repo)

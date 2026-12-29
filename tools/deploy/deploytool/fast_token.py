@@ -5,6 +5,8 @@ code. It must never reach mainnet: its constructor refuses every chain but Sepol
 """
 import os
 
+from deploytool.links import is_link
+
 SOURCE = "contracts/src/TwoFactorToken.sol"
 TARGET = "contracts/script/fast/FastRecoveryToken.sol"
 WRITE = "python3 tools/deploy/deploy_tool.py fast-token write"
@@ -34,13 +36,23 @@ def derive(source: str) -> str:
     return source
 
 
+def _path(repo_root, name):
+    """The path of `name`. ValueError if it, or a folder on the way to it from the root, is a symlink."""
+    path = repo_root
+    for part in name.split("/"):
+        path = os.path.join(path, part)
+        if is_link(path):
+            raise ValueError(f"{path} is a symlink; symlinks are not followed")
+    return path
+
+
 def _read(repo_root, name):
-    with open(os.path.join(repo_root, name), encoding="utf-8", newline="") as f:
+    with open(_path(repo_root, name), encoding="utf-8", newline="") as f:
         return f.read()
 
 
 def fast_token_problems(repo_root: str) -> list:
-    """Empty if the committed copy is exactly what `derive` makes. ValueError or OSError if the contract is unusable."""
+    """Empty if the committed copy is exactly what `derive` makes. ValueError or OSError if a file is unusable."""
     want = derive(_read(repo_root, SOURCE))
     try:
         found = _read(repo_root, TARGET)
@@ -51,7 +63,7 @@ def fast_token_problems(repo_root: str) -> list:
 
 def write_fast_token(repo_root: str) -> None:
     text = derive(_read(repo_root, SOURCE))
-    path = os.path.join(repo_root, TARGET)
+    path = _path(repo_root, TARGET)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
