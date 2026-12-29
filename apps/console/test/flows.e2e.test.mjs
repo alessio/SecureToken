@@ -256,9 +256,9 @@ test('executeRecovery waits for executeAfter by block time, then installs the ne
   const { pending, blockTime, vetoCount } = await stateOf(account);
   assert.equal(pending.executeAfter, blockTime + 2 * DELAY);
   assert.equal(vetoCount, 1);
-  await refused(w, flows.executeRecovery(recoveryArgs(w, account)), /cannot execute before/);
+  await refused(w, flows.executeRecovery({ ...recoveryArgs(w, account), expectedDevice: pending.newAuthenticator }), /cannot execute before/);
   await mineAt(pending.executeAfter - 1);
-  await refused(w, flows.executeRecovery(recoveryArgs(w, account)), /cannot execute before/);
+  await refused(w, flows.executeRecovery({ ...recoveryArgs(w, account), expectedDevice: pending.newAuthenticator }), /cannot execute before/);
 
   await mineAt(pending.executeAfter);
   const { receipt } = await flows.executeRecovery(recoveryArgs(w, account));
@@ -496,7 +496,7 @@ async function dueRecovery() {
   const account = poc.accounts[5];
   if ((await stateOf(account)).pending) return;
   await sendThroughWallet(walletOf(poc.accounts[4]), { from: poc.accounts[4], to: poc.token,
-    data: iface.encodeFunctionData('proposeRecovery', [account, getAddress('0x' + '88'.repeat(20))]), gas: GAS, chainId: CHAIN_ID });
+    data: iface.encodeFunctionData('proposeRecovery', [account, getAddress('0x' + 'ab'.repeat(20))]), gas: GAS, chainId: CHAIN_ID });
   await mineAt((await stateOf(account)).pending.executeAfter);
 }
 
@@ -700,4 +700,15 @@ test('someone else pays the same recipient while the phone signs: the transfer s
   assert.equal(receipt.status, 1);
   assert.equal(await balanceOf(RECIPIENT), before + 3n * ONE);
   await poc.provider.request({ method: 'evm_revert', params: [snapshot] });
+});
+
+test('the wallet fails after a send: every flow says how to find out whether the transaction went out', async () => {
+  for (const [name, account, flow] of await everyFlow()) {
+    const nonce = (await stateOf(account)).nonce;
+    const w = walletThenBroken(account, () => undefined);
+    const ask = w.request;
+    w.request = (call) => (call.method === 'eth_sendTransaction' ? Promise.reject(new Error('Request timed out')) : ask(call));
+    const unsentIf = name.endsWith('Recovery') ? 'the recovery is still pending' : `the nonce is still ${nonce}`;
+    await assert.rejects(flow(w), (e) => e.message.endsWith(`and send again only if ${unsentIf}`), name);
+  }
 });

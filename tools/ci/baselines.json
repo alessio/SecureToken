@@ -71,8 +71,8 @@
     },
     "console": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 42, "pass": 42, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "npm test # 42 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
+      "expect": {"exit": 0, "tests": 43, "pass": 43, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 43 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
       "source": "apps/console/README.md",
       "note": "canonical token"
     },

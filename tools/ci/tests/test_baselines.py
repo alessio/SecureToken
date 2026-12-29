@@ -48,7 +48,7 @@ EXPECTED = {
     "fuzz-32": ("fuzz-json", {"exit": 0, "ok": True, "seed": 32}),
     "fuzz-33": ("fuzz-json", {"exit": 0, "ok": True, "seed": 33}),
     "authenticator-core": ("node-test", node(44)),
-    "console": ("node-test", node(42)),
+    "console": ("node-test", node(43)),
     "console-abi": ("exit-only", {"exit": 0}),
     "test-chain": ("node-test", node(24)),
     "contracts-script": ("forge", forge(59, [])),

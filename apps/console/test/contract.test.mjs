@@ -417,6 +417,6 @@ test('an error from the wallet says that the transaction may still go out, unles
   }
   for (const error of [Object.assign(new Error('Request timed out.'), { code: -32603 }), new Error('Request timed out'), 'Request timed out']) {
     await assert.rejects(sendFrom(failing(error)), (e) => e instanceof Error && e.cause === error
-      && e.message === "Request timed out. The transaction may still go out: check the wallet's activity before you send again");
+      && e.message === "Request timed out. The transaction may still go out, even if the wallet shows it as failed: wait a minute, refresh the state, and send again only if it is not on the chain");
   }
 });
