@@ -90,7 +90,7 @@ The product moves through four stages: testnet contract, mobile app, community f
 | Path | Holds | Committed |
 |---|---|---|
 | `contracts/script/` | Foundry deploy and walkthrough scripts | yes |
-| `deployments/<network>/` | One JSON record per public deployment (`deployments/README.md`) | yes |
+| `deployments/<network>/` | One JSON record per public deployment, except of the testnet-only fast token (`deployments/README.md`) | yes |
 | `releases/<version>/` | Release notes and the release's verified artefacts with checksums (`releases/README.md`) | yes |
 | `artefacts/` | Generated build output | no |
 | `docs/feedback/`, `docs/eip/` | Stage 3 feedback rounds, Stage 4 EIP draft | yes |
