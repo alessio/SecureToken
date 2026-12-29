@@ -54,14 +54,16 @@ class TestFastRun(unittest.TestCase):
 
     def test_its_own_checkout_and_phrase(self):
         text = "\n".join(section())
-        self.assertTrue(commands()[0].startswith("git clone "), commands()[0])
+        self.assertEqual(commands()[:2], ["git clone https://github.com/alessio/SecureToken.git SecureToken-fast",
+                                          "cd SecureToken-fast/contracts"])
         self.assertIn("its own phrase", text)
         self.assertIn("(cd .. && npm ci --ignore-scripts --no-audit)", commands())
 
     def test_the_wait_comes_from_the_receipts(self):
         found = [c for c in commands() if "walkthrough execute-after" in c]
         self.assertEqual(len(found), 1)
-        self.assertIn("--chain-id 11155111", found[0])
+        self.assertIn('--token "$TOKEN_ADDRESS" --chain-id 11155111 ', found[0])
+        self.assertIn("export TOKEN_ADDRESS=<address>", commands())
         self.assertIn("contracts/broadcast/Walkthrough.s.sol/11155111/", found[0])
 
     def test_the_cache_is_deleted_last(self):
@@ -74,9 +76,24 @@ class TestFastRun(unittest.TestCase):
         self.assertIn("function run() external returns (FastRecoveryToken token)", script)
         self.assertIn("`token: contract FastRecoveryToken <address>`", "\n".join(section()))
 
+    def test_release_steps_are_named_as_such(self):
+        # The section has numbered lists of its own, so "step 8 above" is ambiguous.
+        self.assertNotRegex("\n".join(section()), r"(?i)(?<!release )step \d+ above")
+
+    def test_the_gas_it_needs_is_the_measured_one(self):
+        # Sepolia's rules, not anvil's older ones: the deployment alone is about 29 million (#161).
+        self.assertIn("about 32 million gas", "\n".join(section()))
+
+    def test_a_rehearsal_never_runs_beside_an_unfinished_release_run(self):
+        self.assertRegex("\n".join(section()), r"\| \*\*Fork rehearsal\*\* \|.*Not in the release checkout between")
+
     def test_values_fit_the_script(self):
         text = "\n".join(section())
-        self.assertIn("RECOVERY_DELAY=600", text)
+        script = (ROOT / "contracts" / "script" / "DeployFast.s.sol").read_text(encoding="utf-8")
+        self.assertIn("MIN_DELAY = 5 minutes;", script)
+        self.assertIn("MAX_DELAY = 1 hours;", script)
+        self.assertIn("`RECOVERY_DELAY=600`", text)
+        self.assertIn("The limits are 300 and 3600.", text)
         self.assertRegex(text, r"TOKEN_NAME='TEST [^']+'")
 
 
@@ -88,6 +105,8 @@ class TestWhichRun(unittest.TestCase):
                 with self.subTest(run=run):
                     self.assertRegex(text, rf"\| \*\*{run}\*\* \|")
             self.assertIn("each change of the contract's bytecode", text)
+            self.assertRegex(text, r"\| \*\*Fast run\*\* \|.*\| None \|")
+            self.assertIn("never release evidence", text)
 
     def test_every_rule_about_records_names_the_exception(self):
         for name, rule in (("skills/testnet-deployment/SKILL.md", r"\*\*Every public deployment gets a record\*\*.*"),
