@@ -165,9 +165,9 @@ function main(argv) {
   } catch (e) {
     return fail(2, `${e.message}\n${USAGE}`);
   }
-  const given = OPTIONS.filter((o) => values[o]).join(' ');
+  const given = OPTIONS.filter((o) => o in values).join(' ');
   const fastToken = given === 'fast-token name symbol out';
-  if (!fastToken && given !== 'record out') return fail(2, USAGE);
+  if (Object.values(values).includes('') || (!fastToken && given !== 'record out')) return fail(2, USAGE);
 
   let text, ready;
   try {

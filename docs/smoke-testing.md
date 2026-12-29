@@ -13,7 +13,7 @@ There are two ways to run the test. Start with the first.
 |---|---|---|
 | Needs test ETH | No | Yes, from a faucet |
 | Needs a deployed token | No, it deploys its own | Yes, the project's |
-| Can test Execute (end of a recovery) | Yes, by moving the chain's clock | No, it takes days |
+| Can test Execute (end of a recovery) | Yes, by moving the chain's clock | Only on a fast test token (4.6). On the project's token it takes days |
 
 No automated test uses real MetaMask, a real phone or a real camera. That is what this test is for, so expect to find problems and report them.
 
@@ -314,7 +314,7 @@ adb reverse --remove tcp:8083
 
 A recovery on the project's token takes at least 2 days. A **fast test token** is a testnet-only copy whose wait is minutes. It is a different contract, so a pass here does not replace 4.4.
 
-**Ask the project owner** for a fast token that is verified on Etherscan (`contracts/script/README.md`, "Sepolia: a fast run", steps 1 and 6), and for its address, name, symbol and recovery delay. Set the first three, from the repository root:
+**Ask the project owner** for a fast token that is verified on Etherscan (`contracts/script/README.md`, "Sepolia: a fast run", steps 1, 6 and 7), and for its address, name, symbol and recovery delay. Set the first three, from the repository root:
 
 ```bash
 export FAST_TOKEN=0xPasteTheChecksummedTokenAddressHere
@@ -357,7 +357,7 @@ Use the owner and guardian accounts from 4.1. Select the owner account in MetaMa
 | 4 | After that time, click **Refresh state** until **Execute with wallet** is enabled. With a delay of 600 seconds, this is about 10 minutes after the proposal | **Execute** is enabled |
 | 5 | Click **Execute with wallet** and confirm in MetaMask | Enrolled. **Device** is the address from step 3 |
 
-The account's device on this token is now an address without a key, so it cannot send this token any more. For another try, use new accounts or ask for a new fast token. Do not click **Veto** if you want the short wait: each veto doubles the next one.
+The account's device on this token is now an address without a key, so your phone cannot send for it. For another try, repeat steps 3 to 5: the same accounts and token work, and the wait is as short as before. If the guardian proposes your phone's device address, the phone can send again after step 5. Do not click **Veto** if you want the short wait: each veto doubles the next one, until a recovery is executed.
 
 Clean up as in 4.5, with port 8085.
 

@@ -352,7 +352,7 @@ Run these in the terminal where that `.env` is loaded, from `SecureToken-fast/co
    ```sh
    forge script script/DeployFast.s.sol:DeployFast --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
    ```
-   Expect `token: contract FastRecoveryToken <address>` under `== Return ==`, and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. If this step stopped, or the deployer had too little ETH, forge refuses the next try with "previous broadcast has unfinished operations". Then run the same command with `--resume` added: it sends the deployment only if it was not sent yet, and the address is the one that the stopped run printed. If `--resume` fails because the gas price has risen, run the command with `--start-fresh` instead, and take the address that it prints. Put that address in the shell:
+   Expect `token: contract FastRecoveryToken <address>` under `== Return ==`, and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. If this step stopped, or the deployer had too little ETH, forge refuses the next try with "previous broadcast has unfinished operations". Then run the same command with `--resume` added: it sends the deployment only if it was not sent yet, and the address is the one that the stopped run printed. If `--resume` fails because the gas price has risen, or still waits after a few minutes, stop it with Ctrl-C and run the command with `--start-fresh` instead, and take the address that it prints. (Not before `--resume`: if the stopped run's deployment was mined after all, you would pay for a second token.) Put the token's address in the shell:
    ```sh
    export TOKEN_ADDRESS=<address>
    ```
@@ -376,7 +376,7 @@ Run these in the terminal where that `.env` is loaded, from `SecureToken-fast/co
    ```sh
    forge verify-contract "$TOKEN_ADDRESS" script/fast/FastRecoveryToken.sol:FastRecoveryToken --chain sepolia --constructor-args "$(cast abi-encode 'constructor(string,string,uint256,uint256)' "$TOKEN_NAME" "$TOKEN_SYMBOL" "$TOKEN_SUPPLY" "$RECOVERY_DELAY")" --watch
    ```
-   Steps 2 to 5 are not needed for the smoke test: it uses accounts of its own.
+   Expect `Verifying on etherscan...` and then `Pass - Verified`. If it says `Verifying on sourcify...`, `ETHERSCAN_API_KEY` is not set. Steps 2 to 5 are not needed for the smoke test: it uses accounts of its own.
 7. **Delete forge's cache for Sepolia**, which holds the RPC URL:
    ```sh
    rm -rf cache/DeployFast.s.sol/11155111 cache/Walkthrough.s.sol/11155111 cache/Checks.s.sol/11155111
