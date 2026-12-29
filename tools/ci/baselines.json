@@ -110,8 +110,8 @@
     },
     "console-contract": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 20, "pass": 20, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/contract.test.mjs # 20 tests",
+      "expect": {"exit": 0, "tests": 23, "pass": 23, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/contract.test.mjs # 23 tests",
       "source": "apps/console/test/contract.test.mjs",
       "note": "P3.0 (#122)"
     },

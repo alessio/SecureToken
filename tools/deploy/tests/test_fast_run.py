@@ -85,7 +85,21 @@ class TestFastRun(unittest.TestCase):
         self.assertIn("about 32 million gas", "\n".join(section()))
 
     def test_a_rehearsal_never_runs_beside_an_unfinished_release_run(self):
-        self.assertRegex("\n".join(section()), r"\| \*\*Fork rehearsal\*\* \|.*Not in the release checkout between")
+        skill = (ROOT / "skills" / "testnet-deployment" / "SKILL.md").read_text(encoding="utf-8")
+        for text in ("\n".join(section()), skill):
+            self.assertRegex(text, r"\| \*\*Fork rehearsal\*\* \|.*Not in the release checkout from its step 6 until its evidence is committed")
+
+    def test_every_run_checks_the_balance_before_it_deploys(self):
+        text = "\n".join(section())
+        every = text[text.index("**Every fast run**"):]
+        self.assertLess(every.index("cast balance "), every.index("forge script script/DeployFast.s.sol"))
+        self.assertIn("press Ctrl-C", every)
+        self.assertIn("`--start-fresh`", every)
+
+    def test_verification_is_for_the_fast_token(self):
+        found = [c for c in commands() if c.startswith("forge verify-contract ")]
+        self.assertEqual(len(found), 1)
+        self.assertIn('"$TOKEN_ADDRESS" script/fast/FastRecoveryToken.sol:FastRecoveryToken --chain sepolia ', found[0])
 
     def test_values_fit_the_script(self):
         text = "\n".join(section())
