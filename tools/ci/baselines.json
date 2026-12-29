@@ -84,14 +84,14 @@
     },
     "contracts-script": {
       "parser": "forge",
-      "expect": {"exit": 0, "passed": 59, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
-      "stated": "FOUNDRY_TEST=script/test forge test # 59 tests",
+      "expect": {"exit": 0, "passed": 67, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
+      "stated": "FOUNDRY_TEST=script/test forge test # 67 tests",
       "source": "contracts/script/README.md"
     },
     "script-dry-run": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 46, "pass": 46, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 46 tests, none skipped with Foundry on PATH",
+      "expect": {"exit": 0, "tests": 48, "pass": 48, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 48 tests, none skipped with Foundry on PATH",
       "source": "tools/script-dry-run/README.md"
     },
     "console-abi": {
