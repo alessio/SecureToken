@@ -1,6 +1,6 @@
 # Deployments
 
-One folder per network, one JSON record per deployed contract: `deployments/<network>/<Contract>.json`. Records are public data and are committed. They never contain keys, RPC URLs with credentials, or API keys.
+One folder per network, one JSON record per deployed contract: `deployments/<network>/<Contract>.json`. The testnet-only fast token (#160) never gets one. Records are public data and are committed. They never contain keys, RPC URLs with credentials, or API keys.
 
 Fields of a record:
 

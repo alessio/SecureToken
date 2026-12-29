@@ -76,7 +76,7 @@ class TestExport(ExportCase):
 
     def test_another_contract_is_refused(self):
         # The fast token (#160) is almost the same contract, and forge builds it into the same folder.
-        for target in ({"script/fast/FastRecoveryToken.sol": "FastRecoveryToken"}, {"src/TwoFactorToken.sol": "Other"}, {}, None):
+        for target in ({"script/fast/FastRecoveryToken.sol": "FastRecoveryToken"}, {"src/TwoFactorToken.sol": "Other"}, {"script/Other.sol": "TwoFactorToken"}, {}, None):
             self.art["metadata"]["settings"]["compilationTarget"] = target
             with self.assertRaisesRegex(ValueError, "src/TwoFactorToken.sol:TwoFactorToken"):
                 self.export()

@@ -46,7 +46,7 @@ Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TES
 
 ## Fast token (`DeployFast.s.sol`, #160)
 
-`script/DeployFast.s.sol:DeployFast` deploys `FastRecoveryToken`, a **testnet-only** copy of `TwoFactorToken` whose recovery delay is minutes. With `RECOVERY_DELAY=600` (10 minutes) the walkthrough waits about 20 minutes instead of 4 days. Use it for repeated test runs, never as release evidence: it gets no deployment record.
+`script/DeployFast.s.sol:DeployFast` deploys `FastRecoveryToken`, a **testnet-only** copy of `TwoFactorToken` whose recovery delay is minutes. With `RECOVERY_DELAY=600` (10 minutes) the walkthrough waits about 20 minutes instead of 4 days. Use it for repeated test runs, never as release evidence: it gets no deployment record. The commands are in "Sepolia: a fast run" below.
 
 It takes the same five variables as Deploy, with two different rules: `RECOVERY_DELAY` is from 300 (5 minutes) to 3600 (1 hour), and `TOKEN_NAME` starts with `TEST `. Each script refuses the other's values. `Walkthrough.s.sol` and `Checks.s.sol` work on it unchanged. Run Checks before the wait after the walkthrough's first run is over: later, `early-execute` is skipped.
 
@@ -68,7 +68,7 @@ The script prints its result in `== Return ==`: `steps` (the step ids sent in th
 |---|---|
 | `TOKEN_ADDRESS` | The deployed `TwoFactorToken` (required) |
 | `TARGET_CHAIN_ID` | The chain you mean to use, 31337 or 11155111; must equal the connected chain (required) |
-| `WALKTHROUGH_MNEMONIC` | A fresh throwaway mnemonic from `cast wallet new-mnemonic`, testnet only, never reused (required). The script never logs, returns or writes it, but forge can: see "An invalid mnemonic is echoed" in the warning under Deploy (an invalid phrase is echoed). |
+| `WALKTHROUGH_MNEMONIC` | A fresh throwaway mnemonic from `cast wallet new-mnemonic`, testnet only (required). A release run gets a new one. Fast runs share one of their own. The script never logs, returns or writes it, but forge can: see "An invalid mnemonic is echoed" in the warning under Deploy (an invalid phrase is echoed). |
 | `WALKTHROUGH_GAS_TOPUP` | Wei the holder tops each of Alice, Clare and the guardian up to (default `0.01 ether`, at most `0.1 ether`) |
 | `WALKTHROUGH_STOP_AFTER` | A step id to stop after (default: none) |
 
@@ -173,7 +173,7 @@ There is no `--broadcast`, `--unlocked` or `--sender`. Never add `--json`, `--de
 
 ## Sepolia: the owner's steps
 
-D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is the owner's: a thread never runs one** (no tag, no broadcast, no verification; `skills/development-flow`, owner-only actions). Each step says the command, what to expect and what to paste back to #69. Run commands from `contracts/` unless a step says the repository root. The three `forge script` commands are, flag for flag, the ones `tools/script-dry-run` runs in CI on the keystore path (`signer.dryrun.test.cjs`, test 1), apart from the differences recorded there: `--rpc-url`, the `--account` value (a keystore name here, a file there) and `--password-file` (CI only: here you type the keystore password at forge's prompt, and never pass it as an argument). `tools/deploy/tests/test_runbook.py` checks this section.
+D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is the owner's: a thread never runs one** (no tag, no broadcast, no verification; `skills/development-flow`, owner-only actions). Each step says the command, what to expect and what to paste back to #69. Run commands from `contracts/` unless a step says the repository root. The three `forge script` commands are, flag for flag, the ones `tools/script-dry-run` runs in CI on the keystore path (`signer.dryrun.test.cjs`, test 1), apart from the differences recorded there: `--rpc-url`, the `--account` value (a keystore name here, a file there) and `--password-file` (CI only: here you type the keystore password at forge's prompt, and never pass it as an argument). `tools/deploy/tests/test_runbook.py` checks this section. This is the release run. For a repeated test run, use "Sepolia: a fast run" below.
 
 1. **Before you start.**
    - Install Foundry v1.9.0 (`foundryup --install v1.9.0`; `forge --version` shows commit 6056c58), Node from `.nvmrc` with `npm ci` at the repository root, and Python 3.
@@ -310,3 +310,71 @@ D1.5 (#69) broadcasts the token to Sepolia and records it. **Every step below is
     - that step 11 deleted the cache folders.
 
     A thread then opens D1.5's PR with the record and the filled `RELEASE.md`, and ticks #61's exit criteria.
+
+## Sepolia: a fast run (#161)
+
+A fast run is the whole walkthrough and every check on Sepolia in under an hour, on the testnet-only fast token. Use it as often as you like. **Every step below is the owner's: a thread never runs one.** `tools/deploy/tests/test_fast_run.py` checks this section.
+
+**Which run to use** ("release step" means a step of "Sepolia: the owner's steps" above):
+
+| Run | When | Token | Record |
+|---|---|---|---|
+| **Fork rehearsal** | After a change to a script, or before a release run. Nothing is broadcast | The real one, on a local fork (release step 5). Not in the release checkout between its steps 6 and 12: it would write over that run's files and `checks-waiting.log` | None |
+| **Fast run** | Repeated runs on Sepolia: a wait of about 20 minutes | `FastRecoveryToken` | None |
+| **Release run** | Once for each change of the contract's bytecode: a wait of at least 4 days | `TwoFactorToken` (the 13 steps above) | `deployments/sepolia/` and `releases/` |
+
+A fast run is never release evidence: do not copy its files or its address to `deployments/`, `releases/` or #69.
+
+**Before the first fast run**
+
+1. **Make a separate checkout**, next to your usual one. Forge keeps its run files and recovery files per script and chain, so a fast run in the release checkout would mix with the release run's files and could block it. In a **new terminal**, so that no release value is loaded:
+   ```sh
+   git clone https://github.com/alessio/SecureToken.git SecureToken-fast
+   cd SecureToken-fast/contracts
+   (cd .. && npm ci --ignore-scripts --no-audit)
+   forge build
+   ```
+   The tools and versions are those of release step 1.
+2. **Fill in `.env` in this checkout.** Go back to its root (`cd ..`), and follow release step 2 there, including its checks of the phrase and of the forge variables. The deployer's keystore can be the same: do not import it again. `TARGET_CHAIN_ID` is 11155111, as there. These values differ from the release run:
+   - `TOKEN_NAME='TEST My Token'`: the name must start with `TEST `.
+   - `RECOVERY_DELAY=600`: 10 minutes, so the wait is 20 minutes. The limits are 300 and 3600.
+   - `WALKTHROUGH_MNEMONIC`: its own phrase, never the release run's. You can keep it for later fast runs, because each run has a new token. The test accounts then keep their gas money too.
+
+   The first fast run sends 0.03 Sepolia ETH to the three test accounts. Later runs with the same phrase top up only an account that runs low. A whole run uses about 32 million gas, nearly all of it for the deployment. `cast balance "$HOLDER_ADDRESS" --ether --rpc-url "$SEPOLIA_RPC_URL"` shows what the deployer has. The deploy command below prints `Estimated amount required` before it asks for the keystore password, and sends nothing until you type it. Type it only if the deployer has at least 0.05 ETH more than that amount: the test accounts, and a release run that is still waiting, need the rest. Otherwise press Ctrl-C and fund the deployer first.
+
+Release step 3 ("Never do this") applies to every command here.
+
+**Every fast run**
+
+Run these in the terminal where that `.env` is loaded, from `SecureToken-fast/contracts`. Never let a fast command and a release command send at the same time: they share the deployer's nonces, so either one can stop part-way.
+
+1. **Deploy a new fast token:**
+   ```sh
+   forge script script/DeployFast.s.sol:DeployFast --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
+   ```
+   Expect `token: contract FastRecoveryToken <address>` under `== Return ==`, and `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`. If this step stopped, or the deployer had too little ETH, forge refuses the next try with "previous broadcast has unfinished operations". Then run the same command with `--resume` added: it sends the deployment only if it was not sent yet, and the address is the one that the stopped run printed. Put that address in the shell:
+   ```sh
+   export TOKEN_ADDRESS=<address>
+   ```
+2. **Start the walkthrough:**
+   ```sh
+   forge script script/Walkthrough.s.sol:Walkthrough --rpc-url "$SEPOLIA_RPC_URL" --non-interactive --broadcast --slow --account "$DEPLOYER_ACCOUNT" --sender "$HOLDER_ADDRESS"
+   ```
+   Expect `status: string "waiting"`. If it stops part-way, do what release step 8 says under "If a run stops part-way". If the error is `Insufficient funds` and the deployer has enough, a test account has too little for the gas price: run `export WALKTHROUGH_GAS_TOPUP=50000000000000000` (0.05 ETH) first.
+3. **Run the checks straight away.** They must finish before the wait ends, or `early-execute` is skipped:
+   ```sh
+   forge script script/Checks.s.sol:Checks --rpc-url "$SEPOLIA_RPC_URL" --non-interactive
+   ```
+   Expect `passed` to be `locked-transfer two-factor-required replay expired collision-enroll collision-recovery early-execute`.
+4. **Read when the wait ends:**
+   ```sh
+   (cd .. && python3 tools/deploy/deploy_tool.py walkthrough execute-after --token "$TOKEN_ADDRESS" --chain-id 11155111 --broadcast contracts/broadcast/Walkthrough.s.sol/11155111/run-latest.json)
+   ```
+   It prints `wait until <unix> (<UTC>)`. Do not use forge's `resume after`: it can be minutes early. If the walkthrough stopped part-way, pass every run file of this token, as release step 8 says. The folder also holds the files of your earlier fast runs, and the tool refuses those.
+5. **After that time, finish the walkthrough:** run step 2's command again. Expect `status: string "complete"`. Then run step 3's command again. Expect `revoked-device` in place of `early-execute`.
+6. **Delete forge's cache for Sepolia**, which holds the RPC URL:
+   ```sh
+   rm -rf cache/DeployFast.s.sol/11155111 cache/Walkthrough.s.sol/11155111 cache/Checks.s.sol/11155111
+   ```
+
+For the next fast run, start at step 1 again: a finished token cannot be used twice. To test newer code, run `git pull --ff-only`, `(cd .. && npm ci --ignore-scripts --no-audit)` and `forge build` first.
