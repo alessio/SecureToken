@@ -6,7 +6,7 @@ Deploy and walkthrough scripts for the testnet stage. See `skills/testnet-deploy
 - Keys, RPC URLs and explorer keys come from the environment, never from files in the repo.
 - Broadcasting to a public network is the owner's action.
 
-Scripts are added by the Stage 1 specs on plan 0002: `Deploy.s.sol` (D1.1), `Walkthrough.s.sol` (D1.3a) and `Checks.s.sol` (D1.3b).
+Scripts are added by the Stage 1 specs on plan 0002: `Deploy.s.sol` (D1.1), `Walkthrough.s.sol` (D1.3a) and `Checks.s.sol` (D1.3b). `DeployFast.s.sol` (#160) is for test runs only.
 
 ## Deploy (`Deploy.s.sol`, D1.1)
 
@@ -39,10 +39,22 @@ The public command is the runbook's (D1.4), not this README's. CI runs the same 
 ### Tests
 
 ```sh
-FOUNDRY_TEST=script/test forge test # 59 tests
+FOUNDRY_TEST=script/test forge test # 67 tests
 ```
 
-Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`), 31 for the walkthrough (`WalkthroughScript.t.sol`) and 15 for Checks (`ChecksScript.t.sol`, with the test-only `LenientToken`, `WrongErrorToken`, `PaddedLockedToken` and their `ForwardingToken` base). The dry-run tests (44) are in `tools/script-dry-run`.
+Run from `contracts/`. The tests under `script/test/` run only with `FOUNDRY_TEST=script/test`, and plain `forge test` does not run them, so the `contracts` suite stays at 42. They are 13 for Deploy (`DeployScript.t.sol`), 8 for DeployFast (`DeployFastScript.t.sol`), 31 for the walkthrough (`WalkthroughScript.t.sol`) and 15 for Checks (`ChecksScript.t.sol`, with the test-only `LenientToken`, `WrongErrorToken`, `PaddedLockedToken` and their `ForwardingToken` base). The dry-run tests (48) are in `tools/script-dry-run`.
+
+## Fast token (`DeployFast.s.sol`, #160)
+
+`script/DeployFast.s.sol:DeployFast` deploys `FastRecoveryToken`, a **testnet-only** copy of `TwoFactorToken` whose recovery delay is minutes. With `RECOVERY_DELAY=600` (10 minutes) the walkthrough waits about 20 minutes instead of 4 days. Use it for repeated test runs, never as release evidence: it gets no deployment record.
+
+It takes the same five variables as Deploy, with two different rules: `RECOVERY_DELAY` is from 300 (5 minutes) to 3600 (1 hour), and `TOKEN_NAME` starts with `TEST `. Each script refuses the other's values. `Walkthrough.s.sol` and `Checks.s.sol` work on it unchanged. Run Checks before the wait after the walkthrough's first run is over: later, `early-execute` is skipped.
+
+`script/fast/FastRecoveryToken.sol` is made from `src/TwoFactorToken.sol` and differs only in its name, a notice, `MIN_RECOVERY_DELAY` and a constructor check that refuses every chain except Sepolia and anvil (31337). Never edit it. After a change to the contract, run this from the repository root (a test fails until you do):
+
+```sh
+python3 tools/deploy/deploy_tool.py fast-token write
+```
 
 ## Walkthrough (`Walkthrough.s.sol`, D1.3a)
 

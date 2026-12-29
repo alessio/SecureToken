@@ -14,6 +14,8 @@ python3 tools/deploy/deploy_tool.py artefacts export --artifact contracts/out/Tw
 python3 tools/deploy/deploy_tool.py artefacts verify --dir DIR --solc PATH
 python3 tools/deploy/deploy_tool.py sums write DIR
 python3 tools/deploy/deploy_tool.py sums check DIR
+python3 tools/deploy/deploy_tool.py fast-token write [--repo DIR]
+python3 tools/deploy/deploy_tool.py fast-token check [--repo DIR]
 ```
 
 **Usage errors never show what was typed.** A mistyped option can be followed by a secret, so an unknown option, subcommand or extra argument exits 2 with `error: unrecognised argument (not shown)` after the usage line of the subcommand that was used, or of the level above for an unknown subcommand or an option typed before the subcommand (#104). Only messages made of the tool's own text are kept, such as a missing required option. Options must be written in full: abbreviations are refused (#90, `tests/test_usage_errors.py`). A value that starts with a dash (any Unicode dash, a minus sign, the swung dash or a soft hyphen), also after spaces, is refused in the same way, because argparse can take a mistyped or pasted option for a value; write such a path as `./-dir` (#110). Values in a valid place are a different case: errors can show paths (`DIR` included), and a well-formed `--token`, `--chain-id` or `--commit`. A malformed value for those three, an unknown `--network`, or a `--release` that is not a version tag such as `v0.1.0-testnet`, is never shown.
@@ -28,6 +30,7 @@ python3 tools/deploy/deploy_tool.py sums check DIR
 | `artefacts export` | writes the four artefacts and `SHA256SUMS`; refuses a non-empty `DIR` or a stale build | 0, 2 |
 | `artefacts verify` | `SHA256SUMS` check, then `solc --standard-json` on the release's input, compared with the two hex files | 0, 1, 2 |
 | `sums write` / `sums check` | as named | 0, 1, 2 |
+| `fast-token write` / `fast-token check` | makes `contracts/script/fast/FastRecoveryToken.sol` from `contracts/src/TwoFactorToken.sol`, or checks that it is exactly that copy (#160). Run `write` after every change to the contract | 0, 1, 2 |
 
 `--repo` defaults to the repository root found from the script's own path. On `export` it is the folder the sources must stay inside.
 
@@ -46,6 +49,7 @@ python3 tools/deploy/deploy_tool.py sums check DIR
 | `artefacts.py` | `standard_input(artifact, project_root, repo_root)`, `export_artefacts(...)`, `compile_problems(dir, solc)` |
 | `sums.py` | `write_sums(dir)`, `sums_problems(dir)` |
 | `evidence.py` | `WALKTHROUGH_STEPS`, `REQUIRED_CHECKS`, `walkthrough_entries(runs, token, chain_id, receipts=())`, `recovery_execute_after(runs, token, chain_id, receipts=())`, `recovery_wait(runs, token, chain_id, receipts=())`, `walkthrough_notes(runs, token, chain_id, receipts=())`, `fill_receipts(runs, receipts, token)`, `check_entries(lines, token)`, `cast_commands(lines, token)` |
+| `fast_token.py` | `derive(source)`, `fast_token_problems(repo_root)`, `write_fast_token(repo_root)` |
 | `repo_check.py` | `repo_problems(repo_root, networks=NETWORKS)` |
 | `cli.py` | `main(argv, networks=NETWORKS)` |
 
