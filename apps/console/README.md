@@ -57,6 +57,12 @@ node scripts/site.mjs --record ../../deployments/sepolia/<record>.json --out <ne
 
 The chain, the token and its name come from the deployment record (`deployments/README.md`), never from the page's address. The build has no RPC URL, no test wallet and no phone page. Serve the folder over HTTPS or on `localhost` with any static server that sends `.mjs` files as JavaScript.
 
+A testnet-only fast token (`contracts/script/README.md`, "Sepolia: a fast run") has no record. Give its values instead. The name must start with `TEST `, and the page then says that it is a fast test token:
+
+```bash
+node scripts/site.mjs --fast-token <address> --name 'TEST My Token' --symbol <symbol> --out <new or empty folder>
+```
+
 Sepolia must be enabled in MetaMask (show test networks). The console does not add it, because the site holds no RPC URL. The token's name (`E202FA Token` on Sepolia) is its EIP-712 domain name, so the phone app must pin the same name.
 
 ## Tests

@@ -1,6 +1,7 @@
-// node --test test/contract.test.mjs # 19 tests
+// node --test test/contract.test.mjs # 23 tests
 // The harness that Wave 1 builds on, then P3.A1 (#123): the console's config and an account's state.
 // Then P3.A3 (#138): unreadable blocks, and receipts that are late or unreadable.
+// Then P3.A7 (#162): a site for a testnet-only fast token, which has no record.
 // The site tests need web/vendor (npm run web:build).
 import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +15,7 @@ import { startChain, mockMetaMask, phoneFor, TOKEN_META, CHAIN_ID } from './help
 import { enroll, policyFor, chainNow } from '../src/flows.mjs';
 import { reader, encode, iface, sendThroughWallet, accountState, checkDeployment } from '../src/contract.mjs';
 import * as contract from '../src/contract.mjs';
+import * as site from '../scripts/site.mjs';
 import { buildSite, configFromRecord, configFromLocal, configText } from '../scripts/site.mjs';
 
 let chain, wallet, policy;
@@ -273,6 +275,74 @@ test('the command line builds from a record, and refuses bad input', async () =>
   assert.deepEqual(filesIn(out('full')), ['keep.txt']);
   assert.equal(run('--record', good, '--out', good).status, 2);
   assert.equal(fs.readFileSync(good, 'utf8'), JSON.stringify(sepoliaRecord()));
+});
+
+// ---------- P3.A7 (#162) ----------
+
+const FAST = { address: SEPOLIA_ADDRESS, name: 'TEST My Token', symbol: 'TST' };
+const pageOf = (dir) => fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+
+test('configFromFastToken gives the frozen shape, and refuses bad values, naming the field', () => {
+  assert.deepStrictEqual(site.configFromFastToken(FAST),
+    { ...sepoliaConfig(), token: FAST.address, tokenMeta: { name: FAST.name, symbol: FAST.symbol, decimals: 18 } });
+  const table = [
+    ...[SEPOLIA_ADDRESS.toLowerCase(), ZeroAddress, '', undefined, 7].map((v) => ['address', v]),
+    // DeployFast.s.sol: "TEST " and then more. The rest are a record's rules.
+    ...['E202FA Token', 'TEST', 'TEST ', 'test My Token', 'TESTToken', ' TEST x', '', undefined, 5, 'TEST a\nb', 'TEST é',
+      'TEST ' + 'x'.repeat(60)].map((v) => ['name', v]),
+    ...['', undefined, 5, 'a\nb', 'x'.repeat(65)].map((v) => ['symbol', v]),
+  ];
+  for (const [field, value] of table) {
+    assert.throws(() => site.configFromFastToken({ ...FAST, [field]: value }),
+      (e) => e.constructor === Error && e.message.startsWith(`${field}: `), `${field}: ${JSON.stringify(value)}`);
+  }
+});
+
+test('only the site of a fast token says so; a site from a record has the page unchanged', async () => {
+  const source = fs.readFileSync(path.join(consoleDir, 'web', 'index.html'), 'utf8');
+  const recorded = buildSite(tmp(), configFromRecord(sepoliaRecord()));
+  assert.equal(pageOf(recorded), source);
+  assert.equal(pageOf(buildSite(tmp(), localChain())), source);
+  // A real token may have such a name: the option decides, not the name.
+  assert.equal(pageOf(buildSite(tmp(), site.configFromFastToken(FAST))), source);
+
+  const dir = buildSite(tmp(), site.configFromFastToken(FAST), { fastToken: true });
+  const page = pageOf(dir);
+  const notice = page.match(/  <p class="warn" id="fast-token">.*<\/p>\n/)[0];
+  assert.match(notice, /Fast test token/);
+  assert.match(notice, /minutes, not days/);
+  assert.equal(page.replace(notice, ''), source, 'nothing else changes');
+  assert.ok(page.indexOf(notice) < page.indexOf('<fieldset>'), 'above the first control');
+  assert.deepEqual(filesIn(dir), filesIn(recorded));
+  assert.throws(() => buildSite(dir, localChain(), { fastToken: true }), /fastToken/);
+  assert.equal(pageOf(dir), page, 'refused before anything is deleted');
+});
+
+test('the command line builds for a fast token, and never mixes it with a record', async () => {
+  const work = tmp();
+  const out = (name) => path.join(work, name);
+  const record = out('record.json');
+  fs.writeFileSync(record, JSON.stringify(sepoliaRecord()));
+  const run = (...args) => spawnSync(process.execPath, ['scripts/site.mjs', ...args], { cwd: consoleDir, encoding: 'utf8' });
+  const fast = ['--fast-token', FAST.address, '--name', FAST.name, '--symbol', FAST.symbol];
+
+  const ok = run(...fast, '--out', out('site'));
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /fast test token/);
+  assert.match(pageOf(out('site')), /id="fast-token"/);
+  assert.deepStrictEqual(await importConfig(out('site')), site.configFromFastToken(FAST));
+
+  const never = ['--out', out('never')];
+  const bad = run('--fast-token', FAST.address, '--name', 'E202FA Token', '--symbol', 'E202FA', ...never);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /name: must start with "TEST "/);
+  for (const args of [fast, [...fast.slice(0, 4), ...never], [...fast.slice(0, 2), ...fast.slice(4), ...never], [...fast.slice(2), ...never],
+    ['--record', record, ...fast, ...never], ['--record', record, '--name', FAST.name, ...never],
+    // An unset shell variable gives an empty option: never the other kind of site.
+    ['--record', record, '--fast-token', '', ...never], [...fast, '--record', '', ...never]]) {
+    assert.equal(run(...args).status, 2, args.join(' '));
+  }
+  assert.equal(fs.existsSync(out('never')), false);
 });
 
 // ---------- P3.A3 (#138) ----------
