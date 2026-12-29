@@ -1,7 +1,7 @@
 // node --test test/contract.test.mjs # 23 tests
 // The harness that Wave 1 builds on, then P3.A1 (#123): the console's config and an account's state.
 // Then P3.A3 (#138): unreadable blocks, and receipts that are late or unreadable.
-// Then FT.C (#162): a site for a testnet-only fast token, which has no record.
+// Then P3.A7 (#162): a site for a testnet-only fast token, which has no record.
 // The site tests need web/vendor (npm run web:build).
 import { test, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -277,7 +277,7 @@ test('the command line builds from a record, and refuses bad input', async () =>
   assert.equal(fs.readFileSync(good, 'utf8'), JSON.stringify(sepoliaRecord()));
 });
 
-// ---------- FT.C (#162) ----------
+// ---------- P3.A7 (#162) ----------
 
 const FAST = { address: SEPOLIA_ADDRESS, name: 'TEST My Token', symbol: 'TST' };
 const pageOf = (dir) => fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
