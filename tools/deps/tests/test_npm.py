@@ -4,7 +4,8 @@ cases 1 to 3 and 8.
 1. `floating_specs`: only exact versions pass, in every checked section.
 2. `version_conflicts`: one spec per dependency across package.json files.
 3. `lockfile_problems`: lockfile v3, the root's workspaces, one root copy of each direct
-   dependency at its spec, and a registry URL and an integrity hash for every package.
+   dependency at its spec, and a registry URL and an integrity hash for every package. No entry
+   is shrinkwrapped, bundled or has an install script (S1.5d, #51).
 
 S1.2c:
 1. `override_entries`: the sorted (parent, package, version) triples of the root's overrides.
@@ -231,6 +232,37 @@ class LockfileProblemsTest(unittest.TestCase):
     def test_lockfile_without_packages_is_reported(self):
         del self.lock["packages"]
         self.assertNotEqual(self.problems(), [])
+
+    def test_a_flag_that_hides_a_tree_or_runs_code_is_reported(self):
+        """S1.5d (#51) test 1: on any entry, at any depth, with the key and the flag."""
+        nested = "node_modules/ws/node_modules/bufferutil"
+        for flag in ("hasShrinkwrap", "inBundle", "hasInstallScript"):
+            for key in ("node_modules/ws", nested, WORKSPACE_DIR, ""):
+                with self.subTest(flag=flag, key=key):
+                    self.setUp()
+                    self.entries["node_modules/ws"] = registry_entry("ws", "8.0.0")
+                    self.entries[nested] = registry_entry("bufferutil", "4.0.0")
+                    self.entries[key][flag] = True
+                    self.assert_one_problem_about(repr(key) if key == "" else key, flag)
+
+    def test_each_flag_on_one_entry_is_reported(self):
+        self.entries["node_modules/ws"] = {**registry_entry("ws", "8.0.0"), "inBundle": True, "hasInstallScript": True}
+        self.assertEqual(len(self.problems()), 2)
+
+    def test_any_value_but_false_is_reported(self):
+        # npm reads the flag as a JavaScript condition, where {} and [] are true.
+        for value in (1, "true", {}, [], None):
+            with self.subTest(value=value):
+                self.setUp()
+                self.entries["node_modules/" + OZ]["hasInstallScript"] = value
+                self.assert_one_problem_about("node_modules/" + OZ, "hasInstallScript")
+
+    def test_a_false_flag_passes(self):
+        for flag in ("hasShrinkwrap", "inBundle", "hasInstallScript"):
+            with self.subTest(flag=flag):
+                self.setUp()
+                self.entries["node_modules/" + OZ][flag] = False
+                self.assertEqual(self.problems(), [])
 
     def test_integrity_value_is_not_checked_for_format(self):
         # npm writes sha512 (or sha1 for very old packages); the hash itself is npm ci's to verify.

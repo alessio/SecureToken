@@ -282,7 +282,8 @@ jobs:
         run: python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- forge test
 
   # The JS suites compile the canonical token, contracts/src/TwoFactorToken.sol, without the
-  # optimizer, and run it on ganache, which enforces EIP-170. Their stated figures were measured on
+  # optimizer, and run it on anvil, which enforces EIP-170 by default; tools/test-chain never
+  # disables that (S1.5a, #48). Their stated figures were measured on
   # the ECDSA-only token (#19, #6). fuzz.js and compile.js read the token relative to the working
   # directory, so they run in packages/e2e-js. Each command is a JSON list, split by jq, so
   # run_suite.py runs it without a shell; console-abi asks for bash itself.

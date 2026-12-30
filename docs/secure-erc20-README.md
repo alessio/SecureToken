@@ -11,7 +11,7 @@ An ERC20 token where every account starts **Locked**. A Locked account can recei
 | `contracts/src/TwoFactorToken.sol` | The contract (v5, Solidity 0.8.24, OpenZeppelin 5.0.2) |
 | `contracts/` | Foundry tests: enrollment scenarios, 19 invariants (stateful fuzzing), deterministic checks, the Echidna harness, and a mutation runner |
 | `assets/` | Cover photo, with credit in the README |
-| `packages/e2e-js/` | Node tests on an in-process EVM (`test_v5.js`), and a model-based fuzzer (`fuzz.js`) |
+| `packages/e2e-js/` | Node tests on a local anvil chain (`test_v5.js`), and a model-based fuzzer (`fuzz.js`) |
 | `diagrams/` | SVG and PNG diagrams (architecture, lifecycle, recovery, transfer, enrollment, end-to-end) |
 | `docs/guide/TwoFactorToken_flow_guide.pdf` | 8-page guide: summary first, then the detailed flows with diagrams |
 | `packages/authenticator-core/` | The authenticator signing core (JavaScript reference) and the cross-platform EIP-712 vectors |
@@ -59,11 +59,11 @@ stateDiagram-v2
 ```bash
 cd packages/e2e-js
 npm install
-npm test                 # end-to-end checks on an in-process EVM (33 checks)
+npm test                 # end-to-end checks on a local anvil chain (33 checks)
 node fuzz.js run 1 300   # model-based fuzzer, one seed; `npm run fuzz:long` runs five
 ```
 
-Requires Node.js 18 or later. `ganache` runs in-process, so no separate chain is needed.
+Requires Node.js 18 or later. The JS suites start a local anvil chain through `tools/test-chain`, so Foundry's `anvil` must be on `PATH`, at the version `.github/workflows/ci.yml` pins (`tools/test-chain/README.md` says how to install it).
 
 ### Foundry (`contracts/`)
 
@@ -124,7 +124,7 @@ cd apps/console && npm install && npm run web:build && npm run dev   # then open
 cd apps/console && npm test && npm run e2e                           # 43 unit and integration checks; browser end-to-end in headless Chromium
 ```
 
-See `apps/console/README.md` for the walkthrough, the MetaMask steps on the local chain, and the limits.
+Both lines start a local anvil chain, so Foundry's `anvil` must be on `PATH` (see "Running the tests"). See `apps/console/README.md` for the walkthrough, the MetaMask steps on the local chain, and the limits.
 
 ## Enterprise verification (enterprise/) and migration (migration/)
 
