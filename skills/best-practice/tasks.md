@@ -30,11 +30,6 @@ Entry format:
 - Detail: The project's own code and documentation are dedicated to the public domain under CC0 1.0 Universal (`LICENSE`, pinned by size and SHA-256 in `tools/deploy/deploytool/licence.py`). Third-party code and media keep their own licences: OpenZeppelin (MIT) and its copies under `tools/deploy/tests/fixtures/sources/openzeppelin/`, every package dependency, and the Unsplash cover photo. The frozen token snapshot under `tools/deploy/tests/fixtures/sources/project/` is the project's own code and is covered by `LICENSE`; its MIT header is historical and stays because the export tests pin its hash. New project files carry the CC0 1.0 identifier on an SPDX line, and `tools/deploy/tests/test_repo_licence.py` enforces it for every tracked file outside `tools/deploy/tests/fixtures/sources/`. Do not add a `license` field to a `package.json` without running the Lockfiles workflow, since it changes `package-lock.json`.
 - Status: open
 
-### P-013 [decision] Dependabot alerts are triaged on #42
-- Source: #42 (2026-11-20), skills update 2026-12-09
-- Detail: 16 alerts, all in test and dev tooling (14 through ganache 7.9.2, 2 through solc's tmp). None reaches a production or browser path. The response (accept with a reason, replace ganache with anvil, or pin tmp with an override) is the Adviser's decision on #42. Do not merge Dependabot PRs directly.
-- Status: open
-
 ### P-012 [decision] Compiler and library review result
 - Source: Attack vector analysis 2026-12-04
 - Detail: OpenZeppelin 5.0.2 is the release that fixed CVE-2024-27094 (Base64, unused here). Eight known solc 0.8.24 bugs exist; none is triggered by this code. Moving to a current 0.8.x release is still recommended.
@@ -98,4 +93,10 @@ Entry format:
 - Source: README "Results (at packaging)"
 - Detail: The counts (33 Node checks, 42 Foundry tests, 19 invariants, and so on) will go stale when tests change. Re-run and update, or label the table as stale.
 - Resolution: Every stated count is pinned in `tools/ci/baselines.json` and checked in CI (PRs #29, #31, #36). The README table stays a historical snapshot; S1.4 (#6) reports stated against actual.
+- Status: done
+
+### P-013 [decision] Dependabot alerts are triaged on #42
+- Source: #42 (2026-11-20), skills update 2026-12-09
+- Detail: 16 alerts, all in test and dev tooling (14 through ganache 7.9.2, 2 through solc's tmp). None reaches a production or browser path. The response (accept with a reason, replace ganache with anvil, or pin tmp with an override) is the Adviser's decision on #42. Do not merge Dependabot PRs directly.
+- Resolution: Every alert is fixed (2026-12-30). Overrides pin solc's tmp and ethers' ws (`tools/deps/README.md`, "Overrides"), and anvil replaced ganache, which #168 removed (#51). Still do not merge Dependabot PRs directly: only the Lockfiles workflow regenerates `package-lock.json`.
 - Status: done
