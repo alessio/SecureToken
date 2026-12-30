@@ -59,6 +59,9 @@ The CI `ports-deps` job, on `ubuntu-24.04`:
    an entry unused for 7 days. curl then retries any error up to 6 times per file, waiting longer
    each time, and gives up at the first failure after 120 seconds. An attempt ends after 30 seconds.
    The log shows each retry, and a failed download names its URL. Cached jars get the same checks.
+   A PR's cache entry is its own, so `main` asks Central once more after a new pin is merged. An
+   entry is never overwritten: if a cached jar ever fails its check, delete the `maven2-…` entry
+   under Actions → Caches.
    The job prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
    Central serves for the same path;
 3. in the next step, runs `sha256sum --check --strict` on `maven-jars.txt` from that directory, so

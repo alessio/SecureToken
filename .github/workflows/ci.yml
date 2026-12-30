@@ -161,7 +161,7 @@ jobs:
       # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
-      # Central limits each caller's IP and a runner keeps one IP, so retries cannot get past a 429.
+      # Central limits each caller's IP and a runner keeps one IP, so retries rarely get past a 429.
       # The jars come from the Actions cache, and only a new pin or an expired cache asks Central
       # (#44). The steps after this one check cached jars exactly like downloaded ones.
       - name: Restore the Kotlin port's jars from the cache
@@ -407,7 +407,7 @@ jobs:
       # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
-      # Central limits each caller's IP and a runner keeps one IP, so retries cannot get past a 429.
+      # Central limits each caller's IP and a runner keeps one IP, so retries rarely get past a 429.
       # The jars come from the Actions cache, and only a new pin or an expired cache asks Central
       # (#44). The steps after this one check cached jars exactly like downloaded ones.
       - name: Restore the Kotlin port's jars from the cache

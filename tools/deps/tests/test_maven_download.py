@@ -68,6 +68,10 @@ class CacheStepTest(unittest.TestCase):
         # A changed pin is a new key. A restore-keys prefix would bring back the old jars.
         self.assertRegex(cache, r"(?m)^ +key: maven2-\$\{\{ hashFiles\('ports/kotlin/maven-jars\.txt'\) \}\}$")
         self.assertNotIn("restore-keys", cache)
+        # Nothing else in `with:`, and no condition: a cache hit skips no check.
+        self.assertEqual(re.findall(r"(?m)^ {10}([\w-]+):", cache), ["path", "key"])
+        for step in all_steps[download - 1:download + 2]:
+            self.assertNotRegex(step, r"(?m)^ +if:")
 
 
 # A missing tool skips these on a developer's machine, but never in CI.
@@ -83,9 +87,11 @@ class DownloadStepTest(unittest.TestCase):
                         "-keyout", cls.key, "-out", cls.cert], check=True, capture_output=True)
 
     def run_step(self, answers, cached=None):
-        """Run the step, after the cache put `cached` (path to bytes) in place. `answers` maps a path to its responses, in order: a status, a
-        (status, headers) pair, or the bytes of a 200. The last one repeats. Any other path is
-        refused."""
+        """Run the step, after the cache put `cached` (path to bytes) in place.
+
+        `answers` maps a path to its responses, in order: a status, a (status, headers) pair, or
+        the bytes of a 200. The last one repeats. Any other path is refused.
+        """
         requests = []
 
         class Handler(BaseHTTPRequestHandler):
