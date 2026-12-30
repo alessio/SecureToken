@@ -1,5 +1,5 @@
 'use strict';
-// Integration tests against the real anvil (S1.5a, #48). Cases 11 to 14.
+// Integration tests against the real anvil (S1.5a, #48). Cases 11 to 15.
 // Skipped when anvil is not on PATH. CI installs it, and the baseline counts skips.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,8 +11,8 @@ const opts = { skip: haveAnvil ? false : 'anvil is not on PATH', timeout: 60000 
 const ETHER = 10n ** 18n;
 const FORKS = { chainId: 1337, hardfork: 'shanghai', accounts: 6, balance: 1000 };
 
-// Sends the creation code and polls for the receipt: anvil can return the hash before the block
-// is committed. A send error surfaces as a rejection.
+// Sends the creation code and returns its receipt. `request` answers a send once it is mined (case
+// 15, #167), so the first read finds it; the loop only bounds a failure. A send error rejects.
 async function deploy(chain, n) {
   const [from] = await chain.request({ method: 'eth_accounts' });
   const code = '0x61' + n.toString(16).padStart(4, '0') + '6000f3';
