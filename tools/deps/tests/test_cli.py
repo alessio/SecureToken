@@ -495,6 +495,20 @@ class UnappliedOverridesScriptTest(unittest.TestCase):
         code, out, err = self.run_script()
         self.assertEqual((code, out, err), (0, "solc\ntmp\nx\n", ""))
 
+    def test_leaves_out_a_parent_that_is_only_asked_for_with_a_range(self):
+        # npm would move it to the newest version in that range, and other packages with it.
+        self.add_parent("x", "solc", "^0.8.0")
+        self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
+        code, out, err = self.run_script()
+        self.assertEqual((code, out, err), (0, "tmp\n", ""))
+
+    def test_names_a_parent_that_we_pin_even_if_another_package_asks_for_it_with_a_range(self):
+        self.add_parent("x", "solc", "^0.8.0")
+        self.lock["packages"]["packages/app"] = {"dependencies": {"solc": "0.8.24"}}
+        self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
+        code, out, err = self.run_script()
+        self.assertEqual((code, out, err), (0, "solc\ntmp\n", ""))
+
     def test_prints_nothing_when_every_override_is_applied(self):
         code, out, err = self.run_script()
         self.assertEqual((code, out, err), (0, "", ""))
