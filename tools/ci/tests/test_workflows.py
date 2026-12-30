@@ -11,6 +11,7 @@ from cicheck.workflow_lint import (
     lint,
     memo_cache_problems,
     permissions_problems,
+    pin_consistency_problems,
     uses_problems,
     workflow_files,
 )
@@ -151,7 +152,63 @@ class LintTest(unittest.TestCase):
             self.assertEqual([p.name for p in workflow_files(root)], ["a.yml", "b.yaml"])
 
 
+class PinConsistencyTest(unittest.TestCase):
+    OTHER = "f" * 40
+
+    @staticmethod
+    def step(action, sha, version):
+        return f"      - uses: {action}@{sha} # {version}\n"
+
+    def test_same_pin_in_two_files_passes(self):
+        step = self.step("actions/checkout", SHA, "v7.0.1")
+        self.assertEqual(pin_consistency_problems({"a.yml": step, "b.yml": step + step}), [])
+
+    def test_two_shas_in_two_files_is_one_problem_that_names_every_place(self):
+        texts = {"a.yml": self.step("actions/checkout", SHA, "v7.0.1"),
+                 "b.yml": "\n" + self.step("actions/checkout", self.OTHER, "v5")}
+        [problem] = pin_consistency_problems(texts)
+        for part in ["actions/checkout", SHA, self.OTHER, "a.yml:1", "b.yml:2"]:
+            self.assertIn(part, problem)
+
+    def test_same_sha_with_two_version_comments_is_a_problem(self):
+        texts = {"a.yml": self.step("actions/checkout", SHA, "v7.0.1"),
+                 "b.yml": self.step("actions/checkout", SHA, "v5")}
+        self.assertEqual(len(pin_consistency_problems(texts)), 1)
+
+    def test_two_pins_in_one_file_is_a_problem(self):
+        text = (self.step("actions/checkout", SHA, "v7")
+                + self.step("actions/checkout", self.OTHER, "v7"))
+        self.assertEqual(len(pin_consistency_problems({"a.yml": text})), 1)
+
+    def test_different_actions_may_have_different_pins(self):
+        text = (self.step("actions/checkout", SHA, "v7")
+                + self.step("actions/setup-node", self.OTHER, "v6"))
+        self.assertEqual(pin_consistency_problems({"a.yml": text}), [])
+
+    def test_actions_in_one_repository_share_a_pin(self):
+        text = (self.step("actions/cache", SHA, "v6")
+                + self.step("actions/cache/restore", self.OTHER, "v6"))
+        [problem] = pin_consistency_problems({"a.yml": text})
+        self.assertIn("actions/cache", problem)
+
+    def test_local_actions_and_comments_are_ignored(self):
+        text = (self.step("actions/checkout", SHA, "v7")
+                + "      # uses: actions/checkout@" + self.OTHER + " # v5\n"
+                + "      - uses: ./.github/actions/setup\n"
+                + "      - uses: ./.github/actions/other\n")
+        self.assertEqual(pin_consistency_problems({"a.yml": text}), [])
+
+
 class RepositoryWorkflowsTest(unittest.TestCase):
+    def test_every_action_has_one_pin_across_the_workflows(self):
+        texts = {p.name: p.read_text(encoding="utf-8") for p in workflow_files(REPO_ROOT)}
+        self.assertEqual(pin_consistency_problems(texts), [])
+        # A mutant of the real ci.yml: its first checkout pin is left behind by an update.
+        old = next(line for line in texts["ci.yml"].splitlines() if "actions/checkout@" in line)
+        stale = f"      - uses: actions/checkout@{SHA} # v5"
+        texts["ci.yml"] = texts["ci.yml"].replace(old, stale, 1)
+        self.assertEqual(len(pin_consistency_problems(texts)), 1)
+
     def test_known_workflows_are_found(self):
         names = {p.name for p in workflow_files(REPO_ROOT)}
         self.assertLessEqual({"ci.yml", "labels.yml", "memo-cache-reset.yml"}, names)
