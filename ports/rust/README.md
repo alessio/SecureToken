@@ -13,7 +13,7 @@ A Rust port of `../../packages/authenticator-core/src/core.mjs`. It implements t
 
 ## Build and test
 
-Requires Rust 1.85 or later (the dependencies use edition 2024). The crate lives at `ports/rust` in this repository, next to `packages/authenticator-core`, because the tests read the vectors from there.
+Requires Rust 1.89 or later (`keccak` 0.2.4, which `sha3` uses, needs it). The crate lives at `ports/rust` in this repository, next to `packages/authenticator-core`, because the tests read the vectors from there.
 
 ```bash
 cargo test                       # 9 tests: 6 unit, 3 vector

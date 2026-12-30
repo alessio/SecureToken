@@ -357,7 +357,7 @@ jobs:
           mapfile -t command < <(jq -r '.[]' <<<"$SUITE_COMMAND")
           python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- "${command[@]}"
 
-  # The Rust port on its pinned toolchain and on the README's stated minimum, Rust 1.85.
+  # The Rust port on its pinned toolchain and on the README's stated minimum, Rust 1.89.
   # --no-fail-fast: without it, cargo stops at the first failing target and the counts come up
   # short (tools/ci/README.md).
   rust:
@@ -369,7 +369,7 @@ jobs:
       matrix:
         include:
           - {suite: ports-rust, toolchain: 1.101.0}
-          - {suite: ports-rust-msrv, toolchain: 1.85.0}
+          - {suite: ports-rust-msrv, toolchain: 1.89.0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
