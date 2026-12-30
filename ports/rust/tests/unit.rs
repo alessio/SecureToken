@@ -1,4 +1,5 @@
 //! Unit tests for the helpers, against published reference values.
+use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
 use num_bigint::BigUint;
 use twofa_authenticator::{checksum_address, format_units, parse_address, sign_request, Policy};
 use serde_json::json;
@@ -66,6 +67,8 @@ fn signatures_are_low_s_and_use_v_27_or_28() {
         "chains": { "1337": { "contracts": ["0x00000000000000000000000000000000000000c0"] } }
     })).unwrap();
     let key = "0x1111111111111111111111111111111111111111111111111111111111111111";
+    let device = *SigningKey::from_slice(&hex::decode(&key[2..]).unwrap()).unwrap().verifying_key();
+    let mut seen = [0u32; 2];
     for i in 0..20u64 {
         let req = json!({
             "domain": { "name": "TwoFactorToken", "version": "1", "chainId": 1337,
@@ -75,12 +78,22 @@ fn signatures_are_low_s_and_use_v_27_or_28() {
                          "newGuardian": "0x00000000000000000000000000000000000000e0",
                          "nonce": i.to_string(), "deadline": "2000" }
         });
-        let sig = sign_request(&req, &policy, key).unwrap().signature;
-        let bytes = hex::decode(&sig[2..]).unwrap();
+        let signed = sign_request(&req, &policy, key).unwrap();
+        let bytes = hex::decode(&signed.signature[2..]).unwrap();
         assert_eq!(bytes.len(), 65);
         assert!(bytes[64] == 27 || bytes[64] == 28);
         let s = BigUint::from_bytes_be(&bytes[32..64]);
         let half_n = BigUint::parse_bytes(b"7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0", 16).unwrap();
         assert!(s <= half_n, "s must be in the lower half of the curve order");
+        // v must fit the low s: ecrecover would otherwise return another address.
+        let digest = hex::decode(&signed.digest[2..]).unwrap();
+        let recovered = VerifyingKey::recover_from_prehash(
+            &digest,
+            &Signature::from_slice(&bytes[..64]).unwrap(),
+            RecoveryId::from_byte(bytes[64] - 27).unwrap(),
+        ).unwrap();
+        assert_eq!(recovered, device, "the signature must recover to the device key");
+        seen[usize::from(bytes[64] - 27)] += 1;
     }
+    assert!(seen.iter().all(|&n| n > 0), "both values of v must occur: {seen:?}");
 }
