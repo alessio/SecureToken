@@ -50,7 +50,7 @@ EXPECTED = {
     "authenticator-core": ("node-test", node(44)),
     "console": ("node-test", node(43)),
     "console-abi": ("exit-only", {"exit": 0}),
-    "test-chain": ("node-test", node(24)),
+    "test-chain": ("node-test", node(25)),
     "contracts-script": ("forge", forge(67, [])),
     "script-dry-run": ("node-test", node(48)),
     "console-e2e": ("console-e2e", {"exit": 0, "pass_lines": 7, "fail_lines": 0,

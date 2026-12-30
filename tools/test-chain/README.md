@@ -64,7 +64,7 @@ anvil --version
 From `tools/test-chain`:
 
 ```sh
-node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 24 tests, none skipped with anvil on PATH
+node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 25 tests, none skipped with anvil on PATH
 ```
 
-Tests 1 to 10 run against `fixtures/fake-anvil.cjs`. Tests 11 to 14 use the real anvil and are skipped when it is not on `PATH`; CI installs it, and the baseline counts skips, so a missing anvil fails CI.
+Tests 1 to 10 run against `fixtures/fake-anvil.cjs`. Tests 11 to 15 use the real anvil and are skipped when it is not on `PATH`; CI installs it, and the baseline counts skips, so a missing anvil fails CI.

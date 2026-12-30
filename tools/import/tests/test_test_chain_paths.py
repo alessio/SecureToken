@@ -26,6 +26,7 @@ E2E = "packages/e2e-js/test_v5.js"
 FUZZ = "packages/e2e-js/fuzz.js"
 CJS_FILES = (E2E, FUZZ)
 FILES = ESM_FILES + CJS_FILES
+REVERT_USES = {E2E: "    if (isRevert(e)) ok = true;", FUZZ: "      if (isRevert(e)) ok = false;"}
 # Built from __dirname, so `require` finds the launcher from any working directory.
 REQUIRE = re.compile(r"^const \{ startAnvil \} = require\(path\.join\(__dirname, ([^()]*)\)\);$", re.M)
 
@@ -61,9 +62,25 @@ class LauncherTest(unittest.TestCase):
                 self.assertEqual(join_reference(os.path.dirname(rel), components), LAUNCHER)
 
     def test_each_script_stops_its_chain(self):
+        # Verbatim, so a stop() in a comment or outside the `finally` fails.
+        stops = {
+            E2E: "\n  await provider0.stop();\n  process.exit(failed ? 1 : 0);\n",
+            FUZZ: ("\n  try {\n    return await runCampaign({ provider0, art, seed, steps });\n"
+                   "  } finally {\n    await provider0.stop();\n  }\n"),
+        }
+        for rel, statements in stops.items():
+            with self.subTest(file=rel):
+                self.assertIn(statements, read_text(rel))
+
+    def test_each_script_counts_only_a_real_revert_as_one(self):
+        # ethers also reports a failed eth_call request as CALL_EXCEPTION ("missing revert data").
+        # A real revert has a receipt or revert data.
         for rel in CJS_FILES:
             with self.subTest(file=rel):
-                self.assertEqual(read_text(rel).count("await provider0.stop();"), 1)
+                text = read_text(rel)
+                self.assertIn("\nconst isRevert = e => e.code === 'CALL_EXCEPTION' && (e.receipt != null || e.data != null);\n", text)
+                self.assertIn("\n" + REVERT_USES[rel] + "\n", text)
+                self.assertNotIn("/revert/i", text)
 
     def test_each_file_starts_anvil_with_the_shanghai_rules(self):
         for rel in FILES:

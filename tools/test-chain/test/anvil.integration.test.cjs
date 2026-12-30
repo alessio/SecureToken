@@ -97,3 +97,14 @@ test('14 stop: the old rpcUrl refuses connections', opts, async () => {
   await chain.stop();
   await assert.rejects(fetch(url, { method: 'POST', body: '{}' }));
 });
+
+test('15 a send is answered once its receipt exists, as ganache answered it', opts, async () => {
+  const chain = await startAnvil(FORKS);
+  try {
+    const [from, to] = await chain.request({ method: 'eth_accounts' });
+    for (let i = 1; i <= 100; i++) {
+      const hash = await chain.request({ method: 'eth_sendTransaction', params: [{ from, to, value: '0x1', gas: '0x5208' }] });
+      assert.notEqual(await chain.request({ method: 'eth_getTransactionReceipt', params: [hash] }), null, `send ${i}`);
+    }
+  } finally { await chain.stop(); }
+});
