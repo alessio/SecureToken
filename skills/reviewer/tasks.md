@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### RV-023 [lesson] The Kotlin jobs take json-lib from the Actions cache
+- Source: #44, PR #171 review (2026-12-30), replaces RV-005
+- Detail: `ports-deps` and `ports-kotlin` ask Maven Central only when the cache has no entry (`tools/deps/README.md`). Central limits each caller's IP, and a runner keeps one IP, so curl's retries rarely get past a 429. If the download still fails, re-run the failed job once: it gets a new runner. If that passes, note it on #44, and reopen #44 if it keeps happening. If a cached jar fails a hash check, a re-run cannot help: find out why, then have the `maven2-…` entry deleted under Actions → Caches. Never merge on red, and never loosen the download or hash checks.
+- Status: open
+
 ### RV-022 [rule] Delegate review to a separate subagent when invoked from the implementer's thread
 - Source: PR #100, PR #101 (2026-12-23)
 - Detail: If `/reviewer` is invoked in the same conversation that authored the PR, do not review or merge the PR in that thread (`CLAUDE.md` §2). Spawn an independent subagent thread with no implementer context to perform the sceptical review, verify primary-source CI logs, post the COMMENT review, and squash-merge once green (reusing that Reviewer subagent for follow-up merge checks on the same PR).
@@ -110,11 +115,6 @@ Entry format:
 - Detail: When a PR pins or bumps a dependency, check the exact new version against the advisory database (for example GitHub's global advisories, GHSA) before approving. Dependabot scans only `main`, so it cannot flag the PR's version before the merge. The override in #52 moved tmp to 0.2.6, which already had a published high advisory (GHSA-7c78-jf6q-g5cm, fixed in 0.2.7).
 - Status: open
 
-### RV-005 [lesson] The Maven Central download in ports-deps is flaky
-- Source: #44 (2026-11-19)
-- Detail: The json-lib jar has returned intermittent 404s. Re-run that job once. If it passes, note it on #44. Never merge on red, and never loosen the download or hash checks.
-- Status: open
-
 ### RV-004 [rule] Close a gap's bug only after its fix merges
 - Source: `tools/ci/README.md` rule 3 (2026-11)
 - Detail: A PR that removes a gap closes its spec, not the bug. After the merge, close the bug as completed, citing the merge commit.
@@ -137,4 +137,8 @@ Entry format:
 
 ## Closed
 
-(none yet)
+### RV-005 [lesson] The Maven Central download in ports-deps is flaky
+- Source: #44 (2026-11-19)
+- Detail: The json-lib jar has returned intermittent 404s. Re-run that job once. If it passes, note it on #44. Never merge on red, and never loosen the download or hash checks.
+- Resolution: #171 (2026-12-30) put the jar in the Actions cache, so CI rarely asks Maven Central. RV-023 says what to do now.
+- Status: superseded
