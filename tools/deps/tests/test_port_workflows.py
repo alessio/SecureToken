@@ -5,7 +5,7 @@
   Central over HTTPS only, checks them with `sha256sum --check --strict` in the step right after
   the download, and only then exports `JSON_JAR` (test case 4b). It runs on the distribution's JRE
   (not the runner's Temurin), checks that run-tests.sh's default paths other than json-lib's, and
-  `$JSON_JAR`, exist, and runs `cargo fetch --locked` in ports/rust on Rust 1.97.0 from a SHA-pinned
+  `$JSON_JAR`, exist, and runs `cargo fetch --locked` in ports/rust on Rust 1.101.0 from a SHA-pinned
   action. No workflow names `libjson-lib-java`, which Ubuntu 24.04 does not package.
 - lockfiles.yml `swift-resolve`: on macos-15 with a hardcoded Xcode, only when `swift-changes` says
   the Swift port or the shared vectors changed, Package.resolved is missing, or the run was started
@@ -185,9 +185,9 @@ class PortsDepsJobTest(unittest.TestCase):
         [step] = [s for s in steps(self.job) if all(n in s for n in needles)]
         return step
 
-    def test_rust_toolchain_is_1_97_0_from_a_sha_pinned_action(self):
+    def test_rust_toolchain_is_1_101_0_from_a_sha_pinned_action(self):
         self.assertRegex(self.job, RUST_TOOLCHAIN_ACTION)
-        self.assertIn("toolchain: 1.97.0", self.job)
+        self.assertIn("toolchain: 1.101.0", self.job)
 
     def test_fetches_the_locked_crates_in_ports_rust(self):
         self.assertIn("working-directory: ports/rust", self.job)
