@@ -54,8 +54,10 @@ The CI `ports-deps` job, on `ubuntu-24.04`:
 2. downloads each jar of `maven-jars.txt` from `https://repo1.maven.org/maven2/<path>` into
    `$RUNNER_TEMP/maven2/<path>`, over HTTPS only (`curl --fail --proto '=https' --proto-redir '=https'`).
    Central sometimes answers 404 or 429 for a moment (#44), so curl retries any error up to 6
-   times per file, waiting longer each time, and starts no retry after 120 seconds. The log shows
-   each retry, and a failed download names its URL.
+   times per file, waiting longer each time, and gives up at the first failure after 120 seconds.
+   `--http1.1` opens a new connection for each attempt, because Central limits each caller's IP and
+   over HTTP/2 curl would keep one connection. An attempt ends after 30 seconds (`--max-time 30`).
+   The log shows each retry, and a failed download names its URL.
    The job prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
    Central serves for the same path;
 3. in the next step, runs `sha256sum --check --strict` on `maven-jars.txt` from that directory, so

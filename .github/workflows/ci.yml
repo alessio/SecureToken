@@ -162,6 +162,7 @@ jobs:
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
       # Central sometimes answers 404 or 429 for a moment, so every error is retried (#44).
+      # It limits each caller's IP, and --http1.1 opens a new connection for each attempt.
       - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
         run: |
           repo="$RUNNER_TEMP/maven2"
@@ -172,7 +173,7 @@ jobs:
             mkdir -p "$repo/$(dirname "$path")"
             for file in "$path" "$path.sha1"; do
               url="https://repo1.maven.org/maven2/$file"
-              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' \
+              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --http1.1 --max-time 30 \
                 --retry 6 --retry-all-errors --retry-max-time 120 --output "$repo/$file" "$url" \
                 || { echo "::error::could not download $url"; exit 1; }
             done
@@ -400,6 +401,7 @@ jobs:
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
       # Central sometimes answers 404 or 429 for a moment, so every error is retried (#44).
+      # It limits each caller's IP, and --http1.1 opens a new connection for each attempt.
       - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
         run: |
           repo="$RUNNER_TEMP/maven2"
@@ -410,7 +412,7 @@ jobs:
             mkdir -p "$repo/$(dirname "$path")"
             for file in "$path" "$path.sha1"; do
               url="https://repo1.maven.org/maven2/$file"
-              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' \
+              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --http1.1 --max-time 30 \
                 --retry 6 --retry-all-errors --retry-max-time 120 --output "$repo/$file" "$url" \
                 || { echo "::error::could not download $url"; exit 1; }
             done
