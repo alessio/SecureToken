@@ -161,8 +161,14 @@ jobs:
       # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
-      # Central sometimes answers 404 or 429 for a moment, so every error is retried (#44).
-      # It limits each caller's IP, and --http1.1 opens a new connection for each attempt.
+      # Central limits each caller's IP and a runner keeps one IP, so retries cannot get past a 429.
+      # The jars come from the Actions cache, and only a new pin or an expired cache asks Central
+      # (#44). The steps after this one check cached jars exactly like downloaded ones.
+      - name: Restore the Kotlin port's jars from the cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/maven2
+          key: maven2-${{ hashFiles('ports/kotlin/maven-jars.txt') }}
       - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
         run: |
           repo="$RUNNER_TEMP/maven2"
@@ -172,8 +178,9 @@ jobs:
             esac
             mkdir -p "$repo/$(dirname "$path")"
             for file in "$path" "$path.sha1"; do
+              if [ -f "$repo/$file" ]; then echo "$file is in the cache"; continue; fi
               url="https://repo1.maven.org/maven2/$file"
-              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --http1.1 --max-time 30 \
+              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --max-time 30 \
                 --retry 6 --retry-all-errors --retry-max-time 120 --output "$repo/$file" "$url" \
                 || { echo "::error::could not download $url"; exit 1; }
             done
@@ -400,8 +407,14 @@ jobs:
       # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
-      # Central sometimes answers 404 or 429 for a moment, so every error is retried (#44).
-      # It limits each caller's IP, and --http1.1 opens a new connection for each attempt.
+      # Central limits each caller's IP and a runner keeps one IP, so retries cannot get past a 429.
+      # The jars come from the Actions cache, and only a new pin or an expired cache asks Central
+      # (#44). The steps after this one check cached jars exactly like downloaded ones.
+      - name: Restore the Kotlin port's jars from the cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/maven2
+          key: maven2-${{ hashFiles('ports/kotlin/maven-jars.txt') }}
       - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
         run: |
           repo="$RUNNER_TEMP/maven2"
@@ -411,8 +424,9 @@ jobs:
             esac
             mkdir -p "$repo/$(dirname "$path")"
             for file in "$path" "$path.sha1"; do
+              if [ -f "$repo/$file" ]; then echo "$file is in the cache"; continue; fi
               url="https://repo1.maven.org/maven2/$file"
-              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --http1.1 --max-time 30 \
+              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --max-time 30 \
                 --retry 6 --retry-all-errors --retry-max-time 120 --output "$repo/$file" "$url" \
                 || { echo "::error::could not download $url"; exit 1; }
             done
