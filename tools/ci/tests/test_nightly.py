@@ -124,6 +124,13 @@ class FuzzLongJobTest(unittest.TestCase):
         self.assertEqual(script(step).strip(), FUZZ_COMMAND)
         self.assertEqual(values(step, "SEED"), ["${{ matrix.seed }}"])
 
+    def test_anvil_is_installed_and_its_version_printed_before_the_suite(self):
+        # fuzz.js runs its chain on anvil, through tools/test-chain (S1.5b, #49).
+        order = [i for text in ("uses: foundry-rs/foundry-toolchain@", "anvil --version", "run_suite.py")
+                 for i, s in enumerate(steps(self.job)) if text in s]
+        self.assertEqual(len(order), 3)
+        self.assertEqual(order, sorted(order))
+
     def test_force_failure_fails_a_last_step_and_never_the_suite_step(self):
         last = steps(self.job)[-1]
         self.assertEqual(values(last, "if"), ["inputs.force_failure"])
