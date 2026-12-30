@@ -1,10 +1,12 @@
-"""Command line: print the packages whose root override the work tree's package-lock.json does not
-apply (S1.2c, #52). The Lockfiles workflow's generate job re-resolves exactly these by name, with
+"""Command line: print each package whose root override the work tree's package-lock.json does not
+apply, and its parent (S1.2c, #52; #183). The Lockfiles workflow's generate job re-resolves exactly these by name, with
 `npm update --package-lock-only`, because npm does not apply an override below a workspace on its
-own (Adviser decision 1 on #52; tools/deps/README.md, "Overrides").
+own (Adviser decision 1 on #52; tools/deps/README.md, "Overrides"). The parent is named too because,
+when its version has changed in the same pull request, npm gives each workspace its own copy of both,
+and naming the package alone does not bring them back to one.
 
 It reads package.json and package-lock.json as they are in the work tree, not as git tracks them:
-the job runs it on the lockfile npm has just written. It prints each package once, sorted, one per
+the job runs it on the lockfile npm has just written. It prints each name once, sorted, one per
 line, and nothing when every override is applied or there are none.
 
 Exit codes: 0 whether or not it prints anything, 2 unusable input or arguments. Never 1.
@@ -23,8 +25,8 @@ def _parser():
     p = argparse.ArgumentParser(
         prog="unapplied_overrides.py",
         description=f"Print each package whose override in the root {PACKAGE_JSON} the work tree's "
-                    f"{LOCKFILE} does not apply, one per line, so that the Lockfiles workflow can "
-                    "re-resolve it by name.")
+                    f"{LOCKFILE} does not apply, and its parent, one per line, so that the Lockfiles "
+                    "workflow can re-resolve them by name.")
     p.add_argument("--root", default=DEFAULT_ROOT,
                    help="the directory with package.json and package-lock.json (default: this repository)")
     return p
@@ -45,6 +47,6 @@ def main(argv=None) -> int:
     except InputError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    for package in sorted({package for _, package, _ in unapplied}):
-        print(package)
+    for name in sorted({name for parent, package, _ in unapplied for name in (parent, package)}):
+        print(name)
     return 0

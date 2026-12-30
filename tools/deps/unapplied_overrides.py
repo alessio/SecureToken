@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Print each package whose root override the work tree's package-lock.json does not apply (S1.2c, #52).
+"""Print each package whose root override the work tree's package-lock.json does not apply, and its
+parent (S1.2c, #52; #183).
 
     python3 tools/deps/unapplied_overrides.py               # this repository's work tree
     python3 tools/deps/unapplied_overrides.py --root <dir>  # another directory

@@ -6,8 +6,8 @@ By default it checks the committed tree; `--lockfile PATH` checks another lockfi
 
 Overrides (S1.2c, #52), test case 4: `check_tree` and `check_pins.py` report the override rules
 with the other package.json problems, and the lockfile rule with the other lockfile problems.
-Test case 9: `unapplied_overrides.py` prints the packages whose root override the work tree's
-lockfile does not apply, one per line, and exits 0, or 2 on unusable input; never 1.
+Test case 9: `unapplied_overrides.py` prints each package whose root override the work tree's
+lockfile does not apply, and its parent (#183), one per line, and exits 0, or 2 on unusable input; never 1.
 """
 import io
 import json

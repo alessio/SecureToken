@@ -22,7 +22,7 @@ Read `tasks.md` in this folder first. Its open rules apply to the current task.
 
 ## Standards for the JS tooling
 
-- Node 22.23.4 (`.nvmrc`), CommonJS `require`, ethers 6.17.0. The JS packages are npm workspaces with one root `package-lock.json`. Install with `npm ci` at the repository root.
+- Node 22.23.4 (`.nvmrc`), CommonJS `require`, ethers 6.18.0. The JS packages are npm workspaces with one root `package-lock.json`. Install with `npm ci` at the repository root.
 - The fuzzer's reference model is written from the spec, not copied from the contract. A model that mirrors the code cannot catch a code bug.
 - Add a dependency only with a reason, written in the PR or in `tasks.md`.
 - Seeds are explicit. Print the seed on failure so the run can be replayed.
