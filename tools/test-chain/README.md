@@ -33,6 +33,7 @@ The chain is ready when anvil has printed `Listening on 127.0.0.1:<port>` and `e
 `Chain`: `rpcUrl`, `port`, `request({ method, params = [] })`, `stop()` and `disconnect()` (the same as `stop()`).
 
 - `request` sends one JSON-RPC 2.0 POST. A JSON-RPC error rejects with an `Error` carrying `code`, `message` and `data` (when present). An HTTP error or a non-JSON-RPC body also rejects.
+- `request` answers `eth_sendTransaction` once the transaction is mined, as ganache did, by sending anvil's `eth_sendTransactionSync` and returning the receipt's hash. Plain anvil answers earlier, and ethers' `wait()` can then hang (#167). A transaction that is never mined, such as one with a nonce gap, rejects after 30 seconds. This covers `request` only: a client that connects to `rpcUrl` itself gets anvil's own behaviour.
 - `stop()` sends SIGTERM, then SIGKILL after 5 s, and resolves once anvil has exited. Calling it again resolves. After it, `request` rejects.
 
 ## Flags it never passes

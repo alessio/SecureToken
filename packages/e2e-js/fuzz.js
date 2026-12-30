@@ -20,6 +20,9 @@ const NAMES = ['deployer', 'owner', 'guardian', 'attacker', 'backup', 'outsider'
 
 class Finding extends Error {}
 
+// ethers also reports a failed eth_call request as CALL_EXCEPTION. A real revert has a receipt or revert data.
+const isRevert = e => e.code === 'CALL_EXCEPTION' && (e.receipt != null || e.data != null);
+
 function compile(src) {
   const out = JSON.parse(solc.compile(JSON.stringify({
     language: 'Solidity',
@@ -144,7 +147,7 @@ const factory = new ethers.ContractFactory(art.abi, '0x' + art.evm.bytecode.obje
     let ok = false, receipt = null;
     try { const tx = await sendP(); receipt = await tx.wait(); ok = receipt.status === 1; }
     catch (e) {
-      if (e.code === 'CALL_EXCEPTION' || /revert/i.test(String(e.message))) ok = false;
+      if (isRevert(e)) ok = false;
       else throw new Finding(`harness error in ${label}: ${String(e.message).slice(0, 200)}`);
     }
     stats.actions++;

@@ -24,12 +24,14 @@ const check = (name, cond, detail = '') => {
   if (cond) { passed++; console.log('  PASS', name); }
   else { failed++; console.log('  FAIL', name, detail); }
 };
+// ethers also reports a failed eth_call request as CALL_EXCEPTION. A real revert has a receipt or revert data.
+const isRevert = e => e.code === 'CALL_EXCEPTION' && (e.receipt != null || e.data != null);
 // A revert is either thrown at send, or mined with status 0 (ethers throws CALL_EXCEPTION on wait()).
 async function reverts(name, send) {
   let ok = false, detail = '';
   try { const tx = await send(); await tx.wait(); detail = '(succeeded)'; }
   catch (e) {
-    if (e.code === 'CALL_EXCEPTION' || /revert/i.test(String(e.message))) ok = true;
+    if (isRevert(e)) ok = true;
     else detail = '(harness error) ' + String(e.message).slice(0, 160);
   }
   check(name, ok, detail);

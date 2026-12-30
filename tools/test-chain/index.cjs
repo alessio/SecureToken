@@ -75,9 +75,13 @@ function makeChain(child, exited, port) {
   return {
     rpcUrl,
     port,
-    request(req) {
-      if (stopped) return Promise.reject(new Error('the chain is stopped'));
-      return rpcRequest(rpcUrl, req);
+    async request(req) {
+      if (stopped) throw new Error('the chain is stopped');
+      if (req.method !== 'eth_sendTransaction') return rpcRequest(rpcUrl, req);
+      // anvil answers eth_sendTransaction before the block is mined. ethers' wait() can then miss the
+      // block and wait for ever (#167), so ask for the receipt and answer with its hash, as ganache did.
+      const receipt = await rpcRequest(rpcUrl, { ...req, method: 'eth_sendTransactionSync' });
+      return receipt.transactionHash;
     },
     stop,
     disconnect: stop,
