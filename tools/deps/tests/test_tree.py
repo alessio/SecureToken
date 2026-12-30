@@ -41,7 +41,7 @@ OVERRIDES_HEADING = "## Overrides"
 OVERRIDES_COLUMNS = ["Parent", "Package", "Version", "Fixes", "Why not move the parent", "Remove when"]
 NPMRC = ["save-exact=true", "install-strategy=hoisted"]
 NODE_MAJOR = 22
-PINS = {"ethers": "6.17.0", "ganache": "7.9.2", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
+PINS = {"ethers": "6.17.0", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
 SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
 LOCKFILE_NAMES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
 FOUNDRY_PROJECTS = {"contracts", "enterprise", "migration", "research/pending-enroll"}
@@ -157,6 +157,32 @@ class LockfileTest(unittest.TestCase):
         root = read_json("package.json")
         workspaces = {w: read_json(w + "/package.json") for w in root["workspaces"]}
         self.assertEqual(lockfile_problems(read_json("package-lock.json"), root, workspaces), [])
+
+
+class GanacheIsGoneTest(unittest.TestCase):
+    """S1.5d (#51) test 2: anvil, through tools/test-chain, replaced ganache."""
+
+    LOADS = re.compile(r"""(?:\brequire\s*\(|\bimport\s*\(|\bimport\b|\bfrom\b)\s*['"`]ganache(?:/[^'"`]*)?['"`]""")
+
+    def test_no_package_json_names_it(self):
+        for rel in named("package.json"):
+            with self.subTest(file=rel):
+                self.assertNotIn("ganache", read_text(rel))
+
+    def test_the_lockfile_has_no_entry_at_any_depth(self):
+        keys = [k for k in read_json("package-lock.json")["packages"] if "ganache" in k.split("/")]
+        self.assertEqual(keys, [])
+
+    def test_no_js_file_loads_it(self):
+        loaders = [p for p in tracked() if p.endswith((".js", ".mjs", ".cjs")) and self.LOADS.search(read_text(p))]
+        self.assertEqual(loaders, [])
+
+    def test_the_pattern_finds_each_way_to_load_it(self):
+        for line in ("const g = require('ganache');", 'import g from "ganache";', "import 'ganache';",
+                     "await import('ganache')", "require('ganache/dist/node/core.js')"):
+            with self.subTest(line=line):
+                self.assertRegex(line, self.LOADS)
+        self.assertNotRegex("// as ganache's 'evm_mine' did", self.LOADS)
 
 
 class OverridesTest(unittest.TestCase):

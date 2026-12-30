@@ -37,7 +37,11 @@ TEST_KEYS = (
     "0x6370fd033278c143179d81c5526140625662b8daa446c22ee2d73db3707e620c",
     "0x646f1ce2fdad0e6deeeb5c7e8e5543bdde65e86029e2fd9fc169899c440a7913",
 )
-TAGS = {"S1.5c (#50): ": set(ESM_FILES), "S1.5b (#49): ": set(CJS_FILES)}
+# S1.5d (#51) removes ganache from the package.json files, and the docs say that anvil is needed.
+REMOVAL_FILES = ("packages/e2e-js/package.json", "packages/authenticator-core/package.json",
+                 "apps/console/package.json", "packages/authenticator-core/README.md",
+                 "docs/secure-erc20-README.md")
+TAGS = {"S1.5c (#50): ": set(ESM_FILES), "S1.5b (#49): ": set(CJS_FILES), "S1.5d (#51): ": set(REMOVAL_FILES)}
 
 
 def read_text(rel):
