@@ -19,7 +19,7 @@ exact and scoped (S1.2c, #52). Python 3.11 or later (for `tomllib`), standard li
 | `ports/swift/Package.resolved` | Those three packages at their git revisions. The Lockfiles workflow generates it on `macos-15`. |
 | `ports/rust/Cargo.lock` | The Rust port's crates. It is imported, so `tools/import/manifest.json` pins it byte for byte, and CI runs `cargo fetch --locked`. |
 
-The toolchains are pinned in the workflows: Rust `1.97.0` (`dtolnay/rust-toolchain` in `ci.yml`,
+The toolchains are pinned in the workflows: Rust `1.101.0` (`dtolnay/rust-toolchain` in `ci.yml`,
 pinned by SHA), and Xcode 16.4 through `DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer`
 in the Lockfiles `swift-resolve` job. S1.3 (#5) uses the same Xcode.
 
@@ -251,7 +251,7 @@ invent one:
 - **Xcode:** the `swift-resolve` job prints `xcode-select -p`. On a run without `DEVELOPER_DIR`,
   that is the image's default Xcode. Hardcode it as `DEVELOPER_DIR`, so that a later change of the
   image's default cannot change the toolchain silently.
-- **Rust:** `toolchain: 1.97.0` in `ci.yml`. The action is pinned by SHA like any other
+- **Rust:** `toolchain: 1.101.0` in `ci.yml`. The action is pinned by SHA like any other
   (`tools/ci/README.md`).
 
 ## Pinning Foundry
