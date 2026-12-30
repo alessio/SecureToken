@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### IM-007 [rule] Spin up independent Reviewer threads once PRs are ready for review
+- Source: owner request in session chat (2026-12-30), PR #172
+- Detail: As soon as a PR is opened and ready for review, spawn a separate, independent Reviewer thread (`CLAUDE.md` §2, `RV-022`) to review it, verify primary-source CI logs, post a `COMMENT` review (`RV-001`), and either request changes or squash-merge once all gates (including `RV-002` / `RV-014` for `skills/` edits) are met.
+- Status: open
+
 ### IM-006 [lesson] Use --json for gh issue view and explicit --base/--head for gh pr create
 - Source: #80 / PR #100, #88 / PR #101 (2026-12-23)
 - Detail: In non-TTY shells, `gh issue view <N> --comments` can return empty output; pass `--json number,title,state,labels,body,comments` instead. `gh pr create` can also abort even after `git push -u` unless `--base main --head <branch>` is passed explicitly.
