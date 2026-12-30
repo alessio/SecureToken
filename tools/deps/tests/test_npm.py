@@ -249,6 +249,14 @@ class LockfileProblemsTest(unittest.TestCase):
         self.entries["node_modules/ws"] = {**registry_entry("ws", "8.0.0"), "inBundle": True, "hasInstallScript": True}
         self.assertEqual(len(self.problems()), 2)
 
+    def test_any_value_but_false_is_reported(self):
+        # npm reads the flag as a JavaScript condition, where {} and [] are true.
+        for value in (1, "true", {}, [], None):
+            with self.subTest(value=value):
+                self.setUp()
+                self.entries["node_modules/" + OZ]["hasInstallScript"] = value
+                self.assert_one_problem_about("node_modules/" + OZ, "hasInstallScript")
+
     def test_a_false_flag_passes(self):
         for flag in ("hasShrinkwrap", "inBundle", "hasInstallScript"):
             with self.subTest(flag=flag):

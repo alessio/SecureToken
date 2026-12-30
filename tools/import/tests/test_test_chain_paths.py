@@ -39,7 +39,7 @@ TEST_KEYS = (
 )
 # S1.5d (#51) removes ganache from the package.json files, and the docs say that anvil is needed.
 REMOVAL_FILES = ("packages/e2e-js/package.json", "packages/authenticator-core/package.json",
-                 "apps/console/package.json", "packages/authenticator-core/README.md",
+                 "apps/console/package.json", "apps/console/README.md", "packages/authenticator-core/README.md",
                  "docs/secure-erc20-README.md")
 TAGS = {"S1.5c (#50): ": set(ESM_FILES), "S1.5b (#49): ": set(CJS_FILES), "S1.5d (#51): ": set(REMOVAL_FILES)}
 
