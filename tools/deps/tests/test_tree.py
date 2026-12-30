@@ -9,7 +9,7 @@ Test case 7 stays red until the Lockfiles workflow commits package-lock.json.
 
 Overrides (S1.2c, #52), test case 5: the root package.json has exactly the two overrides, the
 README's "Overrides" table lists exactly them, and the committed lockfile resolves solc's tmp to
-0.2.7 and ethers' ws to 8.23.0. The lockfile part stays red until the Lockfiles workflow commits it.
+0.2.7 and ethers' ws to 8.23.4 (#183). The lockfile part stays red until the Lockfiles workflow commits it.
 """
 import json
 import posixpath
@@ -33,15 +33,15 @@ ROOT_PACKAGE = {
                    "projects. package-lock.json pins every version.",
     "workspaces": WORKSPACES,
     "dependencies": {"@openzeppelin/contracts": "5.0.2"},
-    "overrides": {"ethers": {"ws": "8.23.0"}, "solc": {"tmp": "0.2.7"}},
+    "overrides": {"ethers": {"ws": "8.23.4"}, "solc": {"tmp": "0.2.7"}},
 }
-OVERRIDES = [("ethers", "ws", "8.23.0"), ("solc", "tmp", "0.2.7")]
+OVERRIDES = [("ethers", "ws", "8.23.4"), ("solc", "tmp", "0.2.7")]
 README = "tools/deps/README.md"
 OVERRIDES_HEADING = "## Overrides"
 OVERRIDES_COLUMNS = ["Parent", "Package", "Version", "Fixes", "Why not move the parent", "Remove when"]
 NPMRC = ["save-exact=true", "install-strategy=hoisted"]
 NODE_MAJOR = 22
-PINS = {"ethers": "6.17.0", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
+PINS = {"ethers": "6.18.0", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
 SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
 LOCKFILE_NAMES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
 FOUNDRY_PROJECTS = {"contracts", "enterprise", "migration", "research/pending-enroll"}
