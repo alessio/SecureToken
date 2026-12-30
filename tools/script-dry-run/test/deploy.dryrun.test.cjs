@@ -367,7 +367,8 @@ test('26 cleanup: no temporary folders remain after deploy dry-run tests', () =>
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
-test('27 concurrent broadcasts of the same script refuse clearly; different scripts do not block each other (#97)', async () => {
+test('27 concurrent broadcasts refuse clearly; broadcast:false, other scripts, and stale-lock reclaim work (#97)', async () => {
+  const crypto = require('node:crypto');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dry-run-lock-'));
   const project = path.join(dir, 'project');
   fs.mkdirSync(project, { recursive: true });
@@ -394,6 +395,10 @@ test('27 concurrent broadcasts of the same script refuse clearly; different scri
     );
     assert.equal(fs.existsSync(marker), false, 'refused concurrent run never spawned forge');
 
+    // Non-broadcast run of the same script is unaffected by the active broadcast lock.
+    const sim = await run({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin: otherBin, projectDir: project, broadcast: false });
+    assert.equal(sim.code, 0);
+
     // Different script in the same projectDir is not blocked.
     const other = await run({ target: 'script/Walkthrough.s.sol:Walkthrough', rpcUrl: 'http://127.0.0.1:8545', bin: otherBin, projectDir: project, broadcast: true });
     assert.equal(other.code, 0);
@@ -407,7 +412,27 @@ test('27 concurrent broadcasts of the same script refuse clearly; different scri
     const after = await run({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin: otherBin, projectDir: project, broadcast: true });
     assert.equal(after.code, 0);
 
-    // No lock file left behind in TMPDIR.
+    // Compute the lock path matching acquireBroadcastLock for stale & corrupt lock checks.
+    const key = crypto.createHash('sha256').update(`${fs.realpathSync(project)}\0Deploy.s.sol`).digest('hex').slice(0, 16);
+    const lockPath = path.join(dir, `script-dry-run-lock-${key}.lock`);
+
+    // A stale lock from a guaranteed-dead PID is reclaimed and cleaned up.
+    const dead = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
+    assert.ok(Number.isInteger(dead.pid) && dead.pid > 0 && !alive(dead.pid), 'dead pid is not alive');
+    fs.writeFileSync(lockPath, `${dead.pid}:stale-token\n`);
+    const reclaimed = await run({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin: otherBin, projectDir: project, broadcast: true });
+    assert.equal(reclaimed.code, 0);
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith('script-dry-run-lock-')), []);
+
+    // An empty/corrupt lock file fails closed with PID unknown.
+    fs.writeFileSync(lockPath, '');
+    await assert.rejects(
+      run({ target: TARGET, rpcUrl: 'http://127.0.0.1:8545', bin: fast, projectDir: project, broadcast: true }),
+      /PID unknown.*recovery state/i,
+    );
+    fs.rmSync(lockPath, { force: true });
+
+    // No lock or reclaim file left behind in TMPDIR.
     assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith('script-dry-run-lock-')), []);
   } finally {
     if (firstPid !== null && alive(firstPid)) { try { process.kill(firstPid, 'SIGKILL'); } catch { /* gone */ } }

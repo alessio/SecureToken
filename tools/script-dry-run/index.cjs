@@ -70,30 +70,74 @@ function acquireBroadcastLock(projectDir, target) {
   try { resolved = fs.realpathSync(projectDir); } catch { /* keep resolved path */ }
   const key = crypto.createHash('sha256').update(`${resolved}\0${scriptFile}`).digest('hex').slice(0, 16);
   const lockPath = path.join(os.tmpdir(), `script-dry-run-lock-${key}.lock`);
-  const tryAcquire = () => {
-    const fd = fs.openSync(lockPath, 'wx');
-    try { fs.writeFileSync(fd, `${process.pid}\n`); } finally { fs.closeSync(fd); }
+  const reclaimPath = `${lockPath}.reclaim`;
+  const token = `${process.pid}:${crypto.randomUUID()}`;
+  const refuse = (holder) => new Error(
+    `another broadcast of ${scriptFile} is already running for ${projectDir} (PID ${holder}, lock ${lockPath}); refusing to share forge recovery state`,
+  );
+  const readToken = (file) => {
+    try { return fs.readFileSync(file, 'utf8').trim(); } catch { return ''; }
   };
-  try {
-    tryAcquire();
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
-    let holder = 'unknown';
-    try { holder = fs.readFileSync(lockPath, 'utf8').trim() || 'unknown'; } catch { /* race */ }
-    const holderPid = Number(holder);
-    if (Number.isInteger(holderPid) && holderPid > 0 && !isProcessAlive(holderPid)) {
-      fs.rmSync(lockPath, { force: true });
-      tryAcquire();
-    } else {
-      throw new Error(`another broadcast of ${scriptFile} is already running for ${projectDir} (PID ${holder}, lock ${lockPath}); refusing to share forge recovery state`);
+  const parsePid = (raw) => {
+    const first = raw.split(':', 1)[0];
+    const pid = Number(first);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  };
+  const tryCreate = (file, content) => {
+    const fd = fs.openSync(file, 'wx');
+    try { fs.writeFileSync(fd, `${content}\n`); } finally { fs.closeSync(fd); }
+  };
+  const acquire = () => {
+    try {
+      tryCreate(lockPath, token);
+      return;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
     }
-  }
+    const staleToken = readToken(lockPath);
+    const holderPid = parsePid(staleToken);
+    if (holderPid === null || isProcessAlive(holderPid)) {
+      throw refuse(holderPid === null ? 'unknown' : String(holderPid));
+    }
+    // Guard stale-lock removal with a short-lived reclaim mutex and re-verify the exact token
+    // before unlinking so two processes seeing the same dead PID cannot unlink each other's new lock.
+    let reclaimToken = null;
+    try {
+      reclaimToken = `${process.pid}:${crypto.randomUUID()}`;
+      tryCreate(reclaimPath, reclaimToken);
+    } catch (e) {
+      if (e.code === 'EEXIST') throw refuse(String(holderPid));
+      throw e;
+    }
+    try {
+      const current = readToken(lockPath);
+      if (current === staleToken) {
+        fs.rmSync(lockPath, { force: true });
+      }
+      try {
+        tryCreate(lockPath, token);
+      } catch (e) {
+        if (e.code === 'EEXIST') {
+          const curPid = parsePid(readToken(lockPath));
+          throw refuse(curPid === null ? 'unknown' : String(curPid));
+        }
+        throw e;
+      }
+    } finally {
+      if (reclaimToken !== null && readToken(reclaimPath) === reclaimToken) {
+        fs.rmSync(reclaimPath, { force: true });
+      }
+    }
+  };
+  acquire();
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
     liveLocks.delete(release);
-    fs.rmSync(lockPath, { force: true });
+    if (readToken(lockPath) === token) {
+      fs.rmSync(lockPath, { force: true });
+    }
   };
   installExitHook();
   liveLocks.add(release);
@@ -296,7 +340,6 @@ async function runForgeScript(options) {
   const { code, signal } = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      releaseLock();
       const e = new Error(`${o.bin} did not finish within ${o.timeoutMs} ms and was killed`);
       e.broadcastDir = broadcastDir; // so a caller can read the killed run's run-latest.json and remove the folder
       reject(e);

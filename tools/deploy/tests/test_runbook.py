@@ -261,14 +261,11 @@ class TestRunbookReview(unittest.TestCase):
         self.assertEqual([line for line in text.splitlines() if line.startswith("cd ")], [])
 
     def test_intro_owner_only_and_command_count(self):
-        intro = "\n".join(line for line in section() if not re.match(r"^\d+\. \*\*", line))
-        # Take only lines before step 1.
         all_lines = section()
         before_step_1 = "\n".join(all_lines[:next(i for i, l in enumerate(all_lines) if l.startswith("1. **"))])
         self.assertIn("Every step below is the owner's: a thread never runs one", before_step_1)
         self.assertIn("four `forge script` commands", before_step_1)
         self.assertNotIn("three `forge script` commands", before_step_1)
-        self.assertIn(intro.splitlines()[0], before_step_1)
 
     def test_step_two_single_quotes_every_env_value(self):
         two = "\n".join(steps()[2])
