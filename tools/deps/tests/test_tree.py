@@ -237,6 +237,14 @@ class OverridesTest(unittest.TestCase):
                 self.assertIn(resolved, packages)
                 self.assertEqual(packages[resolved]["version"], version, resolved)
 
+    def test_committed_lockfile_has_one_copy_of_each_overridden_package(self):
+        """#183: when ethers moved, npm first left a copy of ethers and ws in each workspace."""
+        packages = read_json("package-lock.json")["packages"]
+        for _, package, _ in OVERRIDES:
+            with self.subTest(package=package):
+                copies = [k for k in packages if k.endswith(f"node_modules/{package}")]
+                self.assertEqual(copies, [f"node_modules/{package}"])
+
 
 class FoundryConfigTest(unittest.TestCase):
     """Test case 8."""
