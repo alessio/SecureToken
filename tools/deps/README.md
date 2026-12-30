@@ -53,7 +53,16 @@ The CI `ports-deps` job, on `ubuntu-24.04`:
 1. installs exactly the lines of `apt-packages.txt`, after printing `apt-cache policy` for them;
 2. downloads each jar of `maven-jars.txt` from `https://repo1.maven.org/maven2/<path>` into
    `$RUNNER_TEMP/maven2/<path>`, over HTTPS only (`curl --fail --proto '=https' --proto-redir '=https'`).
-   It prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
+   Central limits each caller's IP, and a runner keeps one IP, so a retry rarely gets past its 429
+   (#44). The jars therefore come from the Actions cache, whose key is the hash of `maven-jars.txt`,
+   and Central is asked only when the cache has none: after a new pin, or when GitHub has dropped
+   an entry unused for 7 days. curl then retries any error up to 6 times per file, waiting longer
+   each time, and gives up at the first failure after 120 seconds. An attempt ends after 30 seconds.
+   The log shows each retry, and a failed download names its URL. Cached jars get the same checks.
+   A PR's cache entry is its own, so `main` asks Central once more after a new pin is merged. An
+   entry is never overwritten: if a cached jar ever fails its check, delete the `maven2-…` entry
+   under Actions → Caches.
+   The job prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
    Central serves for the same path;
 3. in the next step, runs `sha256sum --check --strict` on `maven-jars.txt` from that directory, so
    a wrong hash, a malformed line or a missing jar fails the job before anything reads a jar;

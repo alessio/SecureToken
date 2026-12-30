@@ -41,6 +41,7 @@ WIDENED = {("ci.yml", "test"): "{contents: read, issues: read}", REPORT: "{issue
 # ports-deps' pinned Kotlin setup (S1.2b, #21), which ports-kotlin copies step for step. A local
 # action would share it, but tools/deps/tests/test_port_workflows.py reads it inline in ports-deps.
 KOTLIN_SETUP = ["Install the Kotlin port's packages (ports/kotlin/apt-packages.txt)",
+                "Restore the Kotlin port's jars from the cache",
                 "Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)",
                 "Check the jars against their SHA-256 pins (sha256sum --check --strict)",
                 "Point JSON_JAR at the checked json-lib jar",
