@@ -1,9 +1,9 @@
-// End-to-end checks for TwoFactorToken v5 on an in-process EVM (ganache), with EIP-712 signing in JS.
+// End-to-end checks for TwoFactorToken v5 on a local anvil chain (tools/test-chain), with EIP-712 signing in JS.
 // Covers: locked accounts, device-signed enrollment, signed transfers (replay, tamper, expiry, high-s),
 // device-signed role changes, disable and re-enrollment, and guardian recovery with the veto budget.
 const solc = require('solc'), fs = require('fs'), path = require('path');
 const { ethers } = require('ethers');
-const ganache = require('ganache');
+const { startAnvil } = require(path.join(__dirname, '..', '..', 'tools', 'test-chain', 'index.cjs'));
 
 const SRC = path.join(__dirname, '..', '..', 'contracts', 'src', 'TwoFactorToken.sol');
 const out = JSON.parse(solc.compile(JSON.stringify({
@@ -14,8 +14,7 @@ const out = JSON.parse(solc.compile(JSON.stringify({
 const art = out.contracts['TwoFactorToken.sol'].TwoFactorToken;
 
 const CHAIN_ID = 1337, DAY = 86400, GAS = { gasLimit: 900000n };
-const provider0 = ganache.provider({ chain: { chainId: CHAIN_ID }, logging: { quiet: true }, wallet: { totalAccounts: 8, defaultBalance: 1000 } });
-const provider = new ethers.BrowserProvider(provider0);
+let provider0, provider;   // the chain and its ethers provider, set at the start of the main function
 const rpc = (m, p = []) => provider0.request({ method: m, params: p });
 const now = async () => parseInt((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp, 16);
 const travel = async s => { await rpc('evm_increaseTime', [s]); await rpc('evm_mine', []); };
@@ -37,6 +36,8 @@ async function reverts(name, send) {
 }
 
 (async () => {
+  provider0 = await startAnvil({ chainId: CHAIN_ID, hardfork: 'shanghai', accounts: 8, balance: 1000 });
+  provider = new ethers.BrowserProvider(provider0);
   const S = await Promise.all([0, 1, 2, 3, 4, 5].map(i => provider.getSigner(i)));
   const [, owner, guardian, attacker, backup, alice] = S;
   const A = {
@@ -159,6 +160,6 @@ async function reverts(name, send) {
     async () => c(attacker).secureTransfer(A.owner, A.alice, 1n, await token.nonces(A.owner), await later(), await sign(devB, 'SecureTransfer', { from: A.owner, to: A.alice, amount: 1n, nonce: await token.nonces(A.owner), deadline: await later() }), GAS));
 
   console.log(`\nResult: ${passed} passed, ${failed} failed`);
-  provider0.disconnect?.();
+  await provider0.stop();
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(2); });
