@@ -11,6 +11,12 @@ from depcheck.errors import InputError
 
 CHECKED_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
 LOCKFILE_VERSION = 3
+# Lockfile flags that no entry may have (S1.5d, #51), and why.
+HIDDEN_FLAGS = {
+    "hasShrinkwrap": "its npm-shrinkwrap.json pins packages that this check and Dependabot cannot see",
+    "inBundle": "it ships inside its parent's tarball, so it cannot be checked, overridden or updated",
+    "hasInstallScript": "it runs its own code at every npm ci",
+}
 REGISTRY = "https://registry.npmjs.org/"
 PACKAGE_JSON = "package.json"
 NODE_MODULES = "node_modules"
@@ -141,6 +147,7 @@ def lockfile_problems(lock: dict, root: dict, workspaces: dict) -> list:
       (`node_modules/<name>`), whose `version` is its spec, and no nested copy.
     - Every other entry has a `resolved` URL under `REGISTRY` and an `integrity` value, except the
       root, the workspace directories, and links (`"link": true`) to a workspace directory.
+    - No entry has one of `HIDDEN_FLAGS`: each hides a tree from this check or runs code at `npm ci`.
     - For each of `override_entries(root)` (rule 4): every copy of the parent lists the package in
       its `dependencies` or `optionalDependencies`, and the copy of the package that Node resolves
       from it has the override's version. Node looks in `<parent key>/node_modules/<package>`
@@ -165,6 +172,7 @@ def lockfile_problems(lock: dict, root: dict, workspaces: dict) -> list:
     owners = {PACKAGE_JSON: root, **{f"{d}/{PACKAGE_JSON}": p for d, p in workspaces.items()}}
     problems += _direct_dependency_problems(packages, declarations(owners))
     problems += _source_problems(packages, set(workspaces))
+    problems += _hidden_problems(packages)
     problems += _override_resolution_problems(packages, override_entries(root))
     return problems
 
@@ -190,6 +198,11 @@ def _direct_dependency_problems(packages, direct):
             problems.append(f"{nested}: a second copy of the direct dependency {name}; "
                             f"its only copy must be {key}")
     return problems
+
+
+def _hidden_problems(packages):
+    return [f"{key or repr(key)}: {flag}: {why}" for key in sorted(packages) if isinstance(packages[key], dict)
+            for flag, why in HIDDEN_FLAGS.items() if packages[key].get(flag)]
 
 
 def _source_problems(packages, workspace_dirs):

@@ -30,6 +30,8 @@ npm test          # 44 checks; needs ../../contracts/src/TwoFactorToken.sol for 
 npm run vectors   # regenerate vectors (review the diff before committing)
 ```
 
+The chain test starts a local anvil chain through `tools/test-chain`, so Foundry's `anvil` must be on `PATH`, at the version `.github/workflows/ci.yml` pins (`tools/test-chain/README.md` says how to install it).
+
 ## Limits of this reference
 
 - JavaScript cannot reliably wipe key material. The native apps must zeroise the key after signing; this core does not prove that.
