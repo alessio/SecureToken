@@ -96,10 +96,14 @@ jobs:
         with: {node-version-file: .nvmrc, cache: npm}
       - name: Install from package-lock.json
         run: npm ci --no-audit --no-fund
+      # anvil comes with Foundry; tools/test-chain starts it (S1.5a, #48).
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with: {version: v1.9.0, cache: false}
       - name: Toolchain versions and the token's SHA-256
         run: |
           node --version
           npm --version
+          anvil --version
           sha256sum contracts/src/TwoFactorToken.sol
       - name: node fuzz.js run <seed> 500
         env: {SUITE: "${{ matrix.suite }}", SEED: "${{ matrix.seed }}"}

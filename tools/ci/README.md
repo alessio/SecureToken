@@ -408,7 +408,7 @@ runs on Linux only (`ubuntu-24.04`), because macOS minutes cost ten times as muc
 | Job | Suites | Toolchain | Command, in the suite's directory |
 |---|---|---|---|
 | `echidna` | `echidna` | Echidna 2.4.0 (the release archive, checked by SHA-256), crytic-compile 0.4.2 from PyPI, Foundry v1.9.0, `npm ci` for the remappings | `echidna . --contract EchidnaTwoFactor --config echidna.yaml --test-limit 50000 --format text --crytic-args=--foundry-compile-all`, in `contracts` |
-| `fuzz-long` (matrix) | `fuzz-long-1` to `fuzz-long-5` | Node from `.nvmrc`, `npm ci` | `node fuzz.js run <seed> 500`, in `packages/e2e-js` (`npm run fuzz:long`, one job per seed) |
+| `fuzz-long` (matrix) | `fuzz-long-1` to `fuzz-long-5` | Node from `.nvmrc`, `npm ci`, Foundry v1.9.0 for anvil | `node fuzz.js run <seed> 500`, in `packages/e2e-js` (`npm run fuzz:long`, one job per seed) |
 | `mutants` | `mutants` | Foundry v1.9.0, `npm ci`, Python 3.12 | `python3 run_mutants.py`, as imported except E1's pattern (#40), in `contracts`, after a `forge build` |
 | `report` | none | `gh` and `jq`, preinstalled | opens or updates the issue `[Bug] Nightly baseline failed` |
 
