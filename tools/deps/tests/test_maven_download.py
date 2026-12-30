@@ -43,17 +43,31 @@ class RetryFlagsTest(unittest.TestCase):
         self.assertRegex(self.curl, r"--retry-all-errors(?!\S)")
         self.assertRegex(self.curl, r"--retry-max-time 120(?!\S)")
 
-    def test_opens_a_new_connection_for_each_attempt(self):
-        # Central limits each caller's IP. Over HTTP/2 curl keeps one connection, and so one IP, for
-        # every attempt. The server below speaks only HTTP/1, so it cannot show the difference.
-        self.assertRegex(self.curl, r"--http1\.1(?!\S)")
-
     def test_an_attempt_without_an_answer_ends(self):
         self.assertRegex(self.curl, r"--max-time 30(?!\S)")
 
     def test_leaves_the_wait_to_curl(self):
         # Without --retry-delay the wait doubles, and a Retry-After header is honoured.
         self.assertNotIn("--retry-delay", self.curl)
+
+
+# A Retry-After beyond the step's time limit makes curl give up at once.
+REFUSED = (429, {"Retry-After": "3600"})
+
+
+class CacheStepTest(unittest.TestCase):
+    """Central limits each caller's IP, and a runner keeps one IP, so retries alone cannot get past a
+    429. The jars come from the Actions cache instead, and Central is asked only when it has none."""
+
+    def test_restores_the_jars_right_before_the_download(self):
+        all_steps = steps(job(CI, "ports-deps"))
+        [download] = [i for i, s in enumerate(all_steps) if MAVEN_CENTRAL in s]
+        cache = all_steps[download - 1]
+        self.assertRegex(cache, r"uses: actions/cache@[0-9a-f]{40} # v\d")
+        self.assertIn("path: ${{ runner.temp }}/maven2\n", cache)
+        # A changed pin is a new key. A restore-keys prefix would bring back the old jars.
+        self.assertRegex(cache, r"(?m)^ +key: maven2-\$\{\{ hashFiles\('ports/kotlin/maven-jars\.txt'\) \}\}$")
+        self.assertNotIn("restore-keys", cache)
 
 
 # A missing tool skips these on a developer's machine, but never in CI.
@@ -68,15 +82,16 @@ class DownloadStepTest(unittest.TestCase):
                         "-subj", f"/CN={HOST}", "-addext", f"subjectAltName=DNS:{HOST}",
                         "-keyout", cls.key, "-out", cls.cert], check=True, capture_output=True)
 
-    def run_step(self, answers):
-        """Run the step. `answers` maps a path to its responses, in order: a status, a
-        (status, headers) pair, or the bytes of a 200. The last one repeats."""
+    def run_step(self, answers, cached=None):
+        """Run the step, after the cache put `cached` (path to bytes) in place. `answers` maps a path to its responses, in order: a status, a
+        (status, headers) pair, or the bytes of a 200. The last one repeats. Any other path is
+        refused."""
         requests = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 path = self.path.removeprefix("/maven2/")
-                queue = answers[path]
+                queue = answers.get(path, [REFUSED])
                 answer = queue[min(requests.count(path), len(queue) - 1)]
                 requests.append(path)
                 body, status, headers = b"an error page", answer, {}
@@ -106,6 +121,9 @@ class DownloadStepTest(unittest.TestCase):
                 (root / ".curlrc").write_text(
                     f'connect-to = "{HOST}:443:127.0.0.1:{server.server_port}"\n'
                     f'cacert = "{self.cert}"\nnoproxy = "*"\n')
+                for path, body in (cached or {}).items():
+                    (root / "maven2" / path).parent.mkdir(parents=True, exist_ok=True)
+                    (root / "maven2" / path).write_bytes(body)
                 # GitHub runs a `run:` block with `bash -e`.
                 done = subprocess.run(
                     ["bash", "-e", "-c", download_script()], cwd=root, text=True, timeout=60,
@@ -136,14 +154,25 @@ class DownloadStepTest(unittest.TestCase):
         self.assertEqual(jar, BODY)
 
     def test_a_lasting_failure_fails_the_step_and_names_the_url(self):
-        # A Retry-After beyond the time limit makes curl give up at once.
-        refused = [(429, {"Retry-After": "3600"})]
-        for path, answers in ((JAR, {JAR: refused}), (JAR + ".sha1", {JAR: [BODY], JAR + ".sha1": refused})):
+        for path, answers in ((JAR, {}), (JAR + ".sha1", {JAR: [BODY]})):
             with self.subTest(path=path):
                 code, log, requests, _ = self.run_step(answers)
                 self.assertNotEqual(code, 0)
                 self.assertEqual(requests.count(path), 1)
                 self.assertRegex(log, rf"(?m)^::error::.*{re.escape(MAVEN_CENTRAL + path)}(?!\S)")
+
+    def test_cached_jars_are_not_downloaded_again(self):
+        code, log, requests, jar = self.run_step({}, cached={JAR: BODY, JAR + ".sha1": SHA1})
+        self.assertEqual(code, 0, log)
+        self.assertEqual(requests, [])
+        self.assertEqual(jar, BODY)
+        self.assertIn(hashlib.sha256(BODY).hexdigest(), log, "the log still shows the hash")
+
+    def test_a_cached_jar_with_a_wrong_hash_fails(self):
+        code, log, requests, _ = self.run_step({}, cached={JAR: b"other bytes\n", JAR + ".sha1": SHA1})
+        self.assertNotEqual(code, 0)
+        self.assertEqual(requests, [])
+        self.assertIn("but Maven Central's .sha1 file says", log)
 
     def test_a_wrong_hash_still_fails_and_is_not_retried(self):
         code, log, requests, _ = self.run_step({JAR: [b"other bytes\n"], JAR + ".sha1": [SHA1]})
