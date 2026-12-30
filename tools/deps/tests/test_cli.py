@@ -6,8 +6,8 @@ By default it checks the committed tree; `--lockfile PATH` checks another lockfi
 
 Overrides (S1.2c, #52), test case 4: `check_tree` and `check_pins.py` report the override rules
 with the other package.json problems, and the lockfile rule with the other lockfile problems.
-Test case 9: `unapplied_overrides.py` prints the packages whose root override the work tree's
-lockfile does not apply, one per line, and exits 0, or 2 on unusable input; never 1.
+Test case 9: `unapplied_overrides.py` prints each package whose root override the work tree's
+lockfile does not apply, and its parent (#183), one per line, and exits 0, or 2 on unusable input; never 1.
 """
 import io
 import json
@@ -466,19 +466,48 @@ class UnappliedOverridesScriptTest(unittest.TestCase):
                                 capture_output=True, text=True, cwd=self.etc)
         return result.returncode, result.stdout, result.stderr
 
-    def test_prints_each_unapplied_package_on_its_own_line_sorted(self):
+    def test_prints_each_unapplied_package_and_its_parent_one_per_line_sorted(self):
+        # npm keeps the old copies when only the package is named and its parent has moved (#183).
         self.package["overrides"]["ethers"] = {"ws": "8.23.0"}
         self.add_parent("ethers", "ws", "8.21.0", version="8.21.0")
         self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
         code, out, err = self.run_script()
-        self.assertEqual((code, out, err), (0, "tmp\nws\n", ""))
+        self.assertEqual((code, out, err), (0, "ethers\nsolc\ntmp\nws\n", ""))
+
+    def test_prints_only_the_unapplied_override_and_its_parent(self):
+        self.package["overrides"]["ethers"] = {"ws": "8.23.0"}
+        self.add_parent("ethers", "ws", "8.21.0", version="8.21.0")
+        code, out, err = self.run_script()
+        self.assertEqual((code, out, err), (0, "ethers\nws\n", ""))
+
+    def test_prints_a_parent_once_when_two_of_its_packages_are_unapplied(self):
+        self.package["overrides"]["solc"]["ws"] = "8.23.0"
+        self.lock["packages"]["node_modules/solc"]["dependencies"]["ws"] = "8.21.0"
+        self.lock["packages"]["node_modules/ws"] = registry_entry("ws", "8.21.0")
+        self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
+        code, out, err = self.run_script()
+        self.assertEqual((code, out, err), (0, "solc\ntmp\nws\n", ""))
 
     def test_prints_a_package_once_when_two_parents_override_it(self):
         self.package["overrides"]["x"] = {"tmp": "0.2.6"}
         self.add_parent("x", "tmp", "0.0.33")
         self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
         code, out, err = self.run_script()
+        self.assertEqual((code, out, err), (0, "solc\ntmp\nx\n", ""))
+
+    def test_leaves_out_a_parent_that_is_only_asked_for_with_a_range(self):
+        # npm would move it to the newest version in that range, and other packages with it.
+        self.add_parent("x", "solc", "^0.8.0")
+        self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
+        code, out, err = self.run_script()
         self.assertEqual((code, out, err), (0, "tmp\n", ""))
+
+    def test_names_a_parent_that_we_pin_even_if_another_package_asks_for_it_with_a_range(self):
+        self.add_parent("x", "solc", "^0.8.0")
+        self.lock["packages"]["packages/app"] = {"dependencies": {"solc": "0.8.24"}}
+        self.lock["packages"]["node_modules/tmp"]["version"] = "0.0.33"
+        code, out, err = self.run_script()
+        self.assertEqual((code, out, err), (0, "solc\ntmp\n", ""))
 
     def test_prints_nothing_when_every_override_is_applied(self):
         code, out, err = self.run_script()
@@ -497,7 +526,7 @@ class UnappliedOverridesScriptTest(unittest.TestCase):
                                "package-lock.json": json.dumps(overridden_lock())})
         git_tree(self.root, {})
         code, out, _ = self.run_script()
-        self.assertEqual((code, out), (0, "tmp\n"))
+        self.assertEqual((code, out), (0, "solc\ntmp\n"))
 
     def test_unusable_input_exits_two_with_an_error_line(self):
         cases = {

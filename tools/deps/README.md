@@ -89,8 +89,8 @@ python3 tools/deps/check_pins.py --lockfile <path to package-lock.json>
 # With another Package.resolved, likewise (the two options can be combined)
 python3 tools/deps/check_pins.py --swift-resolved <path to Package.resolved>
 
-# The packages whose root override the work tree's package-lock.json does not apply (S1.2c, #52):
-# one per line, sorted; nothing when every override is applied or there are none
+# Each package whose root override the work tree's package-lock.json does not apply, and its parent
+# (S1.2c, #52; #183): one per line, sorted; nothing when every override is applied or there are none
 python3 tools/deps/unapplied_overrides.py [--root <dir>]
 
 # Unit tests
@@ -129,11 +129,14 @@ both files (`.github/workflows/lockfiles.yml`). The owner approved this on plan 
 1. `generate` (read-only) runs `npm install --package-lock-only --ignore-scripts`, which resolves
    from registry metadata only: nothing is installed, and no package code runs. Then the step
    "Apply the root overrides" runs `tools/deps/unapplied_overrides.py`, and if it prints any
-   package, re-resolves exactly those by name with
+   name, re-resolves exactly those with
    `npm update --package-lock-only --ignore-scripts -- <packages>` (S1.2c, #52). npm does not apply
    a new or changed root override to a package below a workspace, because it looks for invalid
    edges from the root and that walk stops at the workspace links; re-resolving the package by name
-   applies it. When every override is applied, as on `main`, the script prints nothing and npm does
+   applies it. The script prints the package's parent as well (#183): when the parent's version
+   changes in the same PR, npm puts a copy of both in each workspace, and re-resolving the package
+   alone leaves them there. A parent that something asks for with a range is left out, unless our own
+   `package.json` files pin it: npm would move it to the newest version in that range. When every override is applied, as on `main`, the script prints nothing and npm does
    not run. Never run a bare `npm update`, which re-resolves the whole tree. Re-resolving a package
    re-resolves every dependent of it: npm keeps a copy that already satisfies them (here
    puppeteer-core's ws), but review the diff. If `package-lock.json` is missing or differs, it
@@ -216,7 +219,7 @@ this table in one PR, push, and pull the bot's lockfile commit.
 
 | Parent | Package | Version | Fixes | Why not move the parent | Remove when |
 |---|---|---|---|---|---|
-| `ethers` | `ws` | `8.23.0` | GHSA-37g9-w4hg-h9qr, fixed in 8.23.0: the copy of ws under ethers in Dependabot alert 17. #42 | ethers 6.17.0 pins ws at exactly 8.21.0. A newer ethers, if one even pins a fixed ws, would change the library that every JS suite and the console's browser bundle run. | ethers moves to a version that pins ws 8.23.0 or later, or ethers is removed |
+| `ethers` | `ws` | `8.23.4` | GHSA-37g9-w4hg-h9qr, fixed in 8.23.0 (Dependabot alert 17); GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr, fixed in 8.23.2; GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w, fixed in 8.23.4. The last four are among [ws's own advisories](https://github.com/websockets/ws/security/advisories); GitHub's advisory database did not list them on 2026-12-30. #42, #183 | ethers 6.18.0, the newest release, pins ws at exactly 8.23.1. | ethers moves to a version that pins ws 8.23.4 or later, or ethers is removed |
 | `solc` | `tmp` | `0.2.7` | Dependabot alert 9 (GHSA-52f5-9888-hmc6, fixed in 0.2.4), alert 15 (GHSA-ph9p-34f9-6g65, fixed in 0.2.6) and alert 18 (GHSA-7c78-jf6q-g5cm, fixed in 0.2.7). #42, #52, #56 | solc 0.8.24 pins tmp at exactly 0.0.33, and solc's version is the compiler version, which the token pins. | solc moves to a version that needs a fixed tmp, or solc is removed |
 
 Neither copy is reachable from the repository's code (#42). solc-js uses tmp only in its
@@ -224,8 +227,12 @@ SMT-solver helper, which only its `solcjs` command-line tool loads; the `solc.co
 `require('solc')`, which does not load it, and nothing runs `solcjs`. Nothing uses ethers'
 `WebSocketProvider` or `ws`, and the console's browser bundle is ethers' `dist/ethers.js`, which has
 no Node imports. tmp 0.2.7 still has `tmp.fileSync({ postfix })`, which solc-js calls with a string, and needs
-Node 14.14 or later (CI runs the version in `.nvmrc`). ws 8.23.0 is a minor release within ethers'
-own major version 8.
+Node 14.14 or later (CI runs the version in `.nvmrc`). ws 8.23.4 is a patch release of the
+8.23 line that ethers 6.18.0 asks for.
+
+ethers 6.18.0 was published with the old version string in its CommonJS build and in `dist/`, which
+the console and the phone page load. There, `ethers.version` and error messages say 6.17.0. The
+installed version is the one in `package-lock.json`.
 
 ## Pinning the ports' toolchains and packages
 
@@ -273,7 +280,9 @@ then pin `version: vX.Y.Z`.
     package (`lockfile_problems` reports those). It shares rule 4's resolution code, and raises
     `InputError` on the same inputs.
 - `depcheck.unapplied.main` is `tools/deps/unapplied_overrides.py [--root DIR]`: it prints the
-  distinct packages of `unapplied_overrides` for the work tree's files, sorted, one per line.
+  distinct packages of `unapplied_overrides` and their parents, for the work tree's files, sorted,
+  one per line. A parent that something asks for with a range is left out, unless our own
+  `package.json` files pin it.
 - `depcheck.foundry`: `config_problems(config, project_dir)` (with `config` from `tomllib`),
   `root_from(project_dir)` and `SOLC_VERSION`.
 - `depcheck.ports`: `apt_pin_problems(text)`, `apt_names(text)` and `KOTLIN_APT_PACKAGES`;
