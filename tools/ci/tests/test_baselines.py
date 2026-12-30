@@ -52,7 +52,7 @@ EXPECTED = {
     "console-abi": ("exit-only", {"exit": 0}),
     "test-chain": ("node-test", node(25)),
     "contracts-script": ("forge", forge(67, [])),
-    "script-dry-run": ("node-test", node(48)),
+    "script-dry-run": ("node-test", node(49)),
     "console-e2e": ("console-e2e", {"exit": 0, "pass_lines": 7, "fail_lines": 0,
                                     "verdict": "PASSED", "failing": []}),
     "ports-rust": ("cargo", cargo(9)),

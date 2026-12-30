@@ -19,6 +19,16 @@ SENT = ["--rpc-url", "--non-interactive", "--broadcast", "--slow", "--account", 
 CHECKS = ["--rpc-url", "--non-interactive"]
 FORBIDDEN = ["--json", "--format-json", "--debug", "--dump", "--decode-internal", "--sig", "--password ",
              "--private-key", "--etherscan-api-key"]
+ALLOWED_JSON_LINE = 'cast receipt <hash> --json --rpc-url "$SEPOLIA_RPC_URL" > receipt-<n>.json'
+ALLOWED_MNEMONIC_LINE = 'f=$(mktemp) && printf \'%s\\n\' "$WALKTHROUGH_MNEMONIC" > "$f" && cast wallet address --mnemonic "$f"; rm -f "$f"'
+
+
+def is_allowed_json_line(line):
+    return line.strip() == ALLOWED_JSON_LINE
+
+
+def is_allowed_mnemonic_line(line):
+    return line.strip() == ALLOWED_MNEMONIC_LINE
 
 
 def section():
@@ -75,25 +85,32 @@ class TestRunbook(unittest.TestCase):
         for line in scanned:
             with self.subTest(line=line):
                 for bad in FORBIDDEN:
-                    if bad == "--json" and line.strip().startswith("cast receipt ") and not re.search(r";|&&|\|", line):
-                        continue  # `cast receipt <hash> --json` is a cast call that prints a public receipt
+                    if bad == "--json" and is_allowed_json_line(line):
+                        continue  # only the exact `cast receipt <hash> --json` line is allowed
                     self.assertNotIn(bad, line)
                 if "--mnemonic " in line:
                     self.assertEqual(line.count("--mnemonic "), 1, line)
-                    self.assertTrue(line.strip().endswith('cast wallet address --mnemonic "$f"; rm -f "$f"') or
-                                    "cast wallet address --mnemonic <file>" in line, line)
+                    self.assertTrue(is_allowed_mnemonic_line(line), line)
                 self.assertNotRegex(line, r"(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
                 self.assertNotRegex(line, r"://[^/\s]*@")
         self.assertIn("--json", "\n".join(body[3]))
 
     def test_5b_json_exception_is_only_a_lone_cast_receipt_line(self):
-        # The rule the test applies, on made-up lines: only a line that starts with `cast receipt ` and chains nothing.
-        def allowed(line):
-            return line.startswith("cast receipt ") and not re.search(r";|&&|\|", line)
-        self.assertTrue(allowed('cast receipt <hash> --json --rpc-url "$SEPOLIA_RPC_URL" > receipt-1.json'))
-        for line in ('cast receipt <hash> --json; forge script x --json', 'cast receipt <hash> --json && forge script x',
-                     'cast receipt <hash> --json | forge script x', 'run `cast receipt <hash> --json`'):
-            self.assertFalse(allowed(line), line)
+        # Tests the shared predicate used by test_5b_no_forbidden_option_outside_the_never_list.
+        self.assertTrue(is_allowed_json_line(f"     {ALLOWED_JSON_LINE}"))
+        for line in (
+            f"{ALLOWED_JSON_LINE} & whoami",
+            f"{ALLOWED_JSON_LINE} $(id)",
+            f"{ALLOWED_JSON_LINE} `id`",
+            'cast receipt <hash> --json; forge script x --json',
+            'cast receipt <hash> --json && forge script x',
+            'cast receipt <hash> --json | forge script x',
+            'run `cast receipt <hash> --json`',
+            'cast receipt <hash> --json --rpc-url "$SEPOLIA_RPC_URL" > receipt-1.json',
+        ):
+            self.assertFalse(is_allowed_json_line(line), line)
+        self.assertTrue(is_allowed_mnemonic_line(f"     {ALLOWED_MNEMONIC_LINE}"))
+        self.assertFalse(is_allowed_mnemonic_line(f"echo secret; {ALLOWED_MNEMONIC_LINE}"))
 
     def test_5c_no_unlocked_beside_the_rpc_url(self):
         for line in section():
@@ -242,6 +259,30 @@ class TestRunbookReview(unittest.TestCase):
         text = (ROOT / "releases" / "v0.1.0-testnet" / "RELEASE.md").read_text(encoding="utf-8")
         self.assertIn("(cd releases/v0.1.0-testnet/artefacts && sha256sum --check --strict SHA256SUMS)", text)
         self.assertEqual([line for line in text.splitlines() if line.startswith("cd ")], [])
+
+    def test_intro_owner_only_and_command_count(self):
+        all_lines = section()
+        before_step_1 = "\n".join(all_lines[:next(i for i, l in enumerate(all_lines) if l.startswith("1. **"))])
+        self.assertIn("Every step below is the owner's: a thread never runs one", before_step_1)
+        self.assertIn("four `forge script` commands", before_step_1)
+        self.assertNotIn("three `forge script` commands", before_step_1)
+
+    def test_step_two_single_quotes_every_env_value(self):
+        two = "\n".join(steps()[2])
+        self.assertIn("put every value in single quotes", two)
+
+    def test_step_eight_execute_after_command_lists_receipt(self):
+        cmd_lines = [l for l in steps()[8] if "deploy_tool.py walkthrough execute-after" in l]
+        self.assertEqual(len(cmd_lines), 1)
+        self.assertIn("--receipt", cmd_lines[0])
+
+    def test_step_nine_mnemonic_gate(self):
+        nine = "\n".join(steps()[9])
+        self.assertIn("and only after step 2's mnemonic check passed", nine)
+
+    def test_step_twelve_scan_names_cast_files(self):
+        twelve = "\n".join(steps()[12])
+        self.assertIn("*-cast.txt", twelve)
 
 
 class TestEnvExample(unittest.TestCase):
