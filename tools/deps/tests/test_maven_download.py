@@ -43,6 +43,14 @@ class RetryFlagsTest(unittest.TestCase):
         self.assertRegex(self.curl, r"--retry-all-errors(?!\S)")
         self.assertRegex(self.curl, r"--retry-max-time 120(?!\S)")
 
+    def test_opens_a_new_connection_for_each_attempt(self):
+        # Central limits each caller's IP. Over HTTP/2 curl keeps one connection, and so one IP, for
+        # every attempt. The server below speaks only HTTP/1, so it cannot show the difference.
+        self.assertRegex(self.curl, r"--http1\.1(?!\S)")
+
+    def test_an_attempt_without_an_answer_ends(self):
+        self.assertRegex(self.curl, r"--max-time 30(?!\S)")
+
     def test_leaves_the_wait_to_curl(self):
         # Without --retry-delay the wait doubles, and a Retry-After header is honoured.
         self.assertNotIn("--retry-delay", self.curl)
@@ -77,7 +85,7 @@ class DownloadStepTest(unittest.TestCase):
                 elif isinstance(answer, tuple):
                     status, headers = answer
                 self.send_response(status)
-                for name, value in {**headers, "Content-Length": str(len(body))}.items():
+                for name, value in {"Content-Length": str(len(body)), **headers}.items():
                     self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(body)
@@ -115,9 +123,17 @@ class DownloadStepTest(unittest.TestCase):
         self.assertEqual(code, 0, log)
         self.assertEqual(requests, [JAR] * 3 + [JAR + ".sha1"] * 2)
         self.assertEqual(jar, BODY)
+        self.assertEqual(log.count("Will retry in"), 3, "the log shows each retry")
         for status in ("404", "429", "503"):
             with self.subTest(status=status):
-                self.assertIn(status, log, "the log shows each failure that was retried")
+                self.assertIn(status, log)
+
+    def test_a_cut_off_download_starts_again_from_an_empty_file(self):
+        cut_off = (200, {"Content-Length": "1000"})
+        code, log, requests, jar = self.run_step({JAR: [cut_off, BODY], JAR + ".sha1": [SHA1]})
+        self.assertEqual(code, 0, log)
+        self.assertEqual(requests, [JAR] * 2 + [JAR + ".sha1"])
+        self.assertEqual(jar, BODY)
 
     def test_a_lasting_failure_fails_the_step_and_names_the_url(self):
         # A Retry-After beyond the time limit makes curl give up at once.
