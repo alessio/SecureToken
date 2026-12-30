@@ -1,6 +1,6 @@
 """Line-based lint for GitHub Actions workflows (standard library only).
 
-Three rules (spec #17; CLAUDE.md sections 3 and 4):
+Four rules (specs #17 and #182; CLAUDE.md sections 3 and 4):
 
 - Every ``uses:`` is pinned to a full commit SHA, with the version as a comment:
   ``uses: actions/checkout@<40 lower-case hex> # v5``. Local actions (``./...``) are exempt.
@@ -8,6 +8,7 @@ Three rules (spec #17; CLAUDE.md sections 3 and 4):
 - Only the workflows in ``MEMO_CACHE_WORKFLOWS`` may restore the shared memo cache. No other
   workflow mentions ``MEMO_CACHE_DIR``, or has an ``actions/cache`` step (including
   ``actions/cache/restore``) whose ``key`` or ``restore-keys`` contains ``memo-``.
+- Across all workflows, each action has one pin: the same SHA and the same version comment.
 
 The rules read lines, not YAML, so they need no parser. Comment lines are ignored, except
 that ``MEMO_CACHE_DIR`` is rejected on any line. Each problem names its line.
@@ -21,6 +22,7 @@ MEMO_CACHE_WORKFLOWS = frozenset({"nightly.yml"})
 
 _USES = re.compile(r"""(?:^|[\s{,])["']?uses["']?\s*:\s*["']?(\S*)""")
 _TOP_LEVEL_PERMISSIONS = re.compile(r"^permissions:", re.MULTILINE)
+_PIN = re.compile(r"uses:\s+([^/\s]+/[^/@\s]+)[^@\s]*@([0-9a-f]{40}\s+#\s*v[\d.]+)")
 _LIST_ITEM = re.compile(r"^(\s*)-(?:\s|$)")
 _CACHE_USES = re.compile(r"""uses["']?\s*:\s*["']?actions/cache(?:/restore|/save)?@""")
 _CACHE_FIELD = re.compile(r"""(?:^|[\s{,])["']?(key|restore-keys)["']?\s*:(.*)""")
@@ -63,6 +65,25 @@ def memo_cache_problems(text: str) -> list:
                                     f"{', '.join(sorted(MEMO_CACHE_WORKFLOWS))} may "
                                     "(CLAUDE.md section 4)")
     return [found[n] for n in sorted(found)]
+
+
+def pin_consistency_problems(texts: dict) -> list:
+    """One problem per action repository that has more than one pin across ``texts``.
+
+    ``texts`` maps a workflow's file name to its text. A pin is the SHA with its version comment.
+    ``actions/cache`` and ``actions/cache/restore`` share a repository, so they share a pin.
+    GitHub ignores the letter case of a repository's name, and so does this rule.
+    """
+    pins = {}
+    for name in sorted(texts):
+        for n, line in _code_lines(texts[name]):
+            m = _PIN.search(line)
+            if m:
+                pin = " ".join(m.group(2).replace("#", "# ").split())
+                pins.setdefault(m.group(1).lower(), {}).setdefault(pin, []).append(f"{name}:{n}")
+    return [f"{action} has {len(found)} pins; use one: "
+            + "; ".join(f"{pin} ({', '.join(places)})" for pin, places in found.items())
+            for action, found in sorted(pins.items()) if len(found) > 1]
 
 
 def lint(name: str, text: str) -> list:

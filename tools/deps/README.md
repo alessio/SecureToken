@@ -249,9 +249,9 @@ invent one:
 
 ## Pinning Foundry
 
-CI installs Foundry with `foundry-rs/foundry-toolchain` at an exact release. Pin it the way you
-pin an action SHA (`tools/ci/README.md`): run once with `version: stable`, read the release from
-the `forge --version` step of that run, then pin `version: vX.Y.Z`.
+CI installs Foundry with `foundry-rs/foundry-toolchain` at an exact release. To find
+it, run once with `version: stable`, read the release from the `forge --version` step of that run,
+then pin `version: vX.Y.Z`.
 
 ## Public interface
 
