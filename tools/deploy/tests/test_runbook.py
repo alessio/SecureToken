@@ -272,7 +272,7 @@ class TestRunbookReview(unittest.TestCase):
 
     def test_step_two_single_quotes_every_env_value(self):
         two = "\n".join(steps()[2])
-        self.assertIn("single-quote every value", two)
+        self.assertIn("put every value in single quotes", two)
 
     def test_step_eight_execute_after_command_lists_receipt(self):
         cmd_lines = [l for l in steps()[8] if "deploy_tool.py walkthrough execute-after" in l]

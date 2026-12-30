@@ -2,6 +2,7 @@
 // Runs a Foundry script against a local chain, with a clean environment, and returns the parsed
 // broadcast file (D1.1, #65). Node built-ins only. See README.md.
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -44,15 +45,59 @@ const DEV_ADDRESSES = Object.freeze([
 ]);
 const LOCAL_CHAIN_ID = '0x7a69'; // 31337
 
-// Every forge still running when this process exits is killed.
+// Every forge still running when this process exits is killed, and every broadcast lock is released.
 const live = new Set();
+const liveLocks = new Set();
 let exitHookInstalled = false;
+function installExitHook() {
+  if (exitHookInstalled) return;
+  exitHookInstalled = true;
+  process.on('exit', () => {
+    for (const c of live) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
+    for (const release of liveLocks) { try { release(); } catch { /* gone */ } }
+  });
+}
 function trackForExit(child) {
-  if (!exitHookInstalled) {
-    exitHookInstalled = true;
-    process.on('exit', () => { for (const c of live) { try { c.kill('SIGKILL'); } catch { /* gone */ } } });
-  }
+  installExitHook();
   live.add(child);
+}
+function isProcessAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
+}
+function acquireBroadcastLock(projectDir, target) {
+  const scriptFile = path.basename(target.split(':')[0]);
+  let resolved = path.resolve(projectDir);
+  try { resolved = fs.realpathSync(projectDir); } catch { /* keep resolved path */ }
+  const key = crypto.createHash('sha256').update(`${resolved}\0${scriptFile}`).digest('hex').slice(0, 16);
+  const lockPath = path.join(os.tmpdir(), `script-dry-run-lock-${key}.lock`);
+  const tryAcquire = () => {
+    const fd = fs.openSync(lockPath, 'wx');
+    try { fs.writeFileSync(fd, `${process.pid}\n`); } finally { fs.closeSync(fd); }
+  };
+  try {
+    tryAcquire();
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    let holder = 'unknown';
+    try { holder = fs.readFileSync(lockPath, 'utf8').trim() || 'unknown'; } catch { /* race */ }
+    const holderPid = Number(holder);
+    if (Number.isInteger(holderPid) && holderPid > 0 && !isProcessAlive(holderPid)) {
+      fs.rmSync(lockPath, { force: true });
+      tryAcquire();
+    } else {
+      throw new Error(`another broadcast of ${scriptFile} is already running for ${projectDir} (PID ${holder}, lock ${lockPath}); refusing to share forge recovery state`);
+    }
+  }
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    liveLocks.delete(release);
+    fs.rmSync(lockPath, { force: true });
+  };
+  installExitHook();
+  liveLocks.add(release);
+  return release;
 }
 
 function validate(options) {
@@ -227,11 +272,22 @@ async function runForgeScript(options) {
     throw new Error(`${path.join(o.projectDir, '.env')} exists: forge would load it into every run. `
       + 'Keep .env at the repository root (template: deploy.env.example).');
   }
-  const broadcastDir = fs.mkdtempSync(path.join(os.tmpdir(), 'script-dry-run-'));
-  const env = { PATH: process.env.PATH, FOUNDRY_BROADCAST: broadcastDir };
-  if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
-  Object.assign(env, o.env);
-  const child = spawn(o.bin, buildArgs(o), { cwd: o.projectDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Concurrent broadcasts of the same script in one projectDir would race on forge's shared
+  // cache/<Script>.s.sol/<chainId>/run-latest.json.recovery.json (#97).
+  const releaseLock = o.broadcast ? acquireBroadcastLock(o.projectDir, o.target) : () => {};
+  let broadcastDir;
+  let child;
+  try {
+    broadcastDir = fs.mkdtempSync(path.join(os.tmpdir(), 'script-dry-run-'));
+    const env = { PATH: process.env.PATH, FOUNDRY_BROADCAST: broadcastDir };
+    if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
+    Object.assign(env, o.env);
+    child = spawn(o.bin, buildArgs(o), { cwd: o.projectDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    releaseLock();
+    if (broadcastDir) fs.rmSync(broadcastDir, { recursive: true, force: true });
+    throw e;
+  }
   trackForExit(child);
   let stdout = '';
   let stderr = '';
@@ -240,12 +296,13 @@ async function runForgeScript(options) {
   const { code, signal } = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
+      releaseLock();
       const e = new Error(`${o.bin} did not finish within ${o.timeoutMs} ms and was killed`);
       e.broadcastDir = broadcastDir; // so a caller can read the killed run's run-latest.json and remove the folder
       reject(e);
     }, o.timeoutMs);
-    child.once('error', (e) => { clearTimeout(timer); live.delete(child); reject(new Error(`cannot start "${o.bin}": ${e.message}`)); });
-    child.once('close', (c, s) => { clearTimeout(timer); live.delete(child); resolve({ code: c, signal: s }); });
+    child.once('error', (e) => { clearTimeout(timer); live.delete(child); releaseLock(); reject(new Error(`cannot start "${o.bin}": ${e.message}`)); });
+    child.once('close', (c, s) => { clearTimeout(timer); live.delete(child); releaseLock(); resolve({ code: c, signal: s }); });
   });
   return { code, signal, stdout, stderr, broadcastDir, run: readRun(broadcastDir, o.target, o.broadcast) };
 }
