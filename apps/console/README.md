@@ -6,6 +6,8 @@ A web app for a MetaMask user to enroll, send from, change the device of, and di
 
 ## Quick start (local test chain)
 
+The local chain is `anvil`, so Foundry must be installed with `anvil` on `PATH`, at the version `.github/workflows/ci.yml` pins (`tools/test-chain/README.md` says how to install it). `npm run dev`, `npm test` and `npm run e2e` all need it.
+
 ```bash
 npm install
 npm run web:build     # copies the browser dependencies into web/vendor
@@ -72,7 +74,7 @@ npm test          # 43 unit and integration checks: transport, discovery, flows 
 npm run e2e       # browser end-to-end: headless Chromium drives the console and the phone pages
 ```
 
-`npm test` needs `anvil` (Foundry) on `PATH`. It covers every flow, including what must send nothing: a chain or account that changes while the phone signs, a veto or an execution that the contract would refuse, an unreadable block, a signature form that the token refuses, and a rejection in the wallet. It also covers what a flow reports when its receipt is late or unreadable.
+Both need `anvil` (Foundry) on `PATH`. `npm test` covers every flow, including what must send nothing: a chain or account that changes while the phone signs, a veto or an execution that the contract would refuse, an unreadable block, a signature form that the token refuses, and a rejection in the wallet. It also covers what a flow reports when its receipt is late or unreadable.
 
 `npm run e2e` runs the real pages in headless Chromium against the real contract. It checks the on-chain result, not only the page text. It covers:
 

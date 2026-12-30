@@ -202,7 +202,7 @@ def _direct_dependency_problems(packages, direct):
 
 def _hidden_problems(packages):
     return [f"{key or repr(key)}: {flag}: {why}" for key in sorted(packages) if isinstance(packages[key], dict)
-            for flag, why in HIDDEN_FLAGS.items() if packages[key].get(flag)]
+            for flag, why in HIDDEN_FLAGS.items() if packages[key].get(flag, False) is not False]
 
 
 def _source_problems(packages, workspace_dirs):
