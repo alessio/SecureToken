@@ -198,6 +198,21 @@ class PinConsistencyTest(unittest.TestCase):
                 + "      - uses: ./.github/actions/other\n")
         self.assertEqual(pin_consistency_problems({"a.yml": text}), [])
 
+    def test_every_line_form_the_lint_accepts_is_compared(self):
+        good = self.step("dtolnay/rust-toolchain", SHA, "v7.0.1")
+        for line in [f"        uses: dtolnay/rust-toolchain@{self.OTHER} # v7.0.1\n",  # after `- name:`
+                     f"      - uses: dtolnay/rust-toolchain@{SHA} # v7\n",
+                     f"      - uses: Dtolnay/Rust-Toolchain@{self.OTHER} # v7.0.1\n"]:  # GitHub ignores case
+            with self.subTest(line=line):
+                self.assertEqual(uses_problems(line), [])
+                [problem] = pin_consistency_problems({"a.yml": good + good, "b.yml": line})
+                for part in ["a.yml:1, a.yml:2", "b.yml:1", "# v7.0.1"]:
+                    self.assertIn(part, problem)
+
+    def test_spacing_before_the_version_does_not_matter(self):
+        text = f"- uses: a/b@{SHA} # v7\n- uses: a/b@{SHA}  #v7\n"
+        self.assertEqual(pin_consistency_problems({"a.yml": text}), [])
+
 
 class RepositoryWorkflowsTest(unittest.TestCase):
     def test_every_action_has_one_pin_across_the_workflows(self):
