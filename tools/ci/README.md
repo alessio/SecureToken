@@ -27,7 +27,7 @@ python3 tools/ci/audit_gaps.py [--registry PATH] [--api-url URL]
 
 ## Workflow lint (`cicheck.workflow_lint`)
 
-Every `*.yml` and `*.yaml` file in `.github/workflows` must follow three rules. The lint reads
+Every `*.yml` and `*.yaml` file in `.github/workflows` must follow four rules. The lint reads
 lines, not YAML. Comment lines are ignored, except for the `MEMO_CACHE_DIR` rule. Each problem
 names its line.
 
@@ -36,24 +36,28 @@ names its line.
 | Every `uses:` is pinned to a full commit SHA (40 lower-case hex digits), with the version as a comment. Local actions (`uses: ./…`) are exempt. | `uses: actions/checkout@<sha> # v5`, `# v5.0.0` | `@v5`, `@main`, a short or upper-case SHA, a SHA without `# vN` |
 | The workflow declares `permissions:` at the top level (column 0). | `permissions: {contents: read}` | no `permissions:`, or only job-level ones |
 | Only `nightly.yml` may restore the shared memo cache (CLAUDE.md §4: gating jobs never restore it). | a `gh cache delete` of `memo-*` caches, as in `memo-cache-reset.yml` | `MEMO_CACHE_DIR` on any line; an `actions/cache` step (or `actions/cache/restore`, `/save`) whose `key` or `restore-keys` contains `memo-` |
+| Each action has one pin across all the workflows: the same SHA and the same version comment. `actions/cache` and `actions/cache/restore` count as one action. | every `actions/checkout` line is the same | an update that misses one line |
 
-Public interface: `lint(name, text)` applies every rule to the workflow file `name` (a base name
-such as `ci.yml`). `uses_problems`, `permissions_problems` and `memo_cache_problems` are the
+Public interface: `lint(name, text)` applies every single-file rule to the workflow file `name` (a
+base name such as `ci.yml`). `pin_consistency_problems(texts)` compares the pins of all the files:
+`texts` maps each file name to its text. `uses_problems`, `permissions_problems` and `memo_cache_problems` are the
 single rules, `workflow_files(root)` lists the files, and `PINNED_USES` and
 `MEMO_CACHE_WORKFLOWS` are the pin pattern and the workflows allowed to restore the memo cache.
 
 ## Pinning an action
 
-The Claude sessions on this repository can only reach `alessio/SecureToken` on GitHub, so they
-cannot look up a tag's commit. Take the SHA from a CI run instead, and never invent one:
+Never invent a SHA. Look up the release's tag in the action's own repository:
 
-1. Push the change with the action pinned by tag, for example `uses: actions/checkout@v5`. The
-   lint fails on that run, which is expected.
-2. In the run's "Set up job" log, find the line
-   `Download action repository 'actions/checkout@v5' (SHA:<sha>)`.
-3. Pin it as `uses: actions/checkout@<sha> # v5`, and push again.
+```bash
+git ls-remote --tags https://github.com/actions/checkout 'refs/tags/v7.0.1*'
+```
 
-A reviewer checks a pin the same way, against the log of a run that used the tag.
+If a line ends in `^{}`, the tag is annotated: use that line's SHA. Pin the action as
+`uses: actions/checkout@<sha> # v7.0.1`, and change every workflow that uses it in the same pull
+request. A reviewer checks a pin by running the same command.
+
+`dtolnay/rust-toolchain` publishes no full version tags, so its comment is `# v1`, the tag that
+the SHA was read from. That tag moves, so later it can point to a newer commit.
 
 ## Baseline checker (S1.3a, #22)
 
