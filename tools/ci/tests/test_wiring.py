@@ -257,7 +257,7 @@ class ToolchainTest(unittest.TestCase):
 
     def test_the_rust_suites_use_their_stated_toolchains(self):
         lines = code_lines(read("ci.yml"))
-        for suite, toolchain in [("ports-rust", "1.97.0"), ("ports-rust-msrv", "1.85.0")]:
+        for suite, toolchain in [("ports-rust", "1.101.0"), ("ports-rust-msrv", "1.85.0")]:
             with self.subTest(suite=suite):
                 [entry] = [line for line in lines if suite in values(line, "suite")]
                 self.assertEqual(values(entry, "toolchain"), [toolchain])
