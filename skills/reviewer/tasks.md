@@ -27,7 +27,7 @@ Entry format:
 
 ### RV-023 [lesson] The Kotlin jobs take json-lib from the Actions cache
 - Source: #44, PR #171 review (2026-12-30), replaces RV-005
-- Detail: `ports-deps` and `ports-kotlin` ask Maven Central only when the cache has no entry (`tools/deps/README.md`). Central limits each caller's IP, and a runner keeps one IP, so curl's retries rarely get past a 429. If the download still fails, re-run the failed job once: it gets a new runner. If that passes, note it on #44, and reopen #44 if it keeps happening. If a cached jar fails a hash check, a re-run cannot help: find out why, then have the `maven2-…` entry deleted under Actions → Caches. Never merge on red, and never loosen the download or hash checks.
+- Detail: `ports-deps` and `ports-kotlin` ask Maven Central only when the cache has no entry (`tools/deps/README.md`). Central limits each caller's IP, and a runner keeps one IP, so curl's retries rarely get past a 429. If the download still fails, re-run the failed job once: it gets a new runner. If that passes, note it on #44, and reopen #44 if it keeps happening. If a cached jar fails a hash check, re-run once too, because a restore can break halfway. If it fails again, the entry is bad and every run will fail: find out why, then have the `maven2-…` entry deleted under Actions → Caches. Never merge on red, and never loosen the download or hash checks.
 - Status: open
 
 ### RV-022 [rule] Delegate review to a separate subagent when invoked from the implementer's thread
