@@ -72,6 +72,7 @@ def pin_consistency_problems(texts: dict) -> list:
 
     ``texts`` maps a workflow's file name to its text. A pin is the SHA with its version comment.
     ``actions/cache`` and ``actions/cache/restore`` share a repository, so they share a pin.
+    GitHub ignores the letter case of a repository's name, and so does this rule.
     """
     pins = {}
     for name in sorted(texts):
@@ -79,7 +80,7 @@ def pin_consistency_problems(texts: dict) -> list:
             m = _PIN.search(line)
             if m:
                 pin = " ".join(m.group(2).replace("#", "# ").split())
-                pins.setdefault(m.group(1), {}).setdefault(pin, []).append(f"{name}:{n}")
+                pins.setdefault(m.group(1).lower(), {}).setdefault(pin, []).append(f"{name}:{n}")
     return [f"{action} has {len(found)} pins; use one: "
             + "; ".join(f"{pin} ({', '.join(places)})" for pin, places in found.items())
             for action, found in sorted(pins.items()) if len(found) > 1]

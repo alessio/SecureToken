@@ -49,7 +49,7 @@ single rules, `workflow_files(root)` lists the files, and `PINNED_USES` and
 Never invent a SHA. Look up the release's tag in the action's own repository:
 
 ```bash
-git ls-remote --tags https://github.com/actions/checkout 'refs/tags/v7.0.1*'
+git ls-remote --tags https://github.com/actions/checkout 'refs/tags/v7.0.1' 'refs/tags/v7.0.1^{}'
 ```
 
 If a line ends in `^{}`, the tag is annotated: use that line's SHA. Pin the action as
