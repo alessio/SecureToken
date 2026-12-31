@@ -546,12 +546,12 @@ class SolcCompileTest(unittest.TestCase):
 class CargoTest(unittest.TestCase):
     """Test case 5: every `test result:` line is summed."""
 
-    def test_five_result_lines_sum_to_nine(self):
+    def test_five_result_lines_sum_to_twelve(self):
         text = fixture("cargo_pass.txt")
         self.assertEqual(text.count("test result: "), 5)
         result = parse("cargo", text, 0)
         self.assertEqual(result.compared,
-                         {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []})
+                         {"exit": 0, "passed": 12, "failed": 0, "ignored": 0, "failing": []})
         self.assertEqual(result.info, {"targets": 5, "measured": 0, "filtered_out": 0})
 
     def test_failed_lines_add_their_failures(self):

@@ -9,14 +9,14 @@ A Rust port of `../../packages/authenticator-core/src/core.mjs`. It implements t
 | `src/lib.rs` | Policy, validation, summary, EIP-712 digest, device address, signing |
 | `src/bin/twofa.rs` | Command-line front end: JSON in on stdin, JSON out on stdout |
 | `tests/vectors.rs` | Checks all positive and negative vectors, and the device address |
-| `tests/unit.rs` | EIP-55 checksums, decimal formatting, ISO timestamps, low-S signatures |
+| `tests/unit.rs` | EIP-55 checksums, decimal formatting, ISO timestamps, low-S signatures, private key parsing |
 
 ## Build and test
 
 Requires Rust 1.89 or later (`keccak` 0.2.4, which `sha3` uses, needs it). The crate lives at `ports/rust` in this repository, next to `packages/authenticator-core`, because the tests read the vectors from there.
 
 ```bash
-cargo test                       # 9 tests: 6 unit, 3 vector
+cargo test                       # 12 tests: 9 unit, 3 vector
 cargo run --bin twofa < input.json
 ```
 
