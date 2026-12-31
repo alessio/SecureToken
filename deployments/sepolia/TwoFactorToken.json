@@ -1,0 +1,123 @@
+{
+  "contract": "TwoFactorToken",
+  "network": "sepolia",
+  "chainId": 11155111,
+  "address": "0x2D348C6b6Fbf4c98e18229595761d6c97B97A856",
+  "txHash": "0x9f863489a7ad23922052805de48927464dcf6b05a909d0d22bce98d0c30ad977",
+  "blockNumber": 12417536,
+  "deployer": "0xf280496E1842dd8FB039f1B791926134FF4594C4",
+  "constructorArgs": {
+    "name": "E202FA Token",
+    "symbol": "E202FA",
+    "supply": "1000000000000000000000000000",
+    "recoveryDelay": 172800
+  },
+  "compiler": {
+    "solc": "0.8.24",
+    "optimizer": false,
+    "runs": 200,
+    "evmVersion": "cancun"
+  },
+  "commit": "66913276a4681b6a71a84d47a71a29783a1bcd79",
+  "release": "v0.1.0-testnet",
+  "verified": "https://sepolia.etherscan.io/address/0x2D348C6b6Fbf4c98e18229595761d6c97B97A856#code",
+  "walkthrough": [
+    {
+      "step": "holder-enroll",
+      "txHash": "0x1327ace9551690623f02995d0b083b69aaeb9fa448facee801a9e1c07fb33321",
+      "blockNumber": 12417578
+    },
+    {
+      "step": "holder-to-alice",
+      "txHash": "0x6651caea68a2c7c5a1aea34fbb0dc6a6ae47f35c5b069c7dbf74b7ad72df59c8",
+      "blockNumber": 12417579
+    },
+    {
+      "step": "alice-enroll",
+      "txHash": "0x0816ff9f764854b253a7993251ff15c304b12f78dac1e79d1cc7277edd1ea4b6",
+      "blockNumber": 12417581
+    },
+    {
+      "step": "alice-to-clare",
+      "txHash": "0x4a47e715f5a87c21d4fd49e91e65ec66e8f3e501b4123dd4b4fb7473618ef18f",
+      "blockNumber": 12417582
+    },
+    {
+      "step": "clare-enroll",
+      "txHash": "0xbfae523f50c6fcff9073b0fc9e76d6cee3934155db9382c44d052b11d85e6bae",
+      "blockNumber": 12417584
+    },
+    {
+      "step": "clare-spends-all",
+      "txHash": "0x1590a3beff56b35d76d54cb85614ebf0f142141839b98b771ada9d827f56bcc2",
+      "blockNumber": 12417585
+    },
+    {
+      "step": "recovery-propose",
+      "txHash": "0xcd8ffa9ef5be30e08cbcc12f86490d195dded06a1320228d262473ed9862ffb9",
+      "blockNumber": 12417588
+    },
+    {
+      "step": "recovery-veto",
+      "txHash": "0x33cf28846f408028912b8bd197cd081ffceb86c70ab1ec79e31c0ec9d3e273d1",
+      "blockNumber": 12417589
+    },
+    {
+      "step": "recovery-repropose",
+      "txHash": "0x0b3c86984b9a196d8852a020257bea7285e655cec308cf7082721d28f2e2e7ec",
+      "blockNumber": 12417591
+    },
+    {
+      "step": "recovery-execute",
+      "txHash": "0x3b9b96fdcca2e1d3a8a80edbf3c5598760047f956dc6150e7e6f044413a624b1",
+      "blockNumber": 12449308
+    },
+    {
+      "step": "alice-spends-new-device",
+      "txHash": "0xffaad2c192e1cf8f8fe382113c5c46aaa21a4a18f08e25422507b8fc087a8722",
+      "blockNumber": 12449309
+    }
+  ],
+  "revertChecks": [
+    {
+      "check": "replay",
+      "error": "BadNonce",
+      "block": 12417692
+    },
+    {
+      "check": "expired",
+      "error": "Expired",
+      "block": 12417692
+    },
+    {
+      "check": "collision-enroll",
+      "error": "InvalidAuthenticator",
+      "block": 12417692
+    },
+    {
+      "check": "collision-recovery",
+      "error": "InvalidAuthenticator",
+      "block": 12417692
+    },
+    {
+      "check": "locked-transfer",
+      "error": "Locked",
+      "block": 12417692
+    },
+    {
+      "check": "two-factor-required",
+      "error": "TwoFactorRequired",
+      "block": 12417692
+    },
+    {
+      "check": "early-execute",
+      "error": "RecoveryNotReady",
+      "block": 12417692
+    },
+    {
+      "check": "revoked-device",
+      "error": "BadSignature",
+      "block": 12449312
+    }
+  ]
+}
