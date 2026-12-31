@@ -122,7 +122,7 @@ After each action, wait for the buttons to come back. If the console says "sent,
 | # | Do | Expect |
 |---|---|---|
 | 1 | Set MetaMask to another network, then click **Connect wallet**. Tick both accounts in MetaMask's prompt | It asks to switch to Sepolia, then shows the account as Locked. One click is enough: report it if you needed two |
-| 2 | On the phone, choose a passphrase and click **Create key**. iPhone: first add the page to the home screen, and use it only from there | The device address and its QR code |
+| 2 | On the phone, enter a passphrase of 10 characters or more twice, then click **Create key**. iPhone: first add the page to the home screen, and use it only from there | The device address and its QR code |
 | 3 | In the console, enter the device address and the guardian, then click **Enroll with phone**. Move the request to the phone, compare the lines on both screens, approve, move the response back, and confirm in MetaMask | MetaMask shows Sepolia and the token's address. The state becomes Enrolled |
 | 4 | Send `0` tokens to any address with **Send with phone** | "Send done"; the nonce goes up by 1 |
 | 5 | Start a Send and reject it on the phone, then click **Cancel** in the console | No response, no transaction |
