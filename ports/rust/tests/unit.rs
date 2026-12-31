@@ -1,8 +1,8 @@
 //! Unit tests for the helpers, against published reference values.
 use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
 use num_bigint::BigUint;
-use twofa_authenticator::{checksum_address, format_units, parse_address, sign_request, Policy};
-use serde_json::json;
+use twofa_authenticator::{checksum_address, device_address, format_units, parse_address, sign_request, Policy};
+use serde_json::{json, Value};
 
 #[test]
 fn eip55_reference_addresses_round_trip() {
@@ -62,23 +62,12 @@ fn iso_timestamps_match_js_to_iso_string() {
 
 #[test]
 fn signatures_are_low_s_and_use_v_27_or_28() {
-    let policy: Policy = serde_json::from_value(json!({
-        "now": 1_000u64,
-        "chains": { "1337": { "contracts": ["0x00000000000000000000000000000000000000c0"] } }
-    })).unwrap();
+    let policy = policy();
     let key = "0x1111111111111111111111111111111111111111111111111111111111111111";
     let device = *SigningKey::from_slice(&hex::decode(&key[2..]).unwrap()).unwrap().verifying_key();
     let mut seen = [0u32; 2];
     for i in 0..20u64 {
-        let req = json!({
-            "domain": { "name": "TwoFactorToken", "version": "1", "chainId": 1337,
-                        "verifyingContract": "0x00000000000000000000000000000000000000c0" },
-            "primaryType": "SetGuardian",
-            "message": { "account": "0x00000000000000000000000000000000000000a1",
-                         "newGuardian": "0x00000000000000000000000000000000000000e0",
-                         "nonce": i.to_string(), "deadline": "2000" }
-        });
-        let signed = sign_request(&req, &policy, key).unwrap();
+        let signed = sign_request(&request(i), &policy, key).unwrap();
         let bytes = hex::decode(&signed.signature[2..]).unwrap();
         assert_eq!(bytes.len(), 65);
         assert!(bytes[64] == 27 || bytes[64] == 28);
@@ -96,4 +85,63 @@ fn signatures_are_low_s_and_use_v_27_or_28() {
         seen[usize::from(bytes[64] - 27)] += 1;
     }
     assert!(seen.iter().all(|&n| n > 0), "both values of v must occur: {seen:?}");
+}
+
+fn policy() -> Policy {
+    serde_json::from_value(json!({
+        "now": 1_000u64,
+        "chains": { "1337": { "contracts": ["0x00000000000000000000000000000000000000c0"] } }
+    })).unwrap()
+}
+
+/// A valid request with the given nonce.
+fn request(nonce: u64) -> Value {
+    json!({
+        "domain": { "name": "TwoFactorToken", "version": "1", "chainId": 1337,
+                    "verifyingContract": "0x00000000000000000000000000000000000000c0" },
+        "primaryType": "SetGuardian",
+        "message": { "account": "0x00000000000000000000000000000000000000a1",
+                     "newGuardian": "0x00000000000000000000000000000000000000e0",
+                     "nonce": nonce.to_string(), "deadline": "2000" }
+    })
+}
+
+/// The errors for a key that must be refused, from signing and from deriving the address.
+fn key_errors(key: &str) -> [String; 2] {
+    let signing = sign_request(&request(0), &policy(), key).expect_err("signing must refuse the key");
+    assert_eq!(signing.len(), 1);
+    [signing[0].clone(), device_address(key).expect_err("the address must refuse the key")]
+}
+
+#[test]
+fn a_private_key_must_be_32_bytes() {
+    // k256 pads a key of 24 to 31 bytes with zeros, which would sign with a key nobody chose (#190).
+    for bytes in [0, 1, 23, 24, 31, 33, 64] {
+        for error in key_errors(&format!("0x{}", "11".repeat(bytes))) {
+            assert_eq!(error, "private key must be 32 bytes", "{bytes} bytes");
+        }
+    }
+    assert!(device_address(&format!("0x{}", "11".repeat(32))).is_ok());
+}
+
+#[test]
+fn a_malformed_private_key_is_refused_without_quoting_it() {
+    let start = "ab".repeat(31);
+    // The last two are 64 bytes long: a character of two bytes, and a sign that some parsers accept.
+    for tail in ["1z", " 1", "\u{0661}", "+1"] {
+        for error in key_errors(&format!("0x{start}{tail}")) {
+            assert_eq!(error, "private key is not hex");
+        }
+    }
+    assert_eq!(key_errors(&format!("{start}ab"))[0], "private key must be 0x-prefixed");
+    for out_of_range in ["00".repeat(32), "ff".repeat(32)] {
+        assert!(key_errors(&format!("0x{out_of_range}"))[0].starts_with("invalid private key"));
+    }
+}
+
+#[test]
+fn private_key_hex_may_be_in_either_case() {
+    let key = |digits: &str| device_address(&format!("0x{}", digits.repeat(32))).unwrap();
+    assert_eq!(key("AB"), key("ab"));
+    assert_eq!(key("aB"), key("ab"));
 }
