@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-NFqPt8OIwBoNFy0CoIr5MO6g+XBaOsASE9pCbcTHRZ0='; style-src 'sha256-HmLrP+IRo92w6acwhqDenHjBdzZjchUBO1zdnmXQaQk='; img-src 'self'; manifest-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>2FA authenticator PoC</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg">
+  <script type="importmap">
+    { "imports": {
+        "ethers": "./vendor/ethers.js",
+        "qr-creator": "./vendor/qr-creator.es6.min.js",
+        "two-factor-authenticator-core/": "./vendor/authenticator-core/"
+    } }
+  </script>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 30rem; margin: 0 auto; padding: 0 1rem 2rem; color: #1a1a1a; }
+    [hidden] { display: none !important; }
+    .notice { position: sticky; top: 0; background: #7a1010; color: #fff; font-weight: 600; margin: 0 -1rem; padding: .6rem 1rem; }
+    input, textarea, button { font: inherit; box-sizing: border-box; margin: .3rem 0; }
+    input, textarea { width: 100%; }
+    textarea { height: 6rem; font-family: ui-monospace, monospace; font-size: 12px; }
+    button { padding: .6rem 1rem; }
+    canvas, video { display: block; width: 100%; height: auto; }
+    #lines { background: #f5f7fa; border-radius: 6px; padding: .8rem .8rem .8rem 2rem; font-family: ui-monospace, monospace; font-size: 14px; overflow-wrap: anywhere; }
+    .warn { color: #7a1010; }
+    #status { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <p class="notice">PoC ONLY — NOT hardware Keystore/Secure Enclave; unaudited research code; testnet tokens only</p>
+  <h1>2FA authenticator</h1>
+  <p class="warn">This phone is offline and cannot see a pending recovery: check the console.</p>
+  <div id="status" role="status"></div>
+  <noscript>This page needs JavaScript.</noscript>
+
+  <section id="unavailable" hidden></section>
+
+  <section id="create" hidden>
+    <h2>Create the device key</h2>
+    <p>Set a guardian when you enroll. Clearing this browser's data loses the key, and there is no backup.</p>
+    <label>Passphrase (at least 10 characters) <input id="new-passphrase" type="password" autocomplete="new-password"></label>
+    <label>Repeat it <input id="repeat-passphrase" type="password" autocomplete="new-password"></label>
+    <button id="create-button">Create key</button>
+    <button class="wipe">Delete stored key</button>
+  </section>
+
+  <section id="unlock" hidden>
+    <h2>Unlock</h2>
+    <label>Passphrase <input id="passphrase" type="password" autocomplete="current-password"></label>
+    <button id="unlock-button">Unlock</button>
+    <button class="wipe">Delete stored key</button>
+  </section>
+
+  <section id="home" hidden>
+    <h2>This device</h2>
+    <p>Device address, for the console:</p>
+    <textarea id="address" readonly></textarea>
+    <button id="copy-address">Copy address</button>
+    <canvas id="address-qr" aria-label="device address QR code"></canvas>
+    <p>Set a guardian when you enroll. Clearing this browser's data loses the key, and there is no backup.</p>
+    <h2>Sign a request</h2>
+    <button id="scan" hidden>Scan the request</button>
+    <button id="cancel-scan" hidden>Stop scanning</button>
+    <p id="no-scan" hidden>This browser cannot scan here. Paste the request instead.</p>
+    <video id="video" playsinline muted hidden></video>
+    <label>Request text <textarea id="request" placeholder="twofa:req:1:…"></textarea></label>
+    <button id="paste-button">Review request</button>
+    <p><button id="lock">Lock</button></p>
+  </section>
+
+  <section id="approval" hidden>
+    <h2>Approve this?</h2>
+    <ul id="lines"></ul>
+    <button id="approve">Approve</button>
+    <button id="reject">Reject</button>
+  </section>
+
+  <section id="respond" hidden>
+    <h2>Response</h2>
+    <p>Show this to the console, or copy the text.</p>
+    <canvas id="response-qr" aria-label="response QR code"></canvas>
+    <textarea id="response" readonly></textarea>
+    <button id="copy-response">Copy response</button>
+    <button id="done">Done</button>
+  </section>
+
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
