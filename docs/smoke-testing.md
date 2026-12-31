@@ -231,16 +231,16 @@ Do this after the local test passes. It needs the project's token on Sepolia.
 - Turn on test networks in MetaMask so that Sepolia is listed. The console does not add it.
 - **Never** import the project's deployer key or walkthrough phrase. You do not need them.
 
-**Why these amounts.** They cover 4.4 and 4.6 together, up to a gas price of 5 gwei. You will probably spend far less than 0.0001 ETH and keep the rest: at the end of December 2026 the usual price was below 0.001 gwei. The highest price sampled in the 90 days before that was 1.4 gwei.
+**Why these amounts.** They cover 4.4 and 4.6 together, with room for retries. You will probably spend about 0.002 ETH in all and keep the rest. MetaMask adds a tip of 1.5 gwei to the network's base fee, and the tip is nearly all of the price: at the end of December 2026 the base fee was usually below 0.001 gwei. The highest base fee sampled in the 90 days before that was 1.4 gwei.
 
-| Account | Transactions | Gas used | Cost at 0.001 gwei | Cost at 1.4 gwei |
+| Account | Transactions | Gas used | Usual cost | Cost at a base fee of 1.4 gwei |
 |---|---|---|---|---|
-| Owner, 4.4 | Enroll, Send, Veto, Disable | about 608,000 | 0.0000006 ETH | 0.0009 ETH |
-| Guardian, 4.4 | Propose a recovery | about 139,000 | 0.0000001 ETH | 0.0002 ETH |
-| Owner, 4.6 | Enroll, Execute | about 411,000 | 0.0000004 ETH | 0.0006 ETH |
-| Guardian, 4.6 | Propose a recovery | about 139,000 | 0.0000001 ETH | 0.0002 ETH |
+| Owner, 4.4 | Enroll, Send, Veto, Disable | about 608,000 | 0.0009 ETH | 0.0018 ETH |
+| Guardian, 4.4 | Propose a recovery | about 139,000 | 0.0002 ETH | 0.0004 ETH |
+| Owner, 4.6 | Enroll, Execute | about 411,000 | 0.0006 ETH | 0.0012 ETH |
+| Guardian, 4.6 | Propose a recovery | about 139,000 | 0.0002 ETH | 0.0004 ETH |
 
-The owner must **hold** more than it spends. The console sets a gas limit of 900,000 on each transaction, and the account must have enough for the whole limit, although it pays only for the gas used. For the whole test, the owner needs about 0.002 ETH for each gwei of the maximum fee that MetaMask shows. If that fee is above 5 gwei, wait for a lower price or get more ETH.
+The owner must **hold** more than it spends. The console sets a gas limit of 900,000 on each transaction, and the account must have enough for the whole limit, although it pays only for the gas used. MetaMask shows the fee for the whole limit, so expect a **Network fee** of about 0.0014 ETH on each of the owner's transactions. If it is above 0.004 ETH, wait for a lower price or get more ETH.
 
 The figures are from [issue #196](https://github.com/alessio/SecureToken/issues/196).
 
@@ -398,6 +398,6 @@ This guide builds the pages from your checkout. The release test in #143 runs th
 | No scan button | That browser has no `BarcodeDetector`. Paste instead |
 | MetaMask transaction stays pending on the local chain | Clear the activity data (3.4) |
 | "the wallet has not authorized this account on this network" | Click **Connect wallet** again and accept each prompt |
-| MetaMask says there is not enough ETH, although the fee is small (Sepolia) | The account must hold the whole gas limit times the maximum fee (4.1). Get more ETH, or wait for a lower gas price |
+| MetaMask shows a greyed-out **Review alert** instead of **Confirm**, and **Network fee** is red (Sepolia) | "Insufficient funds": the account must hold the whole gas limit times the maximum fee (4.1), not only what it will pay. Get more ETH, or wait for a lower gas price |
 | Build says the folder is not empty | Delete the folder under `artefacts/` and build again |
 | `npm run dev` cannot start `anvil` | Foundry is not on your `PATH`. Open a new terminal, then run `anvil --version` |
