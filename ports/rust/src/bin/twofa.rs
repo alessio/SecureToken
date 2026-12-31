@@ -23,7 +23,8 @@ fn main() {
     let input: Input = match serde_json::from_str(&buf) {
         Ok(i) => i,
         Err(e) => {
-            eprintln!("bad input: {e}");
+            // serde_json's own message quotes the value it did not expect, which can be the key.
+            eprintln!("bad input: {:?} error at line {} column {}", e.classify(), e.line(), e.column());
             std::process::exit(2);
         }
     };
