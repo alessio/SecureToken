@@ -73,6 +73,8 @@ EXPECTED = {
     "fuzz-scenarios-flows": ("node-test", node(6)),
     # P3.D1
     "poc-e2e": ("node-test", node(18)),
+    # P3.D2
+    "poc-bundle": ("node-test", node(7)),
     # The nightly jobs (#23). Echidna's exit code is non-zero by design, so it is not compared.
     "echidna": ("echidna", {
         "passing": ["echidna_delay_bounded", "echidna_holders_within_supply",

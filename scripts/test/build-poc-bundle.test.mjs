@@ -1,4 +1,4 @@
-// node --test scripts/test/build-poc-bundle.test.mjs
+// node --test scripts/test/build-poc-bundle.test.mjs # 7 tests
 // P3.D2 (#142): the builder of releases/v0.2.0-poc/bundle. Tests 1 to 6 build from a FIXTURE record, not a
 // deployment. Test 7 checks the committed release and builds nothing, so a later change to the apps cannot fail it.
 import { test, after } from 'node:test';
