@@ -189,13 +189,15 @@ test('values of the wrong type return errors and never throw', () => {
   }
 });
 
-// Digits that differ, so that any part of the key would show up in an error.
-const KEY_DIGITS = '0123456789abcdef'.repeat(4);
+// A public test key (apps/console/scripts/chain.mjs). Its digits do not run in sequence, so a file path in the error's
+// stack does not look like a part of it.
+const KEY_DIGITS = '6370fd033278c143179d81c5526140625662b8daa446c22ee2d73db3707e620c';
 
-/** The error for a key that both functions must refuse. No part of it may hold 6 digits of the key in a row. */
+/** The error for a key that both functions must refuse. It may not hold 6 digits of the key in a row, or any extra property. */
 function keyError(run, key) {
   let error;
   assert.throws(run, (e) => { error = e; return true; });
+  assert.deepEqual(Reflect.ownKeys(error).sort(), ['message', 'stack'], `the error has extra properties: ${error.message}`);
   const text = inspect(error, { showHidden: true, depth: null }).toLowerCase();
   const digits = String(key).toLowerCase().replace(/^0x/, '');
   for (let i = 0; i + 6 <= digits.length; i++) {
@@ -210,6 +212,7 @@ test('a malformed private key is refused, and the error never quotes it (#193)',
     '0x' + KEY_DIGITS.slice(1), '0x' + KEY_DIGITS.slice(2), '0x02' + KEY_DIGITS, '0x04' + KEY_DIGITS.repeat(2),
     '0x' + KEY_DIGITS.slice(1) + 'z', '0x' + KEY_DIGITS.slice(1) + '\u0661', '0x', '',
     new Uint8Array(32).fill(17), BigInt('0x' + KEY_DIGITS), undefined, null,
+    ['0x' + KEY_DIGITS], new String('0x' + KEY_DIGITS),   // not strings, but they read as a valid key
     // The public key of a device is not its private key, even though ethers can derive an address from it.
     new Wallet(DEVICE_KEY).signingKey.compressedPublicKey,
   ];
@@ -229,7 +232,8 @@ test('a malformed private key is refused, and the error never quotes it (#193)',
 test('private key hex may be in either case, up to the last valid key', () => {
   for (const digits of [KEY_DIGITS, 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140', '01'.padStart(64, '0')]) {
     const expected = new Wallet('0x' + digits).address;
-    for (const key of ['0x' + digits, '0x' + digits.toUpperCase()]) {
+    const mixed = digits.replace(/[a-f]/, (c) => c.toUpperCase());
+    for (const key of ['0x' + digits, '0x' + digits.toUpperCase(), '0x' + mixed]) {
       assert.equal(deviceAddress(key), expected);
       const out = signRequest(transfer(), policy, key);
       const r = transfer();
