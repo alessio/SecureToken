@@ -1,6 +1,6 @@
 // node --test scripts/test/build-poc-bundle.test.mjs
-// P3.D2 (#142): the builder of releases/v0.2.0-poc/bundle. These build from a FIXTURE record, not a deployment.
-// The spec's test 7 checks the committed release, so it comes with that release, after the Stage 1 record.
+// P3.D2 (#142): the builder of releases/v0.2.0-poc/bundle. Tests 1 to 6 build from a FIXTURE record, not a
+// deployment. Test 7 checks the committed release and builds nothing, so a later change to the apps cannot fail it.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -162,4 +162,25 @@ test('6. a bad record, a missing record and a non-empty --out give their exit co
   await assert.rejects(buildBundle({ record: { ...FIXTURE_RECORD, chainId: 1 }, outDir: out }), /chainId/);
   assert.deepEqual(filesIn(work), ['keep']);
   assert.equal(read(work, 'keep').toString(), 'mine');
+});
+
+test('7. the committed release: checksums, no unlisted file, the Sepolia record, both notices, no artefacts/', async () => {
+  const release = path.join(root, 'releases', 'v0.2.0-poc');
+  const dir = path.join(release, 'bundle');
+  assert.deepEqual(fs.readdirSync(release).sort(), ['RELEASE.md', 'bundle']);
+  const sums = checkSums(dir);
+  assert.equal(sums.status, 0, sums.stdout + sums.stderr);
+  const listed = read(dir, 'SHA256SUMS').toString('utf8').trimEnd().split('\n').map((line) => line.slice(66));
+  assert.deepEqual(listed, filesIn(dir).filter((f) => f !== 'SHA256SUMS'));
+
+  const record = JSON.parse(read(root, 'deployments/sepolia/TwoFactorToken.json'));
+  const { name, symbol } = record.constructorArgs;
+  for (const page of ['console', 'mobile-poc']) {
+    const { CONFIG } = await import(`data:text/javascript,${encodeURIComponent(read(dir, `${page}/config.js`))}`);
+    assert.deepEqual(
+      [CONFIG.chainId, CONFIG.token, CONFIG.tokenMeta.name, CONFIG.tokenMeta.symbol, CONFIG.rpcUrl, CONFIG.owner],
+      [record.chainId, record.address, name, symbol, null, null], page);
+  }
+  assert.ok(read(dir, 'console/index.html').includes('Research code, not audited, testnet only.'));
+  assert.ok(read(dir, 'mobile-poc/index.html').includes('unaudited research code; testnet tokens only'));
 });
