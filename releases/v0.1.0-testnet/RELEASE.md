@@ -10,8 +10,8 @@
 4. Contract authenticators (ERC-1271) and EIP-7702 delegation (#7, DF-001).
 5. After enrollment the device key alone can spend and change roles, so the account is not two-factor after enrollment (P-008).
 
-- Commit: the commit tagged `v0.1.0-testnet` by the owner (filled in by D1.5's PR, #69)
-- Tag: the commit tagged `v0.1.0-testnet` by the owner (filled in by D1.5's PR, #69)
+- Commit: `66913276a4681b6a71a84d47a71a29783a1bcd79`
+- Tag: `v0.1.0-testnet`, an annotated tag made by the owner
 - Stage: 1 (see `docs/plans/0002-development-flow.md`)
 - Spec issues: #65, #66, #67, #71, #72, #82, #83, #84, #87, #68
 
@@ -25,7 +25,7 @@
 
 | Network | Chain ID | Address | Record |
 |---|---|---|---|
-| sepolia | 11155111 | pending (D1.5, #69) | `deployments/sepolia/TwoFactorToken.json` (pending D1.5) |
+| sepolia | 11155111 | `0x2D348C6b6Fbf4c98e18229595761d6c97B97A856` | `deployments/sepolia/TwoFactorToken.json` |
 
 ## Release checklist (`skills/best-practice`)
 
@@ -34,9 +34,9 @@
 - [x] 3. `echidna_reach_*` reviewed (the `echidna` job of the same nightly run)
 - [x] 4. Contract copies match, dependencies pinned (`python3 tools/deps/check_pins.py` passes, and the `deps` job of the release PR's checks)
 - [x] 5. README rules and limits match the code (D1.4 corrected the imported README's authenticator limit to ERC-1271; `python3 tools/deploy/deploy_tool.py check`)
-- [ ] 6. Audit status stated: research only, no audit (#15)
-- [ ] 7. Deployment values chosen on purpose: pending #69 (the token name, symbol and supply, `RECOVERY_DELAY`, the supply holder and its enrollment step)
-- [ ] 8. Source verified on the explorer; address and constructor arguments recorded: pending D1.5
+- [x] 6. Audit status stated: research only, no audit (#15)
+- [x] 7. Deployment values chosen on purpose by the owner (#69): `E202FA Token`, `E202FA`, 1,000,000,000 tokens, a `RECOVERY_DELAY` of 2 days. The deployer holds the supply, and its enrollment is the record's `holder-enroll` step
+- [x] 8. Source verified on the explorer (https://sepolia.etherscan.io/address/0x2D348C6b6Fbf4c98e18229595761d6c97B97A856#code); address and constructor arguments recorded in `deployments/sepolia/TwoFactorToken.json`
 
 ## Artefacts
 

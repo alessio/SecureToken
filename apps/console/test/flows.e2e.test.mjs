@@ -150,7 +150,7 @@ function pocPhone({ privateKey = DEVICE_KEY, afterSigning } = {}) {
     address: p.address,
     async requestSignature(text) {
       const response = await p.requestSignature(text);
-      afterSigning?.();
+      await afterSigning?.();
       return response;
     },
   };
@@ -256,9 +256,9 @@ test('executeRecovery waits for executeAfter by block time, then installs the ne
   const { pending, blockTime, vetoCount } = await stateOf(account);
   assert.equal(pending.executeAfter, blockTime + 2 * DELAY);
   assert.equal(vetoCount, 1);
-  await refused(w, flows.executeRecovery(recoveryArgs(w, account)), /cannot execute before/);
+  await refused(w, flows.executeRecovery({ ...recoveryArgs(w, account), expectedDevice: pending.newAuthenticator }), /cannot execute before/);
   await mineAt(pending.executeAfter - 1);
-  await refused(w, flows.executeRecovery(recoveryArgs(w, account)), /cannot execute before/);
+  await refused(w, flows.executeRecovery({ ...recoveryArgs(w, account), expectedDevice: pending.newAuthenticator }), /cannot execute before/);
 
   await mineAt(pending.executeAfter);
   const { receipt } = await flows.executeRecovery(recoveryArgs(w, account));
@@ -356,7 +356,7 @@ test('ensureChain switches, adds an unknown chain, and checks where the wallet e
     [{ unknown: nested }, [SWITCH, ADD, SWITCH]],
   ]) {
     const w = chainWallet(options);
-    await ensureChain(w, config);
+    assert.equal(await ensureChain(w, config), expected.includes(ADD), 'true when it added the chain');
     assert.deepEqual(w.log, expected);
   }
 
@@ -384,8 +384,8 @@ test('watchWallet reports both events, and none after unsubscribing', async () =
   const seen = [];
   const stop = watchWallet(provider, (event) => seen.push(event));
   provider.emit('accountsChanged', []);
-  provider.emit('chainChanged', '0x1');
-  assert.deepEqual(seen, [{ kind: 'accounts' }, { kind: 'chain' }]);
+  provider.emit('chainChanged', '0x539');
+  assert.deepEqual(seen, [{ kind: 'accounts' }, { kind: 'chain', chainId: 1337 }]);
   stop();
   provider.emit('accountsChanged', []);
   provider.emit('chainChanged', '0x1');
@@ -471,6 +471,7 @@ test('the page: the notice, no innerHTML, and a test wallet only on a local chai
   const read = (name) => fs.readFileSync(new URL(`../web/${name}`, import.meta.url), 'utf8');
   const [html, app] = [read('index.html'), read('app.mjs')];
   assert.match(html, /Research code, not audited, testnet only/);
+  assert.match(html, /id="rotate"[^]*class="warn"[^]*no guardian[^]*id="disable"/, 'a warning beside Rotate');
   assert.doesNotMatch(app + html, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 
   const { usesTestWallet } = await import('../src/session.mjs');
@@ -495,7 +496,7 @@ async function dueRecovery() {
   const account = poc.accounts[5];
   if ((await stateOf(account)).pending) return;
   await sendThroughWallet(walletOf(poc.accounts[4]), { from: poc.accounts[4], to: poc.token,
-    data: iface.encodeFunctionData('proposeRecovery', [account, getAddress('0x' + '88'.repeat(20))]), gas: GAS, chainId: CHAIN_ID });
+    data: iface.encodeFunctionData('proposeRecovery', [account, getAddress('0x' + 'ab'.repeat(20))]), gas: GAS, chainId: CHAIN_ID });
   await mineAt((await stateOf(account)).pending.executeAfter);
 }
 
@@ -659,4 +660,55 @@ test('the page does not call an unconfirmed transaction failed, and shows it bef
   assert.match(run, /UnconfirmedTransaction\) status\(\.\.\.outcome\);[^]*await refresh\(\)/);
   // While it waits for the wallet's block the buttons are disabled, so it does not say "done" yet.
   assert.match(run, /await flow\(args\);\s*status\(`\$\{label\} mined\. [^`]*\$\{receipt\.hash\}[^`]*`\);\s*await caughtUp\(provider, receipt\.blockNumber\);[^]*await refresh\(\)/);
+});
+
+// ---------- P3.A6 (#137) ----------
+
+test('executeRecovery refuses when the pending device is not the one the user saw', async () => {
+  await dueRecovery();
+  const account = poc.accounts[5];
+  const w = walletOf(account);
+  const shown = getAddress('0x' + '99'.repeat(20));
+  const { newAuthenticator } = (await stateOf(account)).pending;
+  await refused(w, flows.executeRecovery({ ...recoveryArgs(w, account), expectedDevice: shown }),
+    (e) => e.message.includes(`the pending device is now ${newAuthenticator}, not ${shown}`));
+
+  const snapshot = await poc.provider.request({ method: 'evm_snapshot', params: [] });
+  await flows.executeRecovery({ ...recoveryArgs(w, account), expectedDevice: newAuthenticator.toLowerCase() });
+  assert.equal((await stateOf(account)).authenticator, newAuthenticator);
+  await poc.provider.request({ method: 'evm_revert', params: [snapshot] });
+});
+
+test('another account is selected in the wallet: the connected one still sends', async () => {
+  const w = walletOf(poc.owner);
+  w.accounts = [poc.accounts[3].toLowerCase(), poc.owner.toLowerCase()];
+  const before = await balanceOf(RECIPIENT);
+  await secureTransfer({ ...argsFor(w, poc.owner, pocPhone()), to: RECIPIENT, amount: ONE });
+  assert.equal(w.sent.length, 1);
+  assert.equal(getAddress(w.sent[0].from), getAddress(poc.owner));
+  assert.equal(await balanceOf(RECIPIENT), before + ONE);
+});
+
+test('someone else pays the same recipient while the phone signs: the transfer still succeeds', async () => {
+  const snapshot = await poc.provider.request({ method: 'evm_snapshot', params: [] });
+  const payer = poc.accounts[0];
+  await enroll({ ...argsFor(walletOf(payer), payer, pocPhone()), guardian: null, backup: null });
+  await secureTransfer({ ...argsFor(walletOf(poc.owner), poc.owner, pocPhone()), to: payer, amount: 2n * ONE });
+  const before = await balanceOf(RECIPIENT);
+  const pay = () => secureTransfer({ ...argsFor(walletOf(payer), payer, pocPhone()), to: RECIPIENT, amount: 2n * ONE });
+  const { receipt } = await secureTransfer({ ...argsFor(walletOf(poc.owner), poc.owner, pocPhone({ afterSigning: pay })), to: RECIPIENT, amount: ONE });
+  assert.equal(receipt.status, 1);
+  assert.equal(await balanceOf(RECIPIENT), before + 3n * ONE);
+  await poc.provider.request({ method: 'evm_revert', params: [snapshot] });
+});
+
+test('the wallet fails after a send: every flow says how to find out whether the transaction went out', async () => {
+  for (const [name, account, flow] of await everyFlow()) {
+    const nonce = (await stateOf(account)).nonce;
+    const w = walletThenBroken(account, () => undefined);
+    const ask = w.request;
+    w.request = (call) => (call.method === 'eth_sendTransaction' ? Promise.reject(new Error('Request timed out')) : ask(call));
+    const unsentIf = name.endsWith('Recovery') ? 'the recovery is still pending' : `the nonce is still ${nonce}`;
+    await assert.rejects(flow(w), (e) => e.message.endsWith(`and send again only if ${unsentIf}`), name);
+  }
 });

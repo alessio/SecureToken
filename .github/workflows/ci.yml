@@ -11,9 +11,9 @@ jobs:
     permissions: {contents: read, issues: read}
     steps:
       # No stored token: the unit tests run the PR's code, and the audit gets its token from env.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
       # Gating tests never restore the shared memo cache (see CLAUDE.md §4).
       - name: Unit tests
@@ -55,9 +55,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .nvmrc, cache: npm}
       - name: Install from package-lock.json
         run: npm ci --no-audit --no-fund
@@ -82,7 +82,7 @@ jobs:
             fi
           }
           check @openzeppelin/contracts 5.0.2
-          check ethers 6.17.0
+          check ethers 6.18.0
           check qr-creator 1.0.0
       - name: The solc-js import callback reads the root node_modules (packages/e2e-js/compile.js)
         working-directory: packages/e2e-js
@@ -149,7 +149,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       # apt-cache policy prints the candidates, so a failed install shows the version that
       # replaced a pin. Update the pin in its own PR (tools/deps/README.md).
@@ -161,6 +161,14 @@ jobs:
       # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
+      # Central limits each caller's IP and a runner keeps one IP, so retries rarely get past a 429.
+      # The jars come from the Actions cache, and only a new pin or an expired cache asks Central
+      # (#44). The steps after this one check cached jars exactly like downloaded ones.
+      - name: Restore the Kotlin port's jars from the cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/maven2
+          key: maven2-${{ hashFiles('ports/kotlin/maven-jars.txt') }}
       - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
         run: |
           repo="$RUNNER_TEMP/maven2"
@@ -170,8 +178,11 @@ jobs:
             esac
             mkdir -p "$repo/$(dirname "$path")"
             for file in "$path" "$path.sha1"; do
-              curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
-                --output "$repo/$file" "https://repo1.maven.org/maven2/$file"
+              if [ -f "$repo/$file" ]; then echo "$file is in the cache"; continue; fi
+              url="https://repo1.maven.org/maven2/$file"
+              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --max-time 30 \
+                --retry 6 --retry-all-errors --retry-max-time 120 --output "$repo/$file" "$url" \
+                || { echo "::error::could not download $url"; exit 1; }
             done
             (cd "$repo" && sha256sum "$path" && sha1sum "$path")
             central=$(awk 'NR == 1 {print tolower($1)}' "$repo/$path.sha1")
@@ -229,8 +240,8 @@ jobs:
             fi
           done
           exit "$missing"
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with: {toolchain: 1.97.0}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with: {toolchain: 1.101.0}
       - name: Rust toolchain
         run: |
           rustc --version
@@ -260,12 +271,12 @@ jobs:
           - {suite: migration, dir: migration}
           - {suite: pending-enroll, dir: research/pending-enroll}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
       # The foundry.toml remappings read OpenZeppelin from the root node_modules (S1.2, #4).
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .nvmrc, cache: npm}
       - name: Install from package-lock.json
         run: npm ci --no-audit --no-fund
@@ -282,7 +293,8 @@ jobs:
         run: python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- forge test
 
   # The JS suites compile the canonical token, contracts/src/TwoFactorToken.sol, without the
-  # optimizer, and run it on ganache, which enforces EIP-170. Their stated figures were measured on
+  # optimizer, and run it on anvil, which enforces EIP-170 by default; tools/test-chain never
+  # disables that (S1.5a, #48). Their stated figures were measured on
   # the ECDSA-only token (#19, #6). fuzz.js and compile.js read the token relative to the working
   # directory, so they run in packages/e2e-js. Each command is a JSON list, split by jq, so
   # run_suite.py runs it without a shell; console-abi asks for bash itself.
@@ -314,11 +326,11 @@ jobs:
           # The console and the phone page together, in headless Chromium on anvil (P3.D1, #141).
           - {suite: poc-e2e, dir: apps/console, command: [node, --test, test/poc.e2e.test.mjs], web_build: true}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .nvmrc, cache: npm}
       - name: Install from package-lock.json
         run: npm ci --no-audit --no-fund
@@ -345,7 +357,7 @@ jobs:
           mapfile -t command < <(jq -r '.[]' <<<"$SUITE_COMMAND")
           python tools/ci/run_suite.py "$SUITE" --cwd "$SUITE_DIR" -- "${command[@]}"
 
-  # The Rust port on its pinned toolchain and on the README's stated minimum, Rust 1.85.
+  # The Rust port on its pinned toolchain and on the README's stated minimum, Rust 1.89.
   # --no-fail-fast: without it, cargo stops at the first failing target and the counts come up
   # short (tools/ci/README.md).
   rust:
@@ -356,14 +368,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {suite: ports-rust, toolchain: 1.97.0}
-          - {suite: ports-rust-msrv, toolchain: 1.85.0}
+          - {suite: ports-rust, toolchain: 1.101.0}
+          - {suite: ports-rust-msrv, toolchain: 1.89.0}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with: {toolchain: "${{ matrix.toolchain }}"}
       - name: Toolchain versions and the token's SHA-256
         run: |
@@ -380,9 +392,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
       # ports-deps' pinned setup, step for step (tools/ci/tests/test_wiring.py checks the copy).
       # apt-cache policy prints the candidates, so a failed install shows the version that
@@ -395,6 +407,14 @@ jobs:
       # Ubuntu 24.04 does not package json-lib, so json-lib 2.4 comes from Maven Central, pinned by
       # SHA-256 in ports/kotlin/maven-jars.txt. The log shows each jar's SHA-256 and SHA-1, and the
       # SHA-1 must match the .sha1 file Central serves for the same path (tools/deps/README.md).
+      # Central limits each caller's IP and a runner keeps one IP, so retries rarely get past a 429.
+      # The jars come from the Actions cache, and only a new pin or an expired cache asks Central
+      # (#44). The steps after this one check cached jars exactly like downloaded ones.
+      - name: Restore the Kotlin port's jars from the cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/maven2
+          key: maven2-${{ hashFiles('ports/kotlin/maven-jars.txt') }}
       - name: Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)
         run: |
           repo="$RUNNER_TEMP/maven2"
@@ -404,8 +424,11 @@ jobs:
             esac
             mkdir -p "$repo/$(dirname "$path")"
             for file in "$path" "$path.sha1"; do
-              curl --fail --silent --show-error --proto '=https' --proto-redir '=https' \
-                --output "$repo/$file" "https://repo1.maven.org/maven2/$file"
+              if [ -f "$repo/$file" ]; then echo "$file is in the cache"; continue; fi
+              url="https://repo1.maven.org/maven2/$file"
+              curl --fail --no-progress-meter --proto '=https' --proto-redir '=https' --max-time 30 \
+                --retry 6 --retry-all-errors --retry-max-time 120 --output "$repo/$file" "$url" \
+                || { echo "::error::could not download $url"; exit 1; }
             done
             (cd "$repo" && sha256sum "$path" && sha1sum "$path")
             central=$(awk 'NR == 1 {print tolower($1)}' "$repo/$path.sha1")

@@ -2,6 +2,7 @@
 // Runs a Foundry script against a local chain, with a clean environment, and returns the parsed
 // broadcast file (D1.1, #65). Node built-ins only. See README.md.
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -44,15 +45,103 @@ const DEV_ADDRESSES = Object.freeze([
 ]);
 const LOCAL_CHAIN_ID = '0x7a69'; // 31337
 
-// Every forge still running when this process exits is killed.
+// Every forge still running when this process exits is killed, and every broadcast lock is released.
 const live = new Set();
+const liveLocks = new Set();
 let exitHookInstalled = false;
+function installExitHook() {
+  if (exitHookInstalled) return;
+  exitHookInstalled = true;
+  process.on('exit', () => {
+    for (const c of live) { try { c.kill('SIGKILL'); } catch { /* gone */ } }
+    for (const release of liveLocks) { try { release(); } catch { /* gone */ } }
+  });
+}
 function trackForExit(child) {
-  if (!exitHookInstalled) {
-    exitHookInstalled = true;
-    process.on('exit', () => { for (const c of live) { try { c.kill('SIGKILL'); } catch { /* gone */ } } });
-  }
+  installExitHook();
   live.add(child);
+}
+function isProcessAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; }
+}
+function acquireBroadcastLock(projectDir, target) {
+  const scriptFile = path.basename(target.split(':')[0]);
+  let resolved = path.resolve(projectDir);
+  try { resolved = fs.realpathSync(projectDir); } catch { /* keep resolved path */ }
+  const key = crypto.createHash('sha256').update(`${resolved}\0${scriptFile}`).digest('hex').slice(0, 16);
+  const lockPath = path.join(os.tmpdir(), `script-dry-run-lock-${key}.lock`);
+  const reclaimPath = `${lockPath}.reclaim`;
+  const token = `${process.pid}:${crypto.randomUUID()}`;
+  const refuse = (holder) => new Error(
+    `another broadcast of ${scriptFile} is already running for ${projectDir} (PID ${holder}, lock ${lockPath}); refusing to share forge recovery state`,
+  );
+  const readToken = (file) => {
+    try { return fs.readFileSync(file, 'utf8').trim(); } catch { return ''; }
+  };
+  const parsePid = (raw) => {
+    const first = raw.split(':', 1)[0];
+    const pid = Number(first);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  };
+  const tryCreate = (file, content) => {
+    const fd = fs.openSync(file, 'wx');
+    try { fs.writeFileSync(fd, `${content}\n`); } finally { fs.closeSync(fd); }
+  };
+  const acquire = () => {
+    try {
+      tryCreate(lockPath, token);
+      return;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    const staleToken = readToken(lockPath);
+    const holderPid = parsePid(staleToken);
+    if (holderPid === null || isProcessAlive(holderPid)) {
+      throw refuse(holderPid === null ? 'unknown' : String(holderPid));
+    }
+    // Guard stale-lock removal with a short-lived reclaim mutex and re-verify the exact token
+    // before unlinking so two processes seeing the same dead PID cannot unlink each other's new lock.
+    let reclaimToken = null;
+    try {
+      reclaimToken = `${process.pid}:${crypto.randomUUID()}`;
+      tryCreate(reclaimPath, reclaimToken);
+    } catch (e) {
+      if (e.code === 'EEXIST') throw refuse(String(holderPid));
+      throw e;
+    }
+    try {
+      const current = readToken(lockPath);
+      if (current === staleToken) {
+        fs.rmSync(lockPath, { force: true });
+      }
+      try {
+        tryCreate(lockPath, token);
+      } catch (e) {
+        if (e.code === 'EEXIST') {
+          const curPid = parsePid(readToken(lockPath));
+          throw refuse(curPid === null ? 'unknown' : String(curPid));
+        }
+        throw e;
+      }
+    } finally {
+      if (reclaimToken !== null && readToken(reclaimPath) === reclaimToken) {
+        fs.rmSync(reclaimPath, { force: true });
+      }
+    }
+  };
+  acquire();
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    liveLocks.delete(release);
+    if (readToken(lockPath) === token) {
+      fs.rmSync(lockPath, { force: true });
+    }
+  };
+  installExitHook();
+  liveLocks.add(release);
+  return release;
 }
 
 function validate(options) {
@@ -227,11 +316,22 @@ async function runForgeScript(options) {
     throw new Error(`${path.join(o.projectDir, '.env')} exists: forge would load it into every run. `
       + 'Keep .env at the repository root (template: deploy.env.example).');
   }
-  const broadcastDir = fs.mkdtempSync(path.join(os.tmpdir(), 'script-dry-run-'));
-  const env = { PATH: process.env.PATH, FOUNDRY_BROADCAST: broadcastDir };
-  if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
-  Object.assign(env, o.env);
-  const child = spawn(o.bin, buildArgs(o), { cwd: o.projectDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Concurrent broadcasts of the same script in one projectDir would race on forge's shared
+  // cache/<Script>.s.sol/<chainId>/run-latest.json.recovery.json (#97).
+  const releaseLock = o.broadcast ? acquireBroadcastLock(o.projectDir, o.target) : () => {};
+  let broadcastDir;
+  let child;
+  try {
+    broadcastDir = fs.mkdtempSync(path.join(os.tmpdir(), 'script-dry-run-'));
+    const env = { PATH: process.env.PATH, FOUNDRY_BROADCAST: broadcastDir };
+    if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
+    Object.assign(env, o.env);
+    child = spawn(o.bin, buildArgs(o), { cwd: o.projectDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    releaseLock();
+    if (broadcastDir) fs.rmSync(broadcastDir, { recursive: true, force: true });
+    throw e;
+  }
   trackForExit(child);
   let stdout = '';
   let stderr = '';
@@ -244,8 +344,8 @@ async function runForgeScript(options) {
       e.broadcastDir = broadcastDir; // so a caller can read the killed run's run-latest.json and remove the folder
       reject(e);
     }, o.timeoutMs);
-    child.once('error', (e) => { clearTimeout(timer); live.delete(child); reject(new Error(`cannot start "${o.bin}": ${e.message}`)); });
-    child.once('close', (c, s) => { clearTimeout(timer); live.delete(child); resolve({ code: c, signal: s }); });
+    child.once('error', (e) => { clearTimeout(timer); live.delete(child); releaseLock(); reject(new Error(`cannot start "${o.bin}": ${e.message}`)); });
+    child.once('close', (c, s) => { clearTimeout(timer); live.delete(child); releaseLock(); resolve({ code: c, signal: s }); });
   });
   return { code, signal, stdout, stderr, broadcastDir, run: readRun(broadcastDir, o.target, o.broadcast) };
 }

@@ -5,7 +5,7 @@
   Central over HTTPS only, checks them with `sha256sum --check --strict` in the step right after
   the download, and only then exports `JSON_JAR` (test case 4b). It runs on the distribution's JRE
   (not the runner's Temurin), checks that run-tests.sh's default paths other than json-lib's, and
-  `$JSON_JAR`, exist, and runs `cargo fetch --locked` in ports/rust on Rust 1.97.0 from a SHA-pinned
+  `$JSON_JAR`, exist, and runs `cargo fetch --locked` in ports/rust on Rust 1.101.0 from a SHA-pinned
   action. No workflow names `libjson-lib-java`, which Ubuntu 24.04 does not package.
 - lockfiles.yml `swift-resolve`: on macos-15 with a hardcoded Xcode, only when `swift-changes` says
   the Swift port or the shared vectors changed, Package.resolved is missing, or the run was started
@@ -15,6 +15,7 @@
 The Xcode path and the action SHA were read from CI runs (#21).
 """
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from test_lockfiles_workflow import JOB_INDENT, job_condition, job_lines
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 CI = WORKFLOWS / "ci.yml"
 LOCKFILES = WORKFLOWS / "lockfiles.yml"
+RUST_PORT = WORKFLOWS.parents[1] / "ports" / "rust"
 
 MAVEN_CENTRAL = "https://repo1.maven.org/maven2/"
 HTTPS_ONLY = "--proto '=https' --proto-redir '=https'"
@@ -185,9 +187,15 @@ class PortsDepsJobTest(unittest.TestCase):
         [step] = [s for s in steps(self.job) if all(n in s for n in needles)]
         return step
 
-    def test_rust_toolchain_is_1_97_0_from_a_sha_pinned_action(self):
+    def test_rust_toolchain_is_1_101_0_from_a_sha_pinned_action(self):
         self.assertRegex(self.job, RUST_TOOLCHAIN_ACTION)
-        self.assertIn("toolchain: 1.97.0", self.job)
+        self.assertIn("toolchain: 1.101.0", self.job)
+
+    def test_the_rust_port_locks_a_crypto_bigint_with_the_timing_fixes(self):
+        """RUSTSEC-2026-0387 (#188): signing subtracts secret scalars with this crate."""
+        lock = tomllib.loads((RUST_PORT / "Cargo.lock").read_text(encoding="utf-8"))
+        [version] = [p["version"] for p in lock["package"] if p["name"] == "crypto-bigint"]
+        self.assertGreaterEqual(tuple(map(int, version.split("."))), (0, 7, 9))
 
     def test_fetches_the_locked_crates_in_ports_rust(self):
         self.assertIn("working-directory: ports/rust", self.job)

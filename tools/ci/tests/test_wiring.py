@@ -21,7 +21,9 @@ One job is exempt, by name, from the last two rules: `nightly.yml`'s `report` (#
 suite. It runs only when a scheduled or manual nightly run fails (`REPORT_IF`), and its token may
 write issues, so that it can open or update the issue that surfaces the failure.
 """
+import json
 import re
+import tomllib
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -41,13 +43,14 @@ WIDENED = {("ci.yml", "test"): "{contents: read, issues: read}", REPORT: "{issue
 # ports-deps' pinned Kotlin setup (S1.2b, #21), which ports-kotlin copies step for step. A local
 # action would share it, but tools/deps/tests/test_port_workflows.py reads it inline in ports-deps.
 KOTLIN_SETUP = ["Install the Kotlin port's packages (ports/kotlin/apt-packages.txt)",
+                "Restore the Kotlin port's jars from the cache",
                 "Download the Kotlin port's jars (ports/kotlin/maven-jars.txt)",
                 "Check the jars against their SHA-256 pins (sha256sum --check --strict)",
                 "Point JSON_JAR at the checked json-lib jar",
                 "Use the distribution's JRE",
                 "Java and Kotlin versions"]
 SWIFT_PATHS = ["ports/swift/**", "packages/authenticator-core/vectors/**",
-               ".github/workflows/swift.yml", "tools/ci/**"]
+               ".github/workflows/swift.yml"]
 EXACT_VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -256,10 +259,25 @@ class ToolchainTest(unittest.TestCase):
 
     def test_the_rust_suites_use_their_stated_toolchains(self):
         lines = code_lines(read("ci.yml"))
-        for suite, toolchain in [("ports-rust", "1.97.0"), ("ports-rust-msrv", "1.85.0")]:
+        for suite, toolchain in [("ports-rust", "1.101.0"), ("ports-rust-msrv", "1.89.0")]:
             with self.subTest(suite=suite):
                 [entry] = [line for line in lines if suite in values(line, "suite")]
                 self.assertEqual(values(entry, "toolchain"), [toolchain])
+
+    def test_the_rust_minimum_is_the_same_everywhere(self):
+        [entry] = [line for line in code_lines(read("ci.yml"))
+                   if "ports-rust-msrv" in values(line, "suite")]
+        [toolchain] = values(entry, "toolchain")
+        minimum = toolchain.removesuffix(".0")
+        port = REPO_ROOT / "ports" / "rust"
+        package = tomllib.loads((port / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+        self.assertEqual(package["rust-version"], minimum)
+        self.assertIn(f"Requires Rust {minimum} or later",
+                      (port / "README.md").read_text(encoding="utf-8"))
+        jobs = json.loads(REGISTRY.read_text(encoding="utf-8"))["jobs"]
+        self.assertIn(f"Requires Rust {minimum} or later", jobs["ports-rust-msrv"]["stated"])
+        self.assertIn(f"the README's minimum {toolchain} ",
+                      (REPO_ROOT / "tools" / "ci" / "README.md").read_text(encoding="utf-8"))
 
     def test_setup_node_reads_nvmrc(self):
         found = 0
@@ -421,6 +439,16 @@ class TriggersTest(unittest.TestCase):
         self.assertRegex(text, re.compile(r"^  pull_request:\n    paths:", re.M))
         self.assertRegex(text, re.compile(r"^  push:\n    branches: \[main\]\n    paths:", re.M))
         self.assertRegex(text, re.compile(r"^  workflow_dispatch:\s*$", re.M))
+
+    def test_a_newer_commit_cancels_only_its_own_pull_requests_swift_run(self):
+        # The run id makes every other run its own group, so nothing on main is ever cancelled.
+        lines = code_lines(read("swift.yml"))
+        starts = [i for i, line in enumerate(lines) if line.strip().startswith("concurrency:")]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(lines[starts[0]:starts[0] + 3], [
+            "concurrency:",
+            "  group: swift-${{ github.event.pull_request.number || github.run_id }}",
+            "  cancel-in-progress: true"])
 
 
 class GitignoreTest(unittest.TestCase):

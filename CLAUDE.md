@@ -35,6 +35,7 @@ Each role runs as its own Claude Code session ("thread"). Its instructions are t
 
 - **Role skills:** `adviser`, `helper`, `researcher`, `implementer`, `reviewer`. A thread loads its role skill first.
 - **Domain skills:** `business-logic` (the product rules), `coding-standards-and-testing`, `best-practice`. Load the ones a task touches.
+- **Documentation skills:** `developer-documentation-write` when writing a guide or instructions for developers, `developer-documentation-review` when reviewing one.
 - **Stage skills** (the development flow, `docs/guide/twofactortoken-flow.md`): `development-flow` (the stages, gates and owner-only actions), `testnet-deployment` (Stage 1), `mobile-authenticator` (Stage 2), `community-feedback` (Stage 3), `eip-proposal` (Stage 4). Load the one for the stage a task belongs to.
 - **Plan 0003 (PoC bundle) skills** (`docs/plans/0003-poc-bundle.md`): `poc-bundle` (parallel waves, disjoint ownership, `releases/v0.2.0-poc/`), `metamask-integration` (Track A), `mobile-poc` (Track B), `scenario-fuzzing` (Track C). Load `poc-bundle` plus your track skill.
 
@@ -89,7 +90,7 @@ The product moves through four stages: testnet contract, mobile app, community f
 | Path | Holds | Committed |
 |---|---|---|
 | `contracts/script/` | Foundry deploy and walkthrough scripts | yes |
-| `deployments/<network>/` | One JSON record per public deployment (`deployments/README.md`) | yes |
+| `deployments/<network>/` | One JSON record per public deployment, except for the testnet-only fast token (`deployments/README.md`) | yes |
 | `releases/<version>/` | Release notes and the release's verified artefacts with checksums (`releases/README.md`) | yes |
 | `artefacts/` | Generated build output | no |
 | `docs/feedback/`, `docs/eip/` | Stage 3 feedback rounds, Stage 4 EIP draft | yes |

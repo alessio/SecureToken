@@ -17,7 +17,7 @@ Do not modify `packages/authenticator-core/`, `apps/mobile-poc/`, or `packages/f
 ## Non-negotiable security and UX rules
 
 1. **EIP-6963 only (`io.metamask`).** Never fall back to `window.ethereum` (`apps/console/src/discovery.mjs`). Show the selected wallet name, account, and chain ID clearly.
-2. **Pin chain & contract in build config.** `site.mjs` loads `chainId`, `rpcUrl`, `token`, and `tokenMeta` from a `deployments/<network>/*.json` record (Sepolia) or local anvil deployment. Never accept `token` or `chainId` from URL query parameters.
+2. **Pin chain & contract in build config.** `site.mjs` loads `chainId`, `rpcUrl`, `token`, and `tokenMeta` from a `deployments/<network>/*.json` record (Sepolia), from the checked `--fast-token`, `--name` and `--symbol` options (a testnet-only fast token, #162), or from a local anvil deployment. Never accept `token` or `chainId` from URL query parameters.
 3. **Verify device responses before sending.** `flows.mjs` must verify both `gotDigest === expectedDigest` and `verifyTypedData(...) === device.address` before calling `eth_sendTransaction`. Any mismatch throws and sends nothing.
 4. **Never hold keys in the console.** No private keys, seeds, or signing logic in `apps/console/web/app.mjs` (`test-wallet.mjs` stays strictly gated behind `?testwallet=1` for local anvil E2E only).
 5. **Render safely.** HTML-escape every address, symbol, error string, and summary line inserted into the DOM (`textContent` or escaping helper).

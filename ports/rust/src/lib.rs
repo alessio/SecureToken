@@ -534,16 +534,23 @@ pub struct Signed {
     pub signature: String,
 }
 
+/// Parse a 0x-prefixed 32-byte private key. No error quotes any part of the key.
 fn parse_private_key(hex_key: &str) -> Result<SigningKey, String> {
     let h = hex_key.strip_prefix("0x").ok_or("private key must be 0x-prefixed")?;
-    let bytes = hex::decode(h).map_err(|e| format!("private key is not hex: {e}"))?;
+    let mut bytes = [0u8; 32];
+    // SigningKey::from_slice pads a key of 24 to 31 bytes with zeros, so the length is checked here.
+    if h.len() != 2 * bytes.len() {
+        return Err("private key must be 32 bytes".into());
+    }
+    // Unlike hex::decode, base16ct does not branch on the digits.
+    base16ct::mixed::decode(h, &mut bytes).map_err(|_| "private key is not hex")?;
     SigningKey::from_slice(&bytes).map_err(|e| format!("invalid private key: {e}"))
 }
 
 /// Address of a device key, EIP-55 checksummed.
 pub fn device_address(hex_key: &str) -> Result<String, String> {
     let sk = parse_private_key(hex_key)?;
-    let point = sk.verifying_key().to_encoded_point(false);
+    let point = sk.verifying_key().to_sec1_point(false);
     let hash = keccak(&point.as_bytes()[1..]);
     let mut addr = [0u8; 20];
     addr.copy_from_slice(&hash[12..]);
@@ -556,14 +563,8 @@ pub fn sign_request(request: &Value, policy: &Policy, hex_key: &str) -> Result<S
     let lines = summarize(&validated, policy).map_err(|e| vec![e])?;
     let d = digest(&validated);
     let sk = parse_private_key(hex_key).map_err(|e| vec![e])?;
-    let (mut sig, mut recid): (Signature, RecoveryId) = sk
-        .sign_prehash_recoverable(&d)
-        .map_err(|e| vec![format!("signing failed: {e}")])?;
-    // Low-S normalisation, as ethers does. Flipping S flips the recovery parity.
-    if let Some(normalised) = sig.normalize_s() {
-        sig = normalised;
-        recid = RecoveryId::from_byte(recid.to_byte() ^ 1).expect("valid recovery id");
-    }
+    // k256 returns a low S, as ethers does, with the recovery id that fits it. tests/unit.rs checks both.
+    let (sig, recid): (Signature, RecoveryId) = sk.sign_prehash_recoverable(&d);
     let mut out = sig.to_bytes().to_vec();
     out.push(27 + recid.to_byte());
     Ok(Signed {

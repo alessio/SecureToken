@@ -9,7 +9,7 @@ Test case 7 stays red until the Lockfiles workflow commits package-lock.json.
 
 Overrides (S1.2c, #52), test case 5: the root package.json has exactly the two overrides, the
 README's "Overrides" table lists exactly them, and the committed lockfile resolves solc's tmp to
-0.2.7 and ethers' ws to 8.23.0. The lockfile part stays red until the Lockfiles workflow commits it.
+0.2.7 and ethers' ws to 8.23.4 (#183). The lockfile part stays red until the Lockfiles workflow commits it.
 """
 import json
 import posixpath
@@ -33,15 +33,15 @@ ROOT_PACKAGE = {
                    "projects. package-lock.json pins every version.",
     "workspaces": WORKSPACES,
     "dependencies": {"@openzeppelin/contracts": "5.0.2"},
-    "overrides": {"ethers": {"ws": "8.23.0"}, "solc": {"tmp": "0.2.7"}},
+    "overrides": {"ethers": {"ws": "8.23.4"}, "solc": {"tmp": "0.2.7"}},
 }
-OVERRIDES = [("ethers", "ws", "8.23.0"), ("solc", "tmp", "0.2.7")]
+OVERRIDES = [("ethers", "ws", "8.23.4"), ("solc", "tmp", "0.2.7")]
 README = "tools/deps/README.md"
 OVERRIDES_HEADING = "## Overrides"
 OVERRIDES_COLUMNS = ["Parent", "Package", "Version", "Fixes", "Why not move the parent", "Remove when"]
 NPMRC = ["save-exact=true", "install-strategy=hoisted"]
 NODE_MAJOR = 22
-PINS = {"ethers": "6.17.0", "ganache": "7.9.2", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
+PINS = {"ethers": "6.18.0", "solc": "0.8.24", "@openzeppelin/contracts": "5.0.2"}
 SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
 LOCKFILE_NAMES = {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"}
 FOUNDRY_PROJECTS = {"contracts", "enterprise", "migration", "research/pending-enroll"}
@@ -159,6 +159,32 @@ class LockfileTest(unittest.TestCase):
         self.assertEqual(lockfile_problems(read_json("package-lock.json"), root, workspaces), [])
 
 
+class GanacheIsGoneTest(unittest.TestCase):
+    """S1.5d (#51) test 2: anvil, through tools/test-chain, replaced ganache."""
+
+    LOADS = re.compile(r"""(?:\brequire\s*\(|\bimport\s*\(|\bimport\b|\bfrom\b)\s*['"`]ganache(?:/[^'"`]*)?['"`]""")
+
+    def test_no_package_json_names_it(self):
+        for rel in named("package.json"):
+            with self.subTest(file=rel):
+                self.assertNotIn("ganache", read_text(rel))
+
+    def test_the_lockfile_has_no_entry_at_any_depth(self):
+        keys = [k for k in read_json("package-lock.json")["packages"] if "ganache" in k.split("/")]
+        self.assertEqual(keys, [])
+
+    def test_no_js_file_loads_it(self):
+        loaders = [p for p in tracked() if p.endswith((".js", ".mjs", ".cjs")) and self.LOADS.search(read_text(p))]
+        self.assertEqual(loaders, [])
+
+    def test_the_pattern_finds_each_way_to_load_it(self):
+        for line in ("const g = require('ganache');", 'import g from "ganache";', "import 'ganache';",
+                     "await import('ganache')", "require('ganache/dist/node/core.js')"):
+            with self.subTest(line=line):
+                self.assertRegex(line, self.LOADS)
+        self.assertNotRegex("// as ganache's 'evm_mine' did", self.LOADS)
+
+
 class OverridesTest(unittest.TestCase):
     """S1.2c test case 5 (the lockfile part is red until the Lockfiles workflow commits it)."""
 
@@ -210,6 +236,14 @@ class OverridesTest(unittest.TestCase):
                 resolved = nested if nested in packages else f"node_modules/{package}"
                 self.assertIn(resolved, packages)
                 self.assertEqual(packages[resolved]["version"], version, resolved)
+
+    def test_committed_lockfile_has_one_copy_of_each_overridden_package(self):
+        """#183: when ethers moved, npm first left a copy of ethers and ws in each workspace."""
+        packages = read_json("package-lock.json")["packages"]
+        for _, package, _ in OVERRIDES:
+            with self.subTest(package=package):
+                copies = [k for k in packages if k.endswith(f"node_modules/{package}")]
+                self.assertEqual(copies, [f"node_modules/{package}"])
 
 
 class FoundryConfigTest(unittest.TestCase):

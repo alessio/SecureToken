@@ -6,6 +6,8 @@ A web app for a MetaMask user to enroll, send from, change the device of, and di
 
 ## Quick start (local test chain)
 
+The local chain is `anvil`, so Foundry must be installed with `anvil` on `PATH`, at the version `.github/workflows/ci.yml` pins (`tools/test-chain/README.md` says how to install it). `npm run dev`, `npm test` and `npm run e2e` all need it.
+
 ```bash
 npm install
 npm run web:build     # copies the browser dependencies into web/vendor
@@ -21,17 +23,17 @@ npm run dev           # starts a local chain (127.0.0.1:8545), deploys the token
 
 ### Using the console
 
-1. **Connect wallet.** In the test wallet, the connected account is the token owner. The console switches the wallet to the site's chain, then checks that the token is there. If the check fails, no flow can start. The page then shows the account's state: status, device, guardian, backup, nonce, vetoes left, and any pending recovery. It refreshes after each flow and with *Refresh state*.
+1. **Connect wallet.** In the test wallet, the connected account is the token owner. The console switches the wallet to the site's chain, asks for the account, then checks that the token is there. If the check fails, no flow can start. The page then shows the account's state: status, device, guardian, backup, nonce, vetoes left, and any pending recovery. It refreshes after each flow and with *Refresh state*.
 2. Copy the **phone device address** from the phone page into the console's *Phone device address* field.
 3. **Enroll.** Enter an optional guardian and backup, click *Enroll with phone*. The console shows the lines to check and a QR code. On the phone page, paste the request (or the request text copied from the console), click *Read request*, check the lines, click *Approve*. Copy the response into the console and click *Use this response*, or click *Scan response* to read the phone's QR code with the camera.
 4. **Send.** Enter a recipient and an amount (up to 18 decimal places), then repeat the phone steps.
-5. **Rotate.** Enter the new phone's device address, then repeat the phone steps with the **current** phone. After it, put the new address in *Phone device address*.
+5. **Rotate.** Enter the new phone's device address, then repeat the phone steps with the **current** phone. Check the address twice: if it is wrong and the account has no guardian, its tokens are locked for good. After it, put the new address in *Phone device address*.
 6. **Disable.** Repeat the phone steps. The account returns to Locked.
-7. **Veto** or **Execute** a recovery that the guardian proposed. The wallet alone sends these; the phone is not asked. The wallet key has 3 vetoes per cycle. *Execute* is available once the last block has reached the recovery's time. Proposing a recovery is the guardian's action and is not in this app.
+7. **Veto** or **Execute** a recovery that the guardian proposed. The wallet alone sends these; the phone is not asked. The wallet key has 3 vetoes per cycle. *Execute* is available once the last block has reached the recovery's time. It refuses if the pending device is no longer the one the page shows. Proposing a recovery is the guardian's action and is not in this app.
 
 Every phone flow checks the phone's response before the wallet sends a transaction. A response signed by a different key, or for a different amount, is refused and nothing is sent. So is a signature in a form that the token does not take. Every flow also checks, just before sending, that the wallet is still on the same chain and still shares the same account. It names the chain in the transaction too, but MetaMask may ignore that, so check the network it shows before you confirm.
 
-After sending, the console waits up to 5 minutes for the transaction to be mined. If it is not mined by then, or if the wallet's answers cannot be read (this takes at most 10 seconds), the console says that the transaction was *sent, not yet confirmed*, and shows its hash. Look the hash up before you send again: the transaction may still succeed.
+After sending, the console waits up to 5 minutes for the transaction to be mined. If it is not mined by then, or if the wallet's answers cannot be read (this takes at most 10 seconds), the console says that the transaction was *sent, not yet confirmed*, and shows its hash. Look the hash up before you send again: the transaction may still succeed. If the wallet reports an error instead of a hash, the transaction may still go out too, and MetaMask can list it as failed even then. The console's message says how to find out: do that before you send again.
 
 Once the transaction is mined, the buttons stay disabled until the wallet's latest block has caught up with it. This usually takes a second or two, and about 25 seconds at most.
 
@@ -57,16 +59,22 @@ node scripts/site.mjs --record ../../deployments/sepolia/<record>.json --out <ne
 
 The chain, the token and its name come from the deployment record (`deployments/README.md`), never from the page's address. The build has no RPC URL, no test wallet and no phone page. Serve the folder over HTTPS or on `localhost` with any static server that sends `.mjs` files as JavaScript.
 
+A testnet-only fast token (`contracts/script/README.md`, "Sepolia: a fast run") has no record. Give its values instead. The name must start with `TEST `, and the page then says that it is a fast test token:
+
+```bash
+node scripts/site.mjs --fast-token <address> --name 'TEST My Token' --symbol <symbol> --out <new or empty folder>
+```
+
 Sepolia must be enabled in MetaMask (show test networks). The console does not add it, because the site holds no RPC URL. The token's name (`E202FA Token` on Sepolia) is its EIP-712 domain name, so the phone app must pin the same name.
 
 ## Tests
 
 ```bash
-npm test          # 39 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
+npm test          # 43 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page
 npm run e2e       # browser end-to-end: headless Chromium drives the console and the phone pages
 ```
 
-`npm test` needs `anvil` (Foundry) on `PATH`. It covers every flow, including what must send nothing: a chain or account that changes while the phone signs, a veto or an execution that the contract would refuse, an unreadable block, a signature form that the token refuses, and a rejection in the wallet. It also covers what a flow reports when its receipt is late or unreadable.
+Both need `anvil` (Foundry) on `PATH`. `npm test` covers every flow, including what must send nothing: a chain or account that changes while the phone signs, a veto or an execution that the contract would refuse, an unreadable block, a signature form that the token refuses, and a rejection in the wallet. It also covers what a flow reports when its receipt is late or unreadable.
 
 `npm run e2e` runs the real pages in headless Chromium against the real contract. It checks the on-chain result, not only the page text. It covers:
 

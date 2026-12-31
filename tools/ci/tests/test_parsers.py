@@ -391,8 +391,8 @@ class ForgeTest(unittest.TestCase):
 class NodeTestTest(unittest.TestCase):
     """Test case 4: TAP and the spec reporter give the same counts; the last summary wins."""
 
-    # The passing fixtures are authenticator-core's 44-test run (P3.0, #122); the failing ones have 36.
-    PASSING = {"exit": 0, "tests": 44, "pass": 44, "fail": 0, "cancelled": 0, "skipped": 0,
+    # The passing fixtures are authenticator-core's 46-test run (P3.0b, #193); the failing ones have 36.
+    PASSING = {"exit": 0, "tests": 46, "pass": 46, "fail": 0, "cancelled": 0, "skipped": 0,
                "todo": 0, "failing": []}
     FAILING = {"exit": 1, "tests": 36, "pass": 33, "fail": 3, "cancelled": 0, "skipped": 0,
                "todo": 0, "failing": [
@@ -546,12 +546,12 @@ class SolcCompileTest(unittest.TestCase):
 class CargoTest(unittest.TestCase):
     """Test case 5: every `test result:` line is summed."""
 
-    def test_five_result_lines_sum_to_nine(self):
+    def test_five_result_lines_sum_to_twelve(self):
         text = fixture("cargo_pass.txt")
         self.assertEqual(text.count("test result: "), 5)
         result = parse("cargo", text, 0)
         self.assertEqual(result.compared,
-                         {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []})
+                         {"exit": 0, "passed": 12, "failed": 0, "ignored": 0, "failing": []})
         self.assertEqual(result.info, {"targets": 5, "measured": 0, "filtered_out": 0})
 
     def test_failed_lines_add_their_failures(self):

@@ -27,7 +27,7 @@ python3 tools/ci/audit_gaps.py [--registry PATH] [--api-url URL]
 
 ## Workflow lint (`cicheck.workflow_lint`)
 
-Every `*.yml` and `*.yaml` file in `.github/workflows` must follow three rules. The lint reads
+Every `*.yml` and `*.yaml` file in `.github/workflows` must follow four rules. The lint reads
 lines, not YAML. Comment lines are ignored, except for the `MEMO_CACHE_DIR` rule. Each problem
 names its line.
 
@@ -36,24 +36,28 @@ names its line.
 | Every `uses:` is pinned to a full commit SHA (40 lower-case hex digits), with the version as a comment. Local actions (`uses: ./…`) are exempt. | `uses: actions/checkout@<sha> # v5`, `# v5.0.0` | `@v5`, `@main`, a short or upper-case SHA, a SHA without `# vN` |
 | The workflow declares `permissions:` at the top level (column 0). | `permissions: {contents: read}` | no `permissions:`, or only job-level ones |
 | Only `nightly.yml` may restore the shared memo cache (CLAUDE.md §4: gating jobs never restore it). | a `gh cache delete` of `memo-*` caches, as in `memo-cache-reset.yml` | `MEMO_CACHE_DIR` on any line; an `actions/cache` step (or `actions/cache/restore`, `/save`) whose `key` or `restore-keys` contains `memo-` |
+| Each action has one pin across all the workflows: the same SHA and the same version comment. `actions/cache` and `actions/cache/restore` count as one action. | every `actions/checkout` line is the same | an update that misses one line |
 
-Public interface: `lint(name, text)` applies every rule to the workflow file `name` (a base name
-such as `ci.yml`). `uses_problems`, `permissions_problems` and `memo_cache_problems` are the
+Public interface: `lint(name, text)` applies every single-file rule to the workflow file `name` (a
+base name such as `ci.yml`). `pin_consistency_problems(texts)` compares the pins of all the files:
+`texts` maps each file name to its text. `uses_problems`, `permissions_problems` and `memo_cache_problems` are the
 single rules, `workflow_files(root)` lists the files, and `PINNED_USES` and
 `MEMO_CACHE_WORKFLOWS` are the pin pattern and the workflows allowed to restore the memo cache.
 
 ## Pinning an action
 
-The Claude sessions on this repository can only reach `alessio/SecureToken` on GitHub, so they
-cannot look up a tag's commit. Take the SHA from a CI run instead, and never invent one:
+Never invent a SHA. Look up the release's tag in the action's own repository:
 
-1. Push the change with the action pinned by tag, for example `uses: actions/checkout@v5`. The
-   lint fails on that run, which is expected.
-2. In the run's "Set up job" log, find the line
-   `Download action repository 'actions/checkout@v5' (SHA:<sha>)`.
-3. Pin it as `uses: actions/checkout@<sha> # v5`, and push again.
+```bash
+git ls-remote --tags https://github.com/actions/checkout 'refs/tags/v7.0.1' 'refs/tags/v7.0.1^{}'
+```
 
-A reviewer checks a pin the same way, against the log of a run that used the tag.
+If a line ends in `^{}`, the tag is annotated: use that line's SHA. Pin the action as
+`uses: actions/checkout@<sha> # v7.0.1`, and change every workflow that uses it in the same pull
+request. A reviewer checks a pin by running the same command.
+
+`dtolnay/rust-toolchain` publishes no full version tags, so its comment is `# v1`, the tag that
+the SHA was read from. That tag moves, so later it can point to a newer commit.
 
 ## Baseline checker (S1.3a, #22)
 
@@ -333,8 +337,9 @@ with no other table to keep in step.
 
 | Fixtures | Where the format comes from |
 |---|---|
-| `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from test files with authenticator-core's test names (the passing pair is the real 44-test run of P3.0, #122; the failing pair is from 36-test replicas) |
-| `cargo_*` | Real `cargo test` output (cargo 1.97.0), from a dependency-free replica crate with the Rust port's layout and test names (the sandbox cannot fetch crates) |
+| `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from test files with authenticator-core's test names (the passing pair is the real 46-test run of #193, on Node 22.23.5; the failing pair is from 36-test replicas) |
+| `cargo_pass.txt` | Real `cargo test --locked --no-fail-fast` output of the Rust port (cargo 1.101.0, #190), with the checkout path replaced by a CI runner's |
+| `cargo_fail.txt`, `cargo_build_failure.txt` | Real `cargo test` output (cargo 1.97.0), from a dependency-free replica crate with the Rust port's layout and nine test names of the time (the sandbox could not fetch crates) |
 | `e2e_result_*`, `fuzz_json_*`, `solc_compile_*`, `console_e2e_fail.txt`, `console_e2e_error.txt` | Node running the harnesses' own print statements (`test_v5.js`, `fuzz.js`, `compile.js`, `apps/console/scripts/e2e.mjs`) with the real check names |
 | `console_e2e_pass.txt` | Real `npm run e2e` output (Node 22.23.4, `@sparticuz/chromium` 153.0.0, `puppeteer-core` 25.16.0, ganache 7.9.2) from #5's CI run (https://github.com/alessio/SecureToken/actions/runs/44485254316/job/135426991502), with ganache's µWS warning. It meets its job's baseline. |
 | `kotlin_*` | `VectorCheck.kt`'s `println` formats, written by hand |
@@ -357,8 +362,8 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
 | Job | Suites | Toolchain | Command, in the suite's directory |
 |---|---|---|---|
 | `forge` (matrix) | `contracts`, `enterprise`, `migration`, `pending-enroll` | Foundry v1.9.0 (`cache: false`), Node from `.nvmrc` and `npm ci` for the remappings | `forge test` |
-| `js` (matrix) | `e2e-js-compile`, `e2e-js`, `fuzz-31`, `fuzz-32`, `fuzz-33`, `authenticator-core`, `console`, `console-abi`, `console-e2e`, `console-contract`, `mobile-poc-vault`, `mobile-poc-qr`, `fuzz-scenarios-core`, `fuzz-scenarios-flows` | Node from `.nvmrc`, `npm ci` | `node compile.js`, `npm test`, `node fuzz.js run <seed> 300`, `bash -c 'npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs src/transport.mjs src/device-app.mjs'`, `npm run e2e` (after `npm run web:build`), `node --test test/<name>.test.mjs` (the last five) |
-| `rust` (matrix) | `ports-rust`, `ports-rust-msrv` | Rust 1.97.0, and the README's minimum 1.85.0 | `cargo test --locked --no-fail-fast` |
+| `js` (matrix) | `e2e-js-compile`, `e2e-js`, `fuzz-31`, `fuzz-32`, `fuzz-33`, `authenticator-core`, `console`, `console-abi`, `console-e2e`, `test-chain`, `script-dry-run`, `console-contract`, `mobile-poc-vault`, `mobile-poc-qr`, `fuzz-scenarios-core`, `fuzz-scenarios-flows`, `poc-e2e` | Node from `.nvmrc`, `npm ci`, Foundry v1.9.0 for anvil and forge | `node compile.js`, `npm test`, `node fuzz.js run <seed> 300`, `bash -c 'npm run abi && git diff --exit-code -- src/abi.mjs src/core.mjs src/transport.mjs src/device-app.mjs'`, `npm run e2e` (after `npm run web:build`), `node --test` on the suite's `test/*.test.cjs` files (`test-chain`, `script-dry-run`), `node --test test/<name>.test.mjs` (the last six) |
+| `rust` (matrix) | `ports-rust`, `ports-rust-msrv` | Rust 1.101.0, and the README's minimum 1.89.0 | `cargo test --locked --no-fail-fast` |
 | `ports-kotlin` | `ports-kotlin` | `ports-deps`' pinned setup, copied step for step | `bash ports/kotlin/run-tests.sh`, from the repository root |
 | `ports-swift` (`swift.yml`) | `ports-swift` | `macos-15`, Xcode 16.4 (`DEVELOPER_DIR`, as in `lockfiles.yml`) | `swift test --force-resolved-versions` |
 
@@ -366,9 +371,11 @@ job per suite, each named after its job id. `.github/workflows/swift.yml` runs `
   another. Each job prints its toolchain versions and the token's SHA-256, for S1.4 (#6), then
   runs its suite through `run_suite.py`, so its log ends with the `BASELINE` line and its verdict.
 - **`swift.yml` is path-filtered** (the owner's decision 2 on #1): it runs on a pull request or a
-  push to `main` that changes `ports/swift/**`, `packages/authenticator-core/vectors/**`, the
-  workflow itself or `tools/ci/**`, and on demand (`workflow_dispatch`). macOS minutes cost ten
-  times Linux minutes on a private repository.
+  push to `main` that changes `ports/swift/**`, `packages/authenticator-core/vectors/**` or the
+  workflow itself, and on demand (`workflow_dispatch`). GitHub is short of macOS runners, so a
+  change to `tools/ci/**` alone does not start it (#155): the parser's unit tests cover it on Linux.
+  Run it by hand after a change to how `run_suite.py` reads XCTest output. A newer commit on a pull
+  request cancels the older run.
 - **A matrix value reaches a command only through `env`.** A `js` command is a JSON list in the
   matrix, split with `jq`, so `run_suite.py` still runs it without a shell.
 - **Hardening** (the review of PR #29, #30): every job has `timeout-minutes`, so a suite whose
@@ -406,7 +413,7 @@ runs on Linux only (`ubuntu-24.04`), because macOS minutes cost ten times as muc
 | Job | Suites | Toolchain | Command, in the suite's directory |
 |---|---|---|---|
 | `echidna` | `echidna` | Echidna 2.4.0 (the release archive, checked by SHA-256), crytic-compile 0.4.2 from PyPI, Foundry v1.9.0, `npm ci` for the remappings | `echidna . --contract EchidnaTwoFactor --config echidna.yaml --test-limit 50000 --format text --crytic-args=--foundry-compile-all`, in `contracts` |
-| `fuzz-long` (matrix) | `fuzz-long-1` to `fuzz-long-5` | Node from `.nvmrc`, `npm ci` | `node fuzz.js run <seed> 500`, in `packages/e2e-js` (`npm run fuzz:long`, one job per seed) |
+| `fuzz-long` (matrix) | `fuzz-long-1` to `fuzz-long-5` | Node from `.nvmrc`, `npm ci`, Foundry v1.9.0 for anvil | `node fuzz.js run <seed> 500`, in `packages/e2e-js` (`npm run fuzz:long`, one job per seed) |
 | `mutants` | `mutants` | Foundry v1.9.0, `npm ci`, Python 3.12 | `python3 run_mutants.py`, as imported except E1's pattern (#40), in `contracts`, after a `forge build` |
 | `report` | none | `gh` and `jq`, preinstalled | opens or updates the issue `[Bug] Nightly baseline failed` |
 

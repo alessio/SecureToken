@@ -64,34 +64,34 @@
     },
     "authenticator-core": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 44, "pass": 44, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "npm test # 44 checks",
+      "expect": {"exit": 0, "tests": 46, "pass": 46, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 46 checks",
       "source": "packages/authenticator-core/README.md",
       "note": "35 checks in docs/next_steps_status.md and docs/security_review_scope.md; the chain test compiles the canonical token"
     },
     "console": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 39, "pass": 39, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "npm test # 39 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
+      "expect": {"exit": 0, "tests": 43, "pass": 43, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "npm test # 43 unit and integration checks: transport, discovery, flows on a local chain, wallet session, camera scan, page",
       "source": "apps/console/README.md",
       "note": "canonical token"
     },
     "test-chain": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 24, "pass": 24, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 24 tests, none skipped with anvil on PATH",
+      "expect": {"exit": 0, "tests": 25, "pass": 25, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/launcher.test.cjs test/anvil.integration.test.cjs # 25 tests, none skipped with anvil on PATH",
       "source": "tools/test-chain/README.md"
     },
     "contracts-script": {
       "parser": "forge",
-      "expect": {"exit": 0, "passed": 59, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
-      "stated": "FOUNDRY_TEST=script/test forge test # 59 tests",
+      "expect": {"exit": 0, "passed": 67, "failed": 0, "skipped": 0, "invariant_runs": [], "failing": []},
+      "stated": "FOUNDRY_TEST=script/test forge test # 67 tests",
       "source": "contracts/script/README.md"
     },
     "script-dry-run": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 46, "pass": 46, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 46 tests, none skipped with Foundry on PATH",
+      "expect": {"exit": 0, "tests": 49, "pass": 49, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test --test-concurrency=1 --test-force-exit test/deploy.dryrun.test.cjs test/walkthrough.dryrun.test.cjs test/checks.dryrun.test.cjs test/signer.dryrun.test.cjs # 49 tests, none skipped with Foundry on PATH",
       "source": "tools/script-dry-run/README.md"
     },
     "console-abi": {
@@ -110,8 +110,8 @@
     },
     "console-contract": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 19, "pass": 19, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/contract.test.mjs # 19 tests",
+      "expect": {"exit": 0, "tests": 23, "pass": 23, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/contract.test.mjs # 23 tests",
       "source": "apps/console/test/contract.test.mjs",
       "note": "P3.0 (#122)"
     },
@@ -145,24 +145,24 @@
     },
     "poc-e2e": {
       "parser": "node-test",
-      "expect": {"exit": 0, "tests": 11, "pass": 11, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
-      "stated": "node --test test/poc.e2e.test.mjs # 11 tests",
+      "expect": {"exit": 0, "tests": 18, "pass": 18, "fail": 0, "cancelled": 0, "skipped": 0, "todo": 0, "failing": []},
+      "stated": "node --test test/poc.e2e.test.mjs # 18 tests",
       "source": "apps/console/test/poc.e2e.test.mjs",
       "note": "P3.D1 (#141)"
     },
     "ports-rust": {
       "parser": "cargo",
-      "expect": {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 9 tests: 6 unit, 3 vector",
+      "expect": {"exit": 0, "passed": 12, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 12 tests: 9 unit, 3 vector",
       "source": "ports/rust/README.md",
-      "note": "Rust 1.97.0"
+      "note": "Rust 1.101.0"
     },
     "ports-rust-msrv": {
       "parser": "cargo",
-      "expect": {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 9 tests: 6 unit, 3 vector. Requires Rust 1.85 or later",
+      "expect": {"exit": 0, "passed": 12, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 12 tests: 9 unit, 3 vector. Requires Rust 1.89 or later",
       "source": "ports/rust/README.md",
-      "note": "Rust 1.85.0"
+      "note": "Rust 1.89.0"
     },
     "ports-kotlin": {
       "parser": "kotlin",

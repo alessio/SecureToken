@@ -11,6 +11,7 @@ import unicodedata
 from deploytool import evidence
 from deploytool.artefacts import compile_problems, export_artefacts
 from deploytool.links import is_link
+from deploytool.fast_token import fast_token_problems, write_fast_token
 from deploytool.networks import NETWORKS
 from deploytool.record import build_record, record_problems
 from deploytool.repo_check import repo_problems
@@ -136,6 +137,11 @@ def _parser():
     v = art.add_parser("verify", help="check SHA256SUMS and recompile the standard-JSON input")
     v.add_argument("--dir", required=True, metavar="DIR")
     v.add_argument("--solc", required=True, metavar="PATH", help="solc 0.8.24+commit.e11b9ed9")
+
+    fast = sub.add_parser("fast-token", help="the testnet-only copy of the token").add_subparsers(dest="action", required=True)
+    for name, text in (("write", "make the copy from the real contract"), ("check", "check the committed copy")):
+        fast.add_parser(name, help=text).add_argument(
+            "--repo", default=DEFAULT_REPO, metavar="DIR", help="repository root (default: this repository)")
 
     sums = sub.add_parser("sums", help="SHA256SUMS").add_subparsers(dest="action", required=True)
     sums.add_parser("write", help="write SHA256SUMS in DIR").add_argument("dir", metavar="DIR")
@@ -321,6 +327,19 @@ def _check(a):
     return _report(repo_problems(a.repo, a.networks))
 
 
+def _fast_token(a):
+    if not os.path.isdir(a.repo):
+        raise Unusable(f"{a.repo} is not a directory")
+    try:
+        if a.action == "write":
+            write_fast_token(a.repo)
+        return _report(fast_token_problems(a.repo))
+    except OSError as exc:
+        raise Unusable(f"cannot use {exc.filename}: {exc.strerror}") from None
+    except ValueError as exc:
+        raise Unusable(str(exc)) from None
+
+
 def _export(a):
     art = _load(a.artifact, "--artifact")
     try:
@@ -364,7 +383,8 @@ def _sums_check(a):
 _HANDLERS = {("record", "build"): _record_build, ("record", "walkthrough"): _record_walkthrough,
              ("record", "checks"): _record_checks, ("check", None): _check, ("artefacts", "export"): _export,
              ("artefacts", "verify"): _verify, ("sums", "write"): _sums_write, ("sums", "check"): _sums_check,
-             ("walkthrough", "execute-after"): _walkthrough_execute_after}
+             ("walkthrough", "execute-after"): _walkthrough_execute_after,
+             ("fast-token", "write"): _fast_token, ("fast-token", "check"): _fast_token}
 
 
 def main(argv=None, networks=NETWORKS) -> int:

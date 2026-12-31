@@ -25,6 +25,11 @@ Entry format:
 
 ## Open
 
+### TD-007 [decision] Fast runs for testing, release runs for evidence
+- Source: owner's approval of #159 parts A, B and C (2026-12-29); #160, #161. The rule on phrases is not in #159: the owner decides it with the approval of PR #164.
+- Detail: Repeated Sepolia runs use the testnet-only `FastRecoveryToken` (`DeployFast.s.sol`, a wait of about 20 minutes). A release run is needed once for each change of the contract's bytecode. `TwoFactorToken` and its 2-day minimum do not change. A fast run has its own checkout, because forge keeps one recovery file per script and chain (TD-006), and its own phrase, which fast runs may share. A whole fast run uses about 32 million gas on Sepolia's rules, nearly all for the deployment: do not measure it with anvil's `--hardfork osaka`, which gives 5 million.
+- Status: open
+
 ### TD-006 [lesson] Concurrent broadcasts and RPC URLs in errors
 - Source: PR #93 reviews (2026-12-18, 2026-12-23), #97
 - Detail: Forge's recovery state for a script and chain lives in `contracts/cache/<Script>.s.sol/<chainId>/`, shared by every broadcast folder, so two broadcasts of one script to one chain must never run at once from one checkout (#97). In transport errors, forge and cast 1.9.0 print only `scheme://host:port` of the RPC URL; `cast ... --json` writes the error as a JSON envelope on stdout, so check a fetched receipt file before using it.

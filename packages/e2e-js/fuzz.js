@@ -4,7 +4,7 @@
 // the model exactly, and global invariants must hold. Any mismatch is a finding.
 const solc = require('solc'), fs = require('fs'), path = require('path');
 const { ethers } = require('ethers');
-const ganache = require('ganache');
+const { startAnvil } = require(path.join(__dirname, '..', '..', 'tools', 'test-chain', 'index.cjs'));
 
 const CHAIN_ID = 1337, DELAY = 2 * 86400, VETO_CAP = 3;
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -19,6 +19,9 @@ const TYPES = {
 const NAMES = ['deployer', 'owner', 'guardian', 'attacker', 'backup', 'outsider'];
 
 class Finding extends Error {}
+
+// ethers also reports a failed eth_call request as CALL_EXCEPTION. A real revert has a receipt or revert data.
+const isRevert = e => e.code === 'CALL_EXCEPTION' && (e.receipt != null || e.data != null);
 
 function compile(src) {
   const out = JSON.parse(solc.compile(JSON.stringify({
@@ -40,8 +43,18 @@ function mulberry32(a) {
   };
 }
 
+// Runs one campaign on its own anvil chain, and stops the chain however the campaign ends.
 async function campaign({ src, seed, steps }) {
   const art = compile(src);
+  const provider0 = await startAnvil({ chainId: CHAIN_ID, hardfork: 'shanghai', accounts: 10, balance: 1000 });
+  try {
+    return await runCampaign({ provider0, art, seed, steps });
+  } finally {
+    await provider0.stop();
+  }
+}
+
+async function runCampaign({ provider0, art, seed, steps }) {
   const rnd = mulberry32(seed);
   const R = n => Math.floor(rnd() * n);
   const pick = arr => arr[R(arr.length)];
@@ -49,7 +62,6 @@ async function campaign({ src, seed, steps }) {
     highSAttempts: 0, vetoLimitHits: 0, backupVetoes: 0, recoveriesExecuted: 0, recoveriesProposed: 0, transfersSecured: 0 };
   const trace = [];
 
-  const provider0 = ganache.provider({ chain: { chainId: CHAIN_ID }, logging: { quiet: true }, wallet: { totalAccounts: 10, defaultBalance: 1000 } });
   const provider = new ethers.BrowserProvider(provider0);
   const rpc = (m, p = []) => provider0.request({ method: m, params: p });
   const chainNow = async () => parseInt((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp, 16);
@@ -135,7 +147,7 @@ const factory = new ethers.ContractFactory(art.abi, '0x' + art.evm.bytecode.obje
     let ok = false, receipt = null;
     try { const tx = await sendP(); receipt = await tx.wait(); ok = receipt.status === 1; }
     catch (e) {
-      if (e.code === 'CALL_EXCEPTION' || /revert/i.test(String(e.message))) ok = false;
+      if (isRevert(e)) ok = false;
       else throw new Finding(`harness error in ${label}: ${String(e.message).slice(0, 200)}`);
     }
     stats.actions++;
@@ -383,8 +395,6 @@ const factory = new ethers.ContractFactory(art.abi, '0x' + art.evm.bytecode.obje
   } catch (e) {
     if (e instanceof Finding) return { ok: false, seed, error: e.message, stats, trace };
     return { ok: false, seed, error: 'exception: ' + (e.stack || e.message).slice(0, 400), stats, trace };
-  } finally {
-    await provider0.disconnect?.();
   }
 }
 

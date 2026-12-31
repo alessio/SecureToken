@@ -8,6 +8,7 @@
     python3 tools/deploy/deploy_tool.py artefacts export --artifact PATH --project contracts --out DIR
     python3 tools/deploy/deploy_tool.py artefacts verify --dir DIR --solc PATH
     python3 tools/deploy/deploy_tool.py sums write DIR | sums check DIR
+    python3 tools/deploy/deploy_tool.py fast-token write|check [--repo DIR]
 
 Exit codes: 0 ok, 1 problems (one per line), 2 unusable input. See tools/deploy/README.md.
 """

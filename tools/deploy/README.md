@@ -2,7 +2,7 @@
 
 Deployment records and release artefacts (D1.2, #66). Python 3.11 or later, standard library only, the same shape as `tools/ci`, `tools/import` and `tools/deps`. It reads files and runs `solc`; it never contacts a network.
 
-**What it never touches.** No environment variable, no secret file, no forge `cache/` folder (forge keeps the RPC URL there), no keystore, no key and no URL. The CLI has no option that takes one, and a test (`tests/test_secrets.py`) scans every module for them. The only child process is the `solc` you name. It runs in `/` with an empty environment and with `--no-import-callback`: running in `/` alone does not stop solc reading files that the standard input names in `urls` or imports, and its parse errors quote what it read. Nothing is read or written through a symlink: `check`, `sums` and `artefacts` report or refuse a link (records, network and release folders, `RELEASE.md`, `artefacts/`, `SHA256SUMS`, the hex files, an `--out` folder; a trailing slash does not hide a link). `SHA256SUMS` is split on `\n` only and every pattern is matched in full, so what `sha256sum --check --strict` rejects is rejected here too.
+**What it never touches.** No environment variable, no secret file, no forge `cache/` folder (forge keeps the RPC URL there), no keystore, no key and no URL. The CLI has no option that takes one, and a test (`tests/test_secrets.py`) scans every module for them. The only child process is the `solc` you name. It runs in `/` with an empty environment and with `--no-import-callback`: running in `/` alone does not stop solc reading files that the standard input names in `urls` or imports, and its parse errors quote what it read. Nothing is read or written through a symlink: `check`, `sums`, `artefacts` and `fast-token` report or refuse a link (records, network and release folders, `RELEASE.md`, `artefacts/`, `SHA256SUMS`, the hex files, an `--out` folder; a trailing slash does not hide a link). `SHA256SUMS` is split on `\n` only and every pattern is matched in full, so what `sha256sum --check --strict` rejects is rejected here too.
 
 ```sh
 python3 tools/deploy/deploy_tool.py record build --broadcast PATH --artifact PATH --network sepolia --release v0.1.0-testnet --commit <40-digit sha> [--out PATH]
@@ -14,6 +14,8 @@ python3 tools/deploy/deploy_tool.py artefacts export --artifact contracts/out/Tw
 python3 tools/deploy/deploy_tool.py artefacts verify --dir DIR --solc PATH
 python3 tools/deploy/deploy_tool.py sums write DIR
 python3 tools/deploy/deploy_tool.py sums check DIR
+python3 tools/deploy/deploy_tool.py fast-token write [--repo DIR]
+python3 tools/deploy/deploy_tool.py fast-token check [--repo DIR]
 ```
 
 **Usage errors never show what was typed.** A mistyped option can be followed by a secret, so an unknown option, subcommand or extra argument exits 2 with `error: unrecognised argument (not shown)` after the usage line of the subcommand that was used, or of the level above for an unknown subcommand or an option typed before the subcommand (#104). Only messages made of the tool's own text are kept, such as a missing required option. Options must be written in full: abbreviations are refused (#90, `tests/test_usage_errors.py`). A value that starts with a dash (any Unicode dash, a minus sign, the swung dash or a soft hyphen), also after spaces, is refused in the same way, because argparse can take a mistyped or pasted option for a value; write such a path as `./-dir` (#110). Values in a valid place are a different case: errors can show paths (`DIR` included), and a well-formed `--token`, `--chain-id` or `--commit`. A malformed value for those three, an unknown `--network`, or a `--release` that is not a version tag such as `v0.1.0-testnet`, is never shown.
@@ -25,9 +27,10 @@ python3 tools/deploy/deploy_tool.py sums check DIR
 | `walkthrough execute-after` | read-only, writes nothing: prints the left-out notes, then `<step> executeAfter <unix> (<UTC, ISO 8601>)` for each recovery proposal read from its receipt's `RecoveryProposed` event, then `wait until <unix> (<UTC>)` for the last one (`evidence.recovery_wait`); it refuses (exit 2, nothing on stdout) when the runs hold no proposal, and when the last proposal was vetoed (`recovery-veto` with no `recovery-repropose`: `no recovery is pending: recovery-veto cancelled recovery-propose; the next Walkthrough run proposes again`); the owner reads the end of the wait from run 1's receipts with it, without the mnemonic (#68). `--token` is the token contract address (a 0x address, checked before anything is read; a malformed one is never echoed); it is the one `--token` option the secret-option test allows | 0, 2 |
 | `record checks` | fills `revertChecks` likewise from D1.3b's Checks logs, then prints one `cast call` per check for the owner to repeat as a literal `eth_call` (the tool never runs it) | 0, 1, 2 |
 | `check` | the root `README.md` (a regular file holding the research-only notice in its first 5 lines) and no README directly in `.github/` (`.github/README.md`, `readme.rst`, `README`: GitHub would show it in place of the root README; `docs/README.md` and `.github/workflows/README.md` are fine), every `deployments/<network>/*.json` and every `releases/<v>/` (not `_template`), one problem per line | 0 none, 1 problems, 2 unusable |
-| `artefacts export` | writes the four artefacts and `SHA256SUMS`; refuses a non-empty `DIR` or a stale build | 0, 2 |
+| `artefacts export` | writes the four artefacts and `SHA256SUMS`; refuses a non-empty `DIR`, a stale build or the artifact of another contract | 0, 2 |
 | `artefacts verify` | `SHA256SUMS` check, then `solc --standard-json` on the release's input, compared with the two hex files | 0, 1, 2 |
 | `sums write` / `sums check` | as named | 0, 1, 2 |
+| `fast-token write` / `fast-token check` | makes `contracts/script/fast/FastRecoveryToken.sol` from `contracts/src/TwoFactorToken.sol`, or checks that it is exactly that copy (#160). Run `write` after every change to the contract | 0, 1, 2 |
 
 `--repo` defaults to the repository root found from the script's own path. On `export` it is the folder the sources must stay inside.
 
@@ -46,6 +49,7 @@ python3 tools/deploy/deploy_tool.py sums check DIR
 | `artefacts.py` | `standard_input(artifact, project_root, repo_root)`, `export_artefacts(...)`, `compile_problems(dir, solc)` |
 | `sums.py` | `write_sums(dir)`, `sums_problems(dir)` |
 | `evidence.py` | `WALKTHROUGH_STEPS`, `REQUIRED_CHECKS`, `walkthrough_entries(runs, token, chain_id, receipts=())`, `recovery_execute_after(runs, token, chain_id, receipts=())`, `recovery_wait(runs, token, chain_id, receipts=())`, `walkthrough_notes(runs, token, chain_id, receipts=())`, `fill_receipts(runs, receipts, token)`, `check_entries(lines, token)`, `cast_commands(lines, token)` |
+| `fast_token.py` | `derive(source)`, `fast_token_problems(repo_root)`, `write_fast_token(repo_root)` |
 | `repo_check.py` | `repo_problems(repo_root, networks=NETWORKS)` |
 | `cli.py` | `main(argv, networks=NETWORKS)` |
 

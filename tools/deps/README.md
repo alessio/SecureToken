@@ -19,7 +19,7 @@ exact and scoped (S1.2c, #52). Python 3.11 or later (for `tomllib`), standard li
 | `ports/swift/Package.resolved` | Those three packages at their git revisions. The Lockfiles workflow generates it on `macos-15`. |
 | `ports/rust/Cargo.lock` | The Rust port's crates. It is imported, so `tools/import/manifest.json` pins it byte for byte, and CI runs `cargo fetch --locked`. |
 
-The toolchains are pinned in the workflows: Rust `1.97.0` (`dtolnay/rust-toolchain` in `ci.yml`,
+The toolchains are pinned in the workflows: Rust `1.101.0` (`dtolnay/rust-toolchain` in `ci.yml`,
 pinned by SHA), and Xcode 16.4 through `DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer`
 in the Lockfiles `swift-resolve` job. S1.3 (#5) uses the same Xcode.
 
@@ -53,7 +53,16 @@ The CI `ports-deps` job, on `ubuntu-24.04`:
 1. installs exactly the lines of `apt-packages.txt`, after printing `apt-cache policy` for them;
 2. downloads each jar of `maven-jars.txt` from `https://repo1.maven.org/maven2/<path>` into
    `$RUNNER_TEMP/maven2/<path>`, over HTTPS only (`curl --fail --proto '=https' --proto-redir '=https'`).
-   It prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
+   Central limits each caller's IP, and a runner keeps one IP, so a retry rarely gets past its 429
+   (#44). The jars therefore come from the Actions cache, whose key is the hash of `maven-jars.txt`,
+   and Central is asked only when the cache has none: after a new pin, or when GitHub has dropped
+   an entry unused for 7 days. curl then retries any error up to 6 times per file, waiting longer
+   each time, and gives up at the first failure after 120 seconds. An attempt ends after 30 seconds.
+   The log shows each retry, and a failed download names its URL. Cached jars get the same checks.
+   A PR's cache entry is its own, so `main` asks Central once more after a new pin is merged. An
+   entry is never overwritten: if a cached jar ever fails its check, delete the `maven2-…` entry
+   under Actions → Caches.
+   The job prints each jar's SHA-256 and SHA-1, and fails unless the SHA-1 matches the `.sha1` file
    Central serves for the same path;
 3. in the next step, runs `sha256sum --check --strict` on `maven-jars.txt` from that directory, so
    a wrong hash, a malformed line or a missing jar fails the job before anything reads a jar;
@@ -80,8 +89,8 @@ python3 tools/deps/check_pins.py --lockfile <path to package-lock.json>
 # With another Package.resolved, likewise (the two options can be combined)
 python3 tools/deps/check_pins.py --swift-resolved <path to Package.resolved>
 
-# The packages whose root override the work tree's package-lock.json does not apply (S1.2c, #52):
-# one per line, sorted; nothing when every override is applied or there are none
+# Each package whose root override the work tree's package-lock.json does not apply, and its parent
+# (S1.2c, #52; #183): one per line, sorted; nothing when every override is applied or there are none
 python3 tools/deps/unapplied_overrides.py [--root <dir>]
 
 # Unit tests
@@ -105,7 +114,7 @@ Only files that git tracks count. A local `node_modules` or an uncommitted lockf
 | Workspaces | Every tracked `package.json` is the root or one of its workspaces, so the lockfile pins it. |
 | One lockfile | The root `package-lock.json` is committed, and there is no other `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. |
 | Overrides | Only the root `package.json` has `overrides`; a workspace's is reported. Each override is `{"<parent>": {"<package>": "<exact version>"}}`: two bare package names, without an `@version` selector, and an exact version. A global override, a `"."` key, a `$` reference, deeper nesting and an empty parent object are reported. `<package>` is not a direct dependency of the root or of a workspace. See "Overrides". |
-| Lockfile | `lockfileVersion` is 3, and `packages[""].workspaces` equals the root's `workspaces`. Each direct dependency of the root and of each workspace has one entry, `node_modules/<name>`, whose `version` is its spec, and no nested copy anywhere. Every other entry has a `resolved` URL under `https://registry.npmjs.org/` and an `integrity` value, except the workspace directories and their links (`"link": true`). For each override, every copy of the parent lists the package in its `dependencies` or `optionalDependencies`, and the copy of the package that Node resolves from it has the override's version. |
+| Lockfile | `lockfileVersion` is 3, and `packages[""].workspaces` equals the root's `workspaces`. Each direct dependency of the root and of each workspace has one entry, `node_modules/<name>`, whose `version` is its spec, and no nested copy anywhere. Every other entry has a `resolved` URL under `https://registry.npmjs.org/` and an `integrity` value, except the workspace directories and their links (`"link": true`). No entry has `hasShrinkwrap`, `inBundle` or `hasInstallScript` (S1.5d, #51): a shrinkwrap pins a tree that neither this check nor Dependabot sees; a bundled package ships inside its parent's tarball, so it cannot be checked, overridden or updated; and an install script runs package code at every `npm ci`. A dependency that needs one of them needs an Adviser decision and a change to this rule. For each override, every copy of the parent lists the package in its `dependencies` or `optionalDependencies`, and the copy of the package that Node resolves from it has the override's version. |
 | Foundry | Every tracked `foundry.toml` sets, in `[profile.default]`, `solc_version = "0.8.24"`, `remappings = ["@openzeppelin/=<up>/node_modules/@openzeppelin/"]` and `allow_paths = ["<up>/node_modules"]`, where `<up>` is `..` once per component of the project directory. |
 | Kotlin packages | `ports/kotlin/apt-packages.txt` is committed and lists exactly the eight packages above. Each line is `name=version`: a Debian package name and one exact Debian version, with no range, wildcard, release or whitespace. There are no blank or comment lines, no repeated names, and the lines are sorted by name. |
 | Kotlin jar | `ports/kotlin/maven-jars.txt` is committed and lists exactly the json-lib 2.4 `jdk15` jar. Each line is a SHA-256 in 64 lower-case hex digits, two spaces, and a relative path in the Maven repository layout, `<group path>/<artifactId>/<version>/<artifactId>-<version>[-<classifier>].jar`, whose file name matches its artifact and version directories. An absolute path, a `.`, `..` or empty segment, a `-SNAPSHOT`, range (`[`, `(`, `,`) or floating (`LATEST`, `RELEASE`) version, blank and comment lines, a repeated path and unsorted lines are reported. The checker cannot know the hash; CI's `sha256sum --check --strict` checks it against the jar. It does reject a placeholder, one hex digit 64 times (such as 64 zeros), which no real SHA-256 is. |
@@ -120,11 +129,14 @@ both files (`.github/workflows/lockfiles.yml`). The owner approved this on plan 
 1. `generate` (read-only) runs `npm install --package-lock-only --ignore-scripts`, which resolves
    from registry metadata only: nothing is installed, and no package code runs. Then the step
    "Apply the root overrides" runs `tools/deps/unapplied_overrides.py`, and if it prints any
-   package, re-resolves exactly those by name with
+   name, re-resolves exactly those with
    `npm update --package-lock-only --ignore-scripts -- <packages>` (S1.2c, #52). npm does not apply
    a new or changed root override to a package below a workspace, because it looks for invalid
    edges from the root and that walk stops at the workspace links; re-resolving the package by name
-   applies it. When every override is applied, as on `main`, the script prints nothing and npm does
+   applies it. The script prints the package's parent as well (#183): when the parent's version
+   changes in the same PR, npm puts a copy of both in each workspace, and re-resolving the package
+   alone leaves them there. A parent that something asks for with a range is left out, unless our own
+   `package.json` files pin it: npm would move it to the newest version in that range. When every override is applied, as on `main`, the script prints nothing and npm does
    not run. Never run a bare `npm update`, which re-resolves the whole tree. Re-resolving a package
    re-resolves every dependent of it: npm keeps a copy that already satisfies them (here
    puppeteer-core's ws), but review the diff. If `package-lock.json` is missing or differs, it
@@ -161,7 +173,8 @@ A lockfile resolved from nothing can copy the whole `npm-shrinkwrap.json` of a d
 ships one, including its `extraneous` entries. ganache does: its dev tools came in, among them the
 macOS-only `fsevents`, not marked optional, so `npm ci` failed on Linux. The next Lockfiles run
 resolves from that lockfile, prunes those entries, and commits again. This happened once, when
-PR #25 bootstrapped the lockfile.
+PR #25 bootstrapped the lockfile. S1.5d (#51) removed ganache, and the check now rejects any shrinkwrapped
+package.
 
 To change a dependency, edit the `package.json` with an exact version, push, and pull the bot's
 lockfile commit. Review the lockfile diff like any other change. To take a security fix in a
@@ -206,7 +219,7 @@ this table in one PR, push, and pull the bot's lockfile commit.
 
 | Parent | Package | Version | Fixes | Why not move the parent | Remove when |
 |---|---|---|---|---|---|
-| `ethers` | `ws` | `8.23.0` | GHSA-37g9-w4hg-h9qr, fixed in 8.23.0: the copy of ws under ethers in Dependabot alert 17. #42 | ethers 6.17.0 pins ws at exactly 8.21.0. A newer ethers, if one even pins a fixed ws, would change the library that every JS suite and the console's browser bundle run. | ethers moves to a version that pins ws 8.23.0 or later, or ethers is removed |
+| `ethers` | `ws` | `8.23.4` | GHSA-37g9-w4hg-h9qr, fixed in 8.23.0 (Dependabot alert 17); GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr, fixed in 8.23.2; GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w, fixed in 8.23.4. The last four are among [ws's own advisories](https://github.com/websockets/ws/security/advisories); GitHub's advisory database did not list them on 2026-12-30. #42, #183 | ethers 6.18.0, the newest release, pins ws at exactly 8.23.1. | ethers moves to a version that pins ws 8.23.4 or later, or ethers is removed |
 | `solc` | `tmp` | `0.2.7` | Dependabot alert 9 (GHSA-52f5-9888-hmc6, fixed in 0.2.4), alert 15 (GHSA-ph9p-34f9-6g65, fixed in 0.2.6) and alert 18 (GHSA-7c78-jf6q-g5cm, fixed in 0.2.7). #42, #52, #56 | solc 0.8.24 pins tmp at exactly 0.0.33, and solc's version is the compiler version, which the token pins. | solc moves to a version that needs a fixed tmp, or solc is removed |
 
 Neither copy is reachable from the repository's code (#42). solc-js uses tmp only in its
@@ -214,9 +227,12 @@ SMT-solver helper, which only its `solcjs` command-line tool loads; the `solc.co
 `require('solc')`, which does not load it, and nothing runs `solcjs`. Nothing uses ethers'
 `WebSocketProvider` or `ws`, and the console's browser bundle is ethers' `dist/ethers.js`, which has
 no Node imports. tmp 0.2.7 still has `tmp.fileSync({ postfix })`, which solc-js calls with a string, and needs
-Node 14.14 or later (CI runs the version in `.nvmrc`). ws 8.23.0 is a minor release within ethers'
-own major version 8. ganache's own copy of ws (8.13.0, also under alert 17) is not overridden: it is
-accepted until S1.5a to S1.5d replace ganache (#42).
+Node 14.14 or later (CI runs the version in `.nvmrc`). ws 8.23.4 is a patch release of the
+8.23 line that ethers 6.18.0 asks for.
+
+ethers 6.18.0 was published with the old version string in its CommonJS build and in `dist/`, which
+the console and the phone page load. There, `ethers.version` and error messages say 6.17.0. The
+installed version is the one in `package-lock.json`.
 
 ## Pinning the ports' toolchains and packages
 
@@ -235,14 +251,14 @@ invent one:
 - **Xcode:** the `swift-resolve` job prints `xcode-select -p`. On a run without `DEVELOPER_DIR`,
   that is the image's default Xcode. Hardcode it as `DEVELOPER_DIR`, so that a later change of the
   image's default cannot change the toolchain silently.
-- **Rust:** `toolchain: 1.97.0` in `ci.yml`. The action is pinned by SHA like any other
+- **Rust:** `toolchain: 1.101.0` in `ci.yml`. The action is pinned by SHA like any other
   (`tools/ci/README.md`).
 
 ## Pinning Foundry
 
-CI installs Foundry with `foundry-rs/foundry-toolchain` at an exact release. Pin it the way you
-pin an action SHA (`tools/ci/README.md`): run once with `version: stable`, read the release from
-the `forge --version` step of that run, then pin `version: vX.Y.Z`.
+CI installs Foundry with `foundry-rs/foundry-toolchain` at an exact release. To find
+it, run once with `version: stable`, read the release from the `forge --version` step of that run,
+then pin `version: vX.Y.Z`.
 
 ## Public interface
 
@@ -264,7 +280,9 @@ the `forge --version` step of that run, then pin `version: vX.Y.Z`.
     package (`lockfile_problems` reports those). It shares rule 4's resolution code, and raises
     `InputError` on the same inputs.
 - `depcheck.unapplied.main` is `tools/deps/unapplied_overrides.py [--root DIR]`: it prints the
-  distinct packages of `unapplied_overrides` for the work tree's files, sorted, one per line.
+  distinct packages of `unapplied_overrides` and their parents, for the work tree's files, sorted,
+  one per line. A parent that something asks for with a range is left out, unless our own
+  `package.json` files pin it.
 - `depcheck.foundry`: `config_problems(config, project_dir)` (with `config` from `tomllib`),
   `root_from(project_dir)` and `SOLC_VERSION`.
 - `depcheck.ports`: `apt_pin_problems(text)`, `apt_names(text)` and `KOTLIN_APT_PACKAGES`;

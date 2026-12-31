@@ -32,7 +32,7 @@ Read `tasks.md` in this folder before starting. Its open items belong to the rel
 
 ## Dependencies and build
 
-- Pin exact versions. Every JS dependency is exact (`.npmrc` has `save-exact=true`) and the root `package-lock.json` is committed. `@openzeppelin/contracts` is 5.0.2, `ethers` 6.17.0, `ganache` 7.9.2. `python3 tools/deps/check_pins.py` fails CI on any floating version. Lockfiles are regenerated only by the Lockfiles workflow.
+- Pin exact versions. Every JS dependency is exact (`.npmrc` has `save-exact=true`) and the root `package-lock.json` is committed. `@openzeppelin/contracts` is 5.0.2 and `ethers` 6.18.0. `python3 tools/deps/check_pins.py` fails CI on any floating version. Lockfiles are regenerated only by the Lockfiles workflow.
 - The toolchain is pinned: solc 0.8.24 in each `foundry.toml`, Foundry v1.9.0, Node 22.23.4 (`.nvmrc`), Echidna 2.4.0 by SHA-256, and every GitHub Action by commit SHA.
 - Do not commit `node_modules`, `out/`, `cache/` or `echidna-corpus/`.
 - The Foundry remappings read OpenZeppelin from the root `node_modules`, so run `npm ci` at the repository root first. Keep that step explicit in any setup change.

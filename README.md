@@ -112,7 +112,7 @@ cd packages/e2e-js
 npm test
 ```
 
-The test suite runs against an in-process EVM; no separate chain is required. See the [full testing guide](docs/secure-erc20-README.md#running-the-tests) for fuzzing, invariant, and Echidna commands.
+The test suite starts its own local anvil chain, so Foundry's `anvil` must be on `PATH`, at the version [tools/test-chain/README.md](tools/test-chain/README.md#install-foundry-locally) gives. See the [full testing guide](docs/secure-erc20-README.md#running-the-tests) for fuzzing, invariant, and Echidna commands.
 
 ### Browser console
 
