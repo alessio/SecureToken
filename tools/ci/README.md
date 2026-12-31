@@ -337,7 +337,7 @@ with no other table to keep in step.
 
 | Fixtures | Where the format comes from |
 |---|---|
-| `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from test files with authenticator-core's test names (the passing pair is the real 44-test run of P3.0, #122; the failing pair is from 36-test replicas) |
+| `node_test_*` | Real `node --test` output (Node 22.23.4, TAP and spec reporter), from test files with authenticator-core's test names (the passing pair is the real 46-test run of #193, on Node 22.23.5; the failing pair is from 36-test replicas) |
 | `cargo_pass.txt` | Real `cargo test --locked --no-fail-fast` output of the Rust port (cargo 1.101.0, #190), with the checkout path replaced by a CI runner's |
 | `cargo_fail.txt`, `cargo_build_failure.txt` | Real `cargo test` output (cargo 1.97.0), from a dependency-free replica crate with the Rust port's layout and nine test names of the time (the sandbox could not fetch crates) |
 | `e2e_result_*`, `fuzz_json_*`, `solc_compile_*`, `console_e2e_fail.txt`, `console_e2e_error.txt` | Node running the harnesses' own print statements (`test_v5.js`, `fuzz.js`, `compile.js`, `apps/console/scripts/e2e.mjs`) with the real check names |

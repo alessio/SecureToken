@@ -2,273 +2,285 @@ TAP version 13
 # Subtest: the core signs Enroll and the contract enrolls the owner
 ok 1 - the core signs Enroll and the contract enrolls the owner
   ---
-  duration_ms: 144.815371
+  duration_ms: 1647.18018
   type: 'test'
   ...
 # Subtest: the core signs a transfer and the contract moves the tokens
 ok 2 - the core signs a transfer and the contract moves the tokens
   ---
-  duration_ms: 20.294335
+  duration_ms: 21.52701
   type: 'test'
   ...
 # Subtest: a relayer that changes the amount after signing is rejected by the contract
 ok 3 - a relayer that changes the amount after signing is rejected by the contract
   ---
-  duration_ms: 19.278735
+  duration_ms: 20.442632
   type: 'test'
   ...
 # Subtest: a replayed transfer is rejected by the contract
 ok 4 - a replayed transfer is rejected by the contract
   ---
-  duration_ms: 24.092673
+  duration_ms: 24.459192
   type: 'test'
   ...
 # Subtest: the core refuses to sign a transfer for another chain, so nothing reaches the contract
 ok 5 - the core refuses to sign a transfer for another chain, so nothing reaches the contract
   ---
-  duration_ms: 1.498385
+  duration_ms: 1.725703
   type: 'test'
   ...
 # Subtest: a well-formed transfer validates and renders the summary from its fields
 ok 6 - a well-formed transfer validates and renders the summary from its fields
   ---
-  duration_ms: 10.698738
+  duration_ms: 7.184308
   type: 'test'
   ...
 # Subtest: rejects an unknown primaryType
 ok 7 - rejects an unknown primaryType
   ---
-  duration_ms: 0.716179
+  duration_ms: 0.678387
   type: 'test'
   ...
 # Subtest: rejects a domain on another chain
 ok 8 - rejects a domain on another chain
   ---
-  duration_ms: 0.73883
+  duration_ms: 0.816245
   type: 'test'
   ...
 # Subtest: rejects a verifyingContract not on the allowlist
 ok 9 - rejects a verifyingContract not on the allowlist
   ---
-  duration_ms: 0.336921
+  duration_ms: 0.315222
   type: 'test'
   ...
 # Subtest: rejects a wrong domain name
 ok 10 - rejects a wrong domain name
   ---
-  duration_ms: 0.361166
+  duration_ms: 0.351663
   type: 'test'
   ...
 # Subtest: rejects extra domain fields
 ok 11 - rejects extra domain fields
   ---
-  duration_ms: 0.33468
+  duration_ms: 0.263386
   type: 'test'
   ...
 # Subtest: rejects extra or missing message fields
 ok 12 - rejects extra or missing message fields
   ---
-  duration_ms: 0.544157
+  duration_ms: 0.545898
   type: 'test'
   ...
 # Subtest: rejects a bad address
 ok 13 - rejects a bad address
   ---
-  duration_ms: 0.520658
+  duration_ms: 0.473864
   type: 'test'
   ...
 # Subtest: rejects negative and fractional amounts
 ok 14 - rejects negative and fractional amounts
   ---
-  duration_ms: 0.685263
+  duration_ms: 2.322075
   type: 'test'
   ...
 # Subtest: rejects an amount at or above 2^256
 ok 15 - rejects an amount at or above 2^256
   ---
-  duration_ms: 0.511058
+  duration_ms: 0.500948
   type: 'test'
   ...
 # Subtest: rejects an expired deadline
 ok 16 - rejects an expired deadline
   ---
-  duration_ms: 0.361859
+  duration_ms: 0.33716
   type: 'test'
   ...
 # Subtest: rejects a transfer deadline further than the 15-minute window
 ok 17 - rejects a transfer deadline further than the 15-minute window
   ---
-  duration_ms: 0.267999
+  duration_ms: 0.263352
   type: 'test'
   ...
 # Subtest: signRequest refuses an invalid request and signs nothing
 ok 18 - signRequest refuses an invalid request and signs nothing
   ---
-  duration_ms: 0.270128
+  duration_ms: 0.260443
   type: 'test'
   ...
 # Subtest: the signature recovers to the device address
 ok 19 - the signature recovers to the device address
   ---
-  duration_ms: 36.55261
+  duration_ms: 34.30643
   type: 'test'
   ...
 # Subtest: the digest changes when any signed field changes
 ok 20 - the digest changes when any signed field changes
   ---
-  duration_ms: 7.610857
+  duration_ms: 6.362586
   type: 'test'
   ...
 # Subtest: the summary shows the value the signature covers, not text from the request
 ok 21 - the summary shows the value the signature covers, not text from the request
   ---
-  duration_ms: 1.277711
+  duration_ms: 0.235044
   type: 'test'
   ...
 # Subtest: a disable request renders the Locked warning, and an empty role renders "none"
 ok 22 - a disable request renders the Locked warning, and an empty role renders "none"
   ---
-  duration_ms: 0.976009
+  duration_ms: 0.876991
   type: 'test'
   ...
 # Subtest: a token pinned with a name accepts that domain name, and the digest uses it
 ok 23 - a token pinned with a name accepts that domain name, and the digest uses it
   ---
-  duration_ms: 1.769988
+  duration_ms: 1.572235
   type: 'test'
   ...
 # Subtest: the domain name comes from the policy, never from the request alone
 ok 24 - the domain name comes from the policy, never from the request alone
   ---
-  duration_ms: 0.384622
+  duration_ms: 0.367016
   type: 'test'
   ...
 # Subtest: values of the wrong type return errors and never throw
 ok 25 - values of the wrong type return errors and never throw
   ---
-  duration_ms: 2.3654
+  duration_ms: 3.080415
+  type: 'test'
+  ...
+# Subtest: a malformed private key is refused, and the error never quotes it (\#193)
+ok 26 - a malformed private key is refused, and the error never quotes it (\#193)
+  ---
+  duration_ms: 21.55202
+  type: 'test'
+  ...
+# Subtest: private key hex may be in either case, up to the last valid key
+ok 27 - private key hex may be in either case, up to the last valid key
+  ---
+  duration_ms: 31.861278
   type: 'test'
   ...
 # Subtest: the request of every positive vector round-trips
-ok 26 - the request of every positive vector round-trips
+ok 28 - the request of every positive vector round-trips
   ---
-  duration_ms: 5.238192
+  duration_ms: 4.108256
   type: 'test'
   ...
 # Subtest: a malformed request throws a plain Error
-ok 27 - a malformed request throws a plain Error
+ok 29 - a malformed request throws a plain Error
   ---
-  duration_ms: 1.907553
+  duration_ms: 1.548343
   type: 'test'
   ...
 # Subtest: a malformed response throws a plain Error, null included
-ok 28 - a malformed response throws a plain Error, null included
+ok 30 - a malformed response throws a plain Error, null included
   ---
-  duration_ms: 0.414683
+  duration_ms: 0.334352
   type: 'test'
   ...
 # Subtest: a text of 4096 characters is allowed and a longer one is refused, for both
-ok 29 - a text of 4096 characters is allowed and a longer one is refused, for both
+ok 31 - a text of 4096 characters is allowed and a longer one is refused, for both
   ---
-  duration_ms: 391.901326
+  duration_ms: 361.509037
   type: 'test'
   ...
 # Subtest: the package exports resolve by name
-ok 30 - the package exports resolve by name
+ok 32 - the package exports resolve by name
   ---
-  duration_ms: 130.727452
+  duration_ms: 136.743237
   type: 'test'
   ...
 # Subtest: vector transfer-basic reproduces digest, summary and signature
-ok 31 - vector transfer-basic reproduces digest, summary and signature
+ok 33 - vector transfer-basic reproduces digest, summary and signature
   ---
-  duration_ms: 42.25276
+  duration_ms: 44.983012
   type: 'test'
   ...
 # Subtest: vector transfer-max-window reproduces digest, summary and signature
-ok 32 - vector transfer-max-window reproduces digest, summary and signature
+ok 34 - vector transfer-max-window reproduces digest, summary and signature
   ---
-  duration_ms: 2.600255
+  duration_ms: 2.495752
   type: 'test'
   ...
 # Subtest: vector enroll-with-roles reproduces digest, summary and signature
-ok 33 - vector enroll-with-roles reproduces digest, summary and signature
+ok 35 - vector enroll-with-roles reproduces digest, summary and signature
   ---
-  duration_ms: 6.556764
+  duration_ms: 6.159914
   type: 'test'
   ...
 # Subtest: vector enroll-no-roles reproduces digest, summary and signature
-ok 34 - vector enroll-no-roles reproduces digest, summary and signature
+ok 36 - vector enroll-no-roles reproduces digest, summary and signature
   ---
-  duration_ms: 6.328418
+  duration_ms: 6.239644
   type: 'test'
   ...
 # Subtest: vector disable-2fa reproduces digest, summary and signature
-ok 35 - vector disable-2fa reproduces digest, summary and signature
+ok 37 - vector disable-2fa reproduces digest, summary and signature
   ---
-  duration_ms: 2.163702
+  duration_ms: 2.404604
   type: 'test'
   ...
 # Subtest: vector set-guardian reproduces digest, summary and signature
-ok 36 - vector set-guardian reproduces digest, summary and signature
+ok 38 - vector set-guardian reproduces digest, summary and signature
   ---
-  duration_ms: 5.88299
+  duration_ms: 1.446072
   type: 'test'
   ...
 # Subtest: vector set-backup reproduces digest, summary and signature
-ok 37 - vector set-backup reproduces digest, summary and signature
+ok 39 - vector set-backup reproduces digest, summary and signature
   ---
-  duration_ms: 1.418754
+  duration_ms: 1.424974
   type: 'test'
   ...
 # Subtest: vector reject-unknown-type is rejected with "unknown primaryType"
-ok 38 - vector reject-unknown-type is rejected with "unknown primaryType"
+ok 40 - vector reject-unknown-type is rejected with "unknown primaryType"
   ---
-  duration_ms: 0.280816
+  duration_ms: 0.268712
   type: 'test'
   ...
 # Subtest: vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
-ok 39 - vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
+ok 41 - vector reject-other-chain is rejected with "chainId 1 is not on the allowlist"
   ---
-  duration_ms: 0.389631
+  duration_ms: 0.33583
   type: 'test'
   ...
 # Subtest: vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
-ok 40 - vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
+ok 42 - vector reject-unlisted-contract is rejected with "verifyingContract is not on the allowlist"
   ---
-  duration_ms: 0.398119
+  duration_ms: 0.386277
   type: 'test'
   ...
 # Subtest: vector reject-extra-field is rejected with "message fields must be exactly"
-ok 41 - vector reject-extra-field is rejected with "message fields must be exactly"
+ok 43 - vector reject-extra-field is rejected with "message fields must be exactly"
   ---
-  duration_ms: 0.287892
+  duration_ms: 0.211617
   type: 'test'
   ...
 # Subtest: vector reject-negative-amount is rejected with "amount must be a non-negative integer"
-ok 42 - vector reject-negative-amount is rejected with "amount must be a non-negative integer"
+ok 44 - vector reject-negative-amount is rejected with "amount must be a non-negative integer"
   ---
-  duration_ms: 0.299492
+  duration_ms: 0.229347
   type: 'test'
   ...
 # Subtest: vector reject-expired is rejected with "deadline has passed"
-ok 43 - vector reject-expired is rejected with "deadline has passed"
+ok 45 - vector reject-expired is rejected with "deadline has passed"
   ---
-  duration_ms: 0.208365
+  duration_ms: 0.154397
   type: 'test'
   ...
 # Subtest: vector reject-window-too-long is rejected with "more than 900 seconds away"
-ok 44 - vector reject-window-too-long is rejected with "more than 900 seconds away"
+ok 46 - vector reject-window-too-long is rejected with "more than 900 seconds away"
   ---
-  duration_ms: 0.170213
+  duration_ms: 0.138468
   type: 'test'
   ...
-1..44
-# tests 44
+1..46
+# tests 46
 # suites 0
-# pass 44
+# pass 46
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 1394.207432
+# duration_ms 3065.896073

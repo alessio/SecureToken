@@ -9,7 +9,7 @@ The shared signing logic for the device key (factor 2) of TwoFactorToken. It val
 | `src/core.mjs` | Validation (allowlisted domain, exact fields and types, deadline window), summary rendering, digest, signing |
 | `src/transport.mjs` | The QR text codec (`twofa:req:1:`, `twofa:sig:1:`). Texts over 4096 characters and malformed payloads are refused |
 | `src/device-app.mjs` | The phone app's request handler: decode, validate, ask for approval, sign |
-| `test/core.test.mjs` | 20 unit tests, one per rejection path, plus summary, pinned-name and wrong-type regressions |
+| `test/core.test.mjs` | 22 unit tests, one per rejection path, plus summary, pinned-name, wrong-type and private key regressions |
 | `test/transport.test.mjs` | 5 codec tests: round trips, malformed texts, the size limit, the package exports |
 | `test/vectors.test.mjs` | Regression check against `vectors/vectors.json` |
 | `test/chain.test.mjs` | End-to-end: the core signs, the real contract (the canonical v5 + ERC-1271 token, from `../../contracts/src`) accepts or rejects |
@@ -26,7 +26,7 @@ The EIP-712 domain name is the token's ERC-20 name. A policy pins it per token (
 
 ```bash
 npm install
-npm test          # 44 checks; needs ../../contracts/src/TwoFactorToken.sol for the chain test
+npm test          # 46 checks; needs ../../contracts/src/TwoFactorToken.sol for the chain test
 npm run vectors   # regenerate vectors (review the diff before committing)
 ```
 
@@ -34,6 +34,7 @@ The chain test starts a local anvil chain through `tools/test-chain`, so Foundry
 
 ## Limits of this reference
 
+- `signRequest` and `deviceAddress` throw for a private key that is not `0x` and 64 hex digits, or is out of range. Their errors never quote the key.
 - JavaScript cannot reliably wipe key material. The native apps must zeroise the key after signing; this core does not prove that.
 - The core does not talk to the device, the Keystore, or the Secure Enclave. Those are the native layers' job (see `docs/mobile_authenticator_design.md`).
 - The private key in the test vectors is a fixed, public test key (`0x1111…`). Never use it for real value.
