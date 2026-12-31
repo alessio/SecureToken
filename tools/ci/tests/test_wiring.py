@@ -21,7 +21,9 @@ One job is exempt, by name, from the last two rules: `nightly.yml`'s `report` (#
 suite. It runs only when a scheduled or manual nightly run fails (`REPORT_IF`), and its token may
 write issues, so that it can open or update the issue that surfaces the failure.
 """
+import json
 import re
+import tomllib
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -257,10 +259,25 @@ class ToolchainTest(unittest.TestCase):
 
     def test_the_rust_suites_use_their_stated_toolchains(self):
         lines = code_lines(read("ci.yml"))
-        for suite, toolchain in [("ports-rust", "1.101.0"), ("ports-rust-msrv", "1.85.0")]:
+        for suite, toolchain in [("ports-rust", "1.101.0"), ("ports-rust-msrv", "1.89.0")]:
             with self.subTest(suite=suite):
                 [entry] = [line for line in lines if suite in values(line, "suite")]
                 self.assertEqual(values(entry, "toolchain"), [toolchain])
+
+    def test_the_rust_minimum_is_the_same_everywhere(self):
+        [entry] = [line for line in code_lines(read("ci.yml"))
+                   if "ports-rust-msrv" in values(line, "suite")]
+        [toolchain] = values(entry, "toolchain")
+        minimum = toolchain.removesuffix(".0")
+        port = REPO_ROOT / "ports" / "rust"
+        package = tomllib.loads((port / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+        self.assertEqual(package["rust-version"], minimum)
+        self.assertIn(f"Requires Rust {minimum} or later",
+                      (port / "README.md").read_text(encoding="utf-8"))
+        jobs = json.loads(REGISTRY.read_text(encoding="utf-8"))["jobs"]
+        self.assertIn(f"Requires Rust {minimum} or later", jobs["ports-rust-msrv"]["stated"])
+        self.assertIn(f"the README's minimum {toolchain} ",
+                      (REPO_ROOT / "tools" / "ci" / "README.md").read_text(encoding="utf-8"))
 
     def test_setup_node_reads_nvmrc(self):
         found = 0

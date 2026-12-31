@@ -160,9 +160,9 @@
     "ports-rust-msrv": {
       "parser": "cargo",
       "expect": {"exit": 0, "passed": 9, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 9 tests: 6 unit, 3 vector. Requires Rust 1.85 or later",
+      "stated": "cargo test # 9 tests: 6 unit, 3 vector. Requires Rust 1.89 or later",
       "source": "ports/rust/README.md",
-      "note": "Rust 1.85.0"
+      "note": "Rust 1.89.0"
     },
     "ports-kotlin": {
       "parser": "kotlin",
