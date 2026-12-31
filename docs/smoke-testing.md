@@ -246,31 +246,11 @@ The figures are from [issue #196](https://github.com/alessio/SecureToken/issues/
 
 ### 4.2 The deployment record
 
-The build reads the token from a record. If `deployments/sepolia/TwoFactorToken.json` exists, use it:
+The build reads the token from its deployment record:
 
 ```bash
 RECORD=deployments/sepolia/TwoFactorToken.json
 ```
-
-If it does not exist yet, ask the project owner for the token's address, name and symbol, and write a temporary record. Keep it in `artefacts/`, never in `deployments/`:
-
-```bash
-mkdir -p artefacts && cat > artefacts/smoke-record.json <<'EOF'
-{
-  "contract": "TwoFactorToken",
-  "network": "sepolia",
-  "chainId": 11155111,
-  "address": "0xPasteTheChecksummedTokenAddressHere",
-  "constructorArgs": { "name": "E202FA Token", "symbol": "E202FA" }
-}
-EOF
-```
-
-```bash
-RECORD=artefacts/smoke-record.json
-```
-
-The name must match the token's exactly, or the console refuses to connect.
 
 ### 4.3 Build and serve
 
@@ -385,7 +365,7 @@ Report on [issue #143](https://github.com/alessio/SecureToken/issues/143), or op
 - Pass or fail for each step. On Sepolia, the transaction hashes.
 - No screenshot that shows a key, a recovery phrase, a passphrase or an RPC URL.
 
-This guide builds the pages from your checkout. The release test in #143 runs the released bundle in `releases/v0.2.0-poc/`, which does not exist yet; a pass here does not replace it.
+This guide builds the pages from your checkout. The release test in #143 runs the released bundle in `releases/v0.2.0-poc/`; a pass here does not replace it.
 
 ## Troubleshooting
 

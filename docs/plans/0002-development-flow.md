@@ -6,8 +6,8 @@ Four gated stages take the token from research code to an Ethereum standard. If 
 
 | Stage | Issue | Skill | Committed outputs | Status |
 |---|---|---|---|---|
-| 1. Contract on Sepolia | #61 | `testnet-deployment` | `contracts/script/`, `deployments/sepolia/`, `releases/v0.1.0-testnet/` | in progress |
-| 2. Mobile authenticator | #62 | `mobile-authenticator` | `apps/mobile/`, `packages/authenticator-core/`, `ports/` | blocked on Stage 1 |
+| 1. Contract on Sepolia | #61 | `testnet-deployment` | `contracts/script/`, `deployments/sepolia/`, `releases/v0.1.0-testnet/` | done (2026-12-31) |
+| 2. Mobile authenticator | #62 | `mobile-authenticator` | `apps/mobile/`, `packages/authenticator-core/`, `ports/` | not started |
 | 3. Community feedback | #63 | `community-feedback` | `docs/feedback/` | blocked on Stage 2 |
 | 4. EIP proposal | #64 | `eip-proposal` | `docs/eip/` | blocked on Stage 3 |
 
