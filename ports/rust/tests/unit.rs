@@ -135,7 +135,9 @@ fn a_malformed_private_key_is_refused_without_quoting_it() {
     }
     assert_eq!(key_errors(&format!("{start}ab"))[0], "private key must be 0x-prefixed");
     for out_of_range in ["00".repeat(32), "ff".repeat(32)] {
-        assert!(key_errors(&format!("0x{out_of_range}"))[0].starts_with("invalid private key"));
+        for error in key_errors(&format!("0x{out_of_range}")) {
+            assert_eq!(error, "invalid private key: signature error");
+        }
     }
 }
 
