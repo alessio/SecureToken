@@ -1,37 +1,40 @@
    Compiling twofa-authenticator v0.1.0 (/home/runner/work/SecureToken/SecureToken/ports/rust)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s
-     Running unittests src/lib.rs (target/debug/deps/twofa_authenticator-35659275bd56f741)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running unittests src/lib.rs (target/debug/build/twofa-authenticator/81e5594129c9843b/out/twofa_authenticator-81e5594129c9843b)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/bin/twofa.rs (target/debug/deps/twofa-7783398b2e128584)
+     Running unittests src/bin/twofa.rs (target/debug/build/twofa-authenticator/25e64b4edf214b11/out/twofa-25e64b4edf214b11)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/unit.rs (target/debug/deps/unit-cd4d2c15d1bd78f7)
+     Running tests/unit.rs (target/debug/build/twofa-authenticator/3bb86d034ced1b79/out/unit-3bb86d034ced1b79)
 
-running 6 tests
+running 9 tests
 test all_lowercase_and_all_uppercase_are_accepted_without_checksum ... ok
 test eip55_reference_addresses_round_trip ... ok
 test format_units_matches_ethers ... ok
-test iso_timestamps_match_js_to_iso_string ... ok
 test mixed_case_with_a_wrong_checksum_is_rejected ... ok
+test iso_timestamps_match_js_to_iso_string ... ok
+test private_key_hex_may_be_in_either_case ... ok
+test a_malformed_private_key_is_refused_without_quoting_it ... ok
+test a_private_key_must_be_32_bytes ... ok
 test signatures_are_low_s_and_use_v_27_or_28 ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
 
-     Running tests/vectors.rs (target/debug/deps/vectors-3dbbf1ebc198e35a)
+     Running tests/vectors.rs (target/debug/build/twofa-authenticator/3ab89e8118348935/out/vectors-3ab89e8118348935)
 
 running 3 tests
-test device_address_matches_the_vector_file ... ok
 test negative_vectors_are_rejected_with_the_expected_error ... ok
+test device_address_matches_the_vector_file ... ok
 test positive_vectors_match_digest_summary_and_signature ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
    Doc-tests twofa_authenticator
 

@@ -534,9 +534,16 @@ pub struct Signed {
     pub signature: String,
 }
 
+/// Parse a 0x-prefixed 32-byte private key. No error quotes any part of the key.
 fn parse_private_key(hex_key: &str) -> Result<SigningKey, String> {
     let h = hex_key.strip_prefix("0x").ok_or("private key must be 0x-prefixed")?;
-    let bytes = hex::decode(h).map_err(|e| format!("private key is not hex: {e}"))?;
+    let mut bytes = [0u8; 32];
+    // SigningKey::from_slice pads a key of 24 to 31 bytes with zeros, so the length is checked here.
+    if h.len() != 2 * bytes.len() {
+        return Err("private key must be 32 bytes".into());
+    }
+    // Unlike hex::decode, base16ct does not branch on the digits.
+    base16ct::mixed::decode(h, &mut bytes).map_err(|_| "private key is not hex")?;
     SigningKey::from_slice(&bytes).map_err(|e| format!("invalid private key: {e}"))
 }
 
