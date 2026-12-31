@@ -1,6 +1,6 @@
 // Reference signing core for the TwoFactorToken device key (factor 2).
 // Mirrors the contract's typed data exactly. Native apps must reproduce the outputs in vectors/.
-import { TypedDataEncoder, SigningKey, isAddress, getAddress, formatUnits, computeAddress } from 'ethers';
+import { TypedDataEncoder, SigningKey, isAddress, getAddress, formatUnits, computeAddress, N } from 'ethers';
 
 export const DOMAIN_NAME = 'TwoFactorToken';
 export const DOMAIN_VERSION = '1';
@@ -186,19 +186,32 @@ export function digest(request) {
 }
 
 /**
+ * The signing key for `privateKey`, or an error that does not quote it. ethers' own errors can hold the whole key,
+ * so it never sees a malformed one.
+ */
+function signingKey(privateKey) {
+  if (typeof privateKey !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
+    throw new Error('private key must be 0x and 64 hex digits');
+  }
+  const scalar = BigInt(privateKey);
+  if (scalar === 0n || scalar >= N) throw new Error('private key is out of range');
+  return new SigningKey(privateKey);
+}
+
+/**
  * Validate, render, and sign. The caller must have shown `lines` to the user and received approval
- * (biometric check in the app) before calling sign. `privateKey` is a 0x-prefixed hex string.
+ * (biometric check in the app) before calling sign. `privateKey` is 0x and 64 hex digits: any other value throws.
  */
 export function signRequest(request, policy, privateKey) {
   const check = validateRequest(request, policy);
   if (!check.ok) return { ok: false, errors: check.errors };
   const lines = summarize(request, policy);
   const d = digest(request);
-  const sig = new SigningKey(privateKey).sign(d);
+  const sig = signingKey(privateKey).sign(d);
   return { ok: true, lines, digest: d, signature: sig.serialized };
 }
 
 /** Address of a device key (the value enrolled as the authenticator). */
 export function deviceAddress(privateKey) {
-  return computeAddress(privateKey);
+  return computeAddress(signingKey(privateKey));
 }
