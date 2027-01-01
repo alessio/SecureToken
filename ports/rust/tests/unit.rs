@@ -1,7 +1,7 @@
 //! Unit tests for the helpers, against published reference values.
 use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
 use num_bigint::BigUint;
-use twofa_authenticator::{checksum_address, device_address, format_units, parse_address, sign_request, Policy};
+use twofa_authenticator::{checksum_address, device_address, format_units, parse_address, sign_request, validate, Policy};
 use serde_json::{json, Value};
 
 #[test]
@@ -58,6 +58,72 @@ fn iso_timestamps_match_js_to_iso_string() {
     let key = "0x1111111111111111111111111111111111111111111111111111111111111111";
     let s = sign_request(&req, &policy, key).unwrap();
     assert_eq!(s.lines[3], "Nonce 0, expires at 2027-01-15T08:00:00.000Z");
+}
+
+const KEY: &str = "0x1111111111111111111111111111111111111111111111111111111111111111";
+
+/// A policy for the token on Sepolia, with the given domain name (null for none) and decimals.
+fn token_policy(name: Value, decimals: u32) -> Policy {
+    serde_json::from_value(json!({
+        "now": 1_000u64,
+        "chains": { "11155111": { "contracts": ["0x2D348C6b6Fbf4c98e18229595761d6c97B97A856"],
+            "tokens": { "0x2d348c6b6fbf4c98e18229595761d6c97b97a856": { "name": name, "symbol": "E202FA", "decimals": decimals } } } }
+    })).unwrap()
+}
+
+fn token_transfer(name: &str) -> Value {
+    json!({
+        "domain": { "name": name, "version": "1", "chainId": 11155111,
+                    "verifyingContract": "0x2D348C6b6Fbf4c98e18229595761d6c97B97A856" },
+        "primaryType": "SecureTransfer",
+        "message": { "from": "0x00000000000000000000000000000000000000a1",
+                     "to": "0x00000000000000000000000000000000000000b0",
+                     "amount": "1500000000000000000", "nonce": "3", "deadline": "1600" }
+    })
+}
+
+#[test]
+fn a_token_pinned_with_a_name_is_signed_under_that_name() {
+    // The digests and signatures come from the JavaScript core. The second name is not ASCII: EIP-712 hashes UTF-8.
+    for (name, digest, signature) in [
+        ("E202FA Token", "0xda357a88eea26e2e921b27508b1fd3f74c029d85f0a59ef6d94a9c06d1310424",
+         "0x3bc6f5327664097915ce88ab86f2509f3fcc71a96022d92ab18781c0e95cb84e6762b9d3ff0752f0ee06976d54551f9f2fc1ee65da7d433f51575b35ff7a30b31c"),
+        ("Jet\u{f3}n 2FA", "0x3d1fd566080962d08e34cd19cf1992c16d34b6373e153c37b4a1fe1937baa92a",
+         "0x23017d7c4cb10a7faeceba471429a95d98f56b55aeadaa47e699df52cc06f0f179dd28dfa5f08ccd429e80867e1f474f0a76d50451bc0911a32a291a3b6402871c"),
+    ] {
+        let signed = sign_request(&token_transfer(name), &token_policy(json!(name), 18), KEY).unwrap();
+        assert_eq!(signed.lines[0], "Send 1.5 E202FA");
+        assert_eq!(signed.digest, digest);
+        assert_eq!(signed.signature, signature);
+    }
+}
+
+#[test]
+fn the_domain_name_comes_from_the_policy_and_never_from_the_request() {
+    let errors = |name, policy| validate(&token_transfer(name), &policy).unwrap_err();
+    assert_eq!(errors("TwoFactorToken", token_policy(json!("E202FA Token"), 18)), ["domain.name must be E202FA Token"]);
+    assert_eq!(errors("E202FA Token", token_policy(Value::Null, 18)), ["domain.name must be TwoFactorToken"]);
+    assert!(validate(&token_transfer("TwoFactorToken"), &token_policy(Value::Null, 18)).is_ok());
+}
+
+#[test]
+fn an_error_does_not_quote_an_array_or_an_object() {
+    for nested in [json!(["SecureTransfer"]), json!({ "a": 1 })] {
+        let mut by_type = token_transfer("TwoFactorToken");
+        by_type["primaryType"] = nested.clone();
+        assert_eq!(validate(&by_type, &token_policy(Value::Null, 18)).unwrap_err()[0], "unknown primaryType: (not a string or number)");
+        let mut by_chain = token_transfer("TwoFactorToken");
+        by_chain["domain"]["chainId"] = nested;
+        assert_eq!(validate(&by_chain, &token_policy(Value::Null, 18)).unwrap_err()[0], "chainId (not a string or number) is not on the allowlist");
+    }
+}
+
+#[test]
+fn token_decimals_are_limited_to_80_as_in_ethers() {
+    let sign = |decimals| sign_request(&token_transfer("TwoFactorToken"), &token_policy(Value::Null, decimals), KEY);
+    assert_eq!(sign(0).unwrap().lines[0], "Send 1500000000000000000 E202FA");
+    assert_eq!(sign(80).unwrap().lines[0], format!("Send 0.{}15 E202FA", "0".repeat(61)));
+    assert_eq!(sign(81).unwrap_err(), ["token decimals must be between 0 and 80"]);
 }
 
 #[test]
