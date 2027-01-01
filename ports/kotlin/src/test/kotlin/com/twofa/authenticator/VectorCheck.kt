@@ -139,6 +139,16 @@ fun main(args: Array<String>) {
         "11155111" to ChainPolicy(listOf(token), emptyMap())))
     check("a name that only the request gives refused", listOf(tokenPolicy(null), elsewhere).all {
         errors(transfer("E202FA Token"), it) == listOf("domain.name must be TwoFactorToken") })
+    val twice = Policy(1000L, mapOf("11155111" to ChainPolicy(listOf(token), mapOf(
+        token to TokenMeta("E202FA", 18, "E202FA Token"), token.toLowerCase() to TokenMeta("T2F", 6)))))
+    check("a token listed twice in the policy refused", listOf(DOMAIN_NAME, "E202FA Token").all {
+        errors(transfer(it), twice) == listOf("the policy lists this token more than once") })
+    check("the largest uint256 accepted and the next number refused",
+        parseUint(UINT256_MAX.toString()) == UINT256_MAX && parseUint(UINT256_MAX.add(BigInteger.ONE).toString()) == null)
+    // Converting these digits takes many times as long as the limit here (#207).
+    val start = System.nanoTime()
+    check("a number of 1,000,000 digits refused quickly",
+        parseUint("9".repeat(1_000_000)) == null && System.nanoTime() - start < 4_000_000_000L)
     for ((kind, nested) in listOf("an array" to listOf("SecureTransfer"), "an object" to mapOf("a" to 1))) {
         check("$kind as primaryType not quoted", errors(transfer(DOMAIN_NAME, type = nested), tokenPolicy(null))?.first() ==
             "unknown primaryType: (not a string or number)")
