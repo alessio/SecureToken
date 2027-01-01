@@ -75,19 +75,38 @@ fun main(args: Array<String>) {
     }
     check("mixed-case bad checksum rejected", parseAddress("0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAEd") == null)
     check("lowercase accepted", parseAddress("0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed") != null)
+    // Only 0-9, a-f and A-F are hex digits (#191): Character.digit and BigInteger also read other scripts' digits.
+    for ((name, end) in listOf("an Arabic-Indic digit" to "\u0661", "a full-width letter" to "\uff21", "a g" to "g")) {
+        check("address with $name rejected", parseAddress("0x" + "0".repeat(39) + end) == null)
+    }
     val ether = BigInteger.TEN.pow(18)
     check("formatUnits 40", formatUnits(ether.multiply(BigInteger.valueOf(40)), 18) == "40.0")
     check("formatUnits 1 wei", formatUnits(BigInteger.ONE, 18) == "0.000000000000000001")
     check("formatUnits 1.5", formatUnits(ether.add(BigInteger.valueOf(500_000_000_000_000_000L)), 18) == "1.5")
     check("formatUnits 0", formatUnits(BigInteger.ZERO, 18) == "0.0")
     check("isoUtc", isoUtc(1_800_000_000L) == "2027-01-15T08:00:00.000Z")
-    val sig = signRequest(mapOf("domain" to mapOf("name" to DOMAIN_NAME, "version" to DOMAIN_VERSION,
+    fun signWith(privateKey: String) = signRequest(mapOf("domain" to mapOf("name" to DOMAIN_NAME, "version" to DOMAIN_VERSION,
         "chainId" to 1337, "verifyingContract" to "0x00000000000000000000000000000000000000c0"),
         "primaryType" to "SetGuardian", "message" to mapOf("account" to "0x00000000000000000000000000000000000000a1",
         "newGuardian" to "0x00000000000000000000000000000000000000e0", "nonce" to "0", "deadline" to "2000")),
-        Policy(1000L, mapOf("1337" to ChainPolicy(listOf("0x00000000000000000000000000000000000000c0"), emptyMap()))), key)
+        Policy(1000L, mapOf("1337" to ChainPolicy(listOf("0x00000000000000000000000000000000000000c0"), emptyMap()))), privateKey)
+    val sig = signWith(key)
     check("signature is 65 bytes with v 27/28", sig is SignResult.Ok && sig.signature.length == 132 &&
         (sig.signature.substring(130) == "1b" || sig.signature.substring(130) == "1c"))
+    for ((name, end) in listOf("an Arabic-Indic digit" to "\u0661", "a full-width letter" to "\uff21", "a g" to "g", "a plus sign" to "+1",
+        "a minus sign" to "-0")) {
+        val bad = key.dropLast(end.length) + end
+        val result = signWith(bad)
+        check("signing with a key with $name refused", result is SignResult.Err && result.errors == listOf("invalid private key"))
+        check("device address of a key with $name refused", deviceAddress(bad) == null)
+    }
+    val lower = "0x" + "a1".repeat(32) // The vectors' key has no letters.
+    val expected = signWith(lower)
+    for ((name, same) in listOf("upper-case" to "0x" + "A1".repeat(32), "mixed-case" to "0x" + "a1A1".repeat(16))) {
+        val result = signWith(same)
+        check("$name key accepted", deviceAddress(same) != null && deviceAddress(same) == deviceAddress(lower) &&
+            result is SignResult.Ok && expected is SignResult.Ok && result.signature == expected.signature)
+    }
     println("passed=$passed failed=$failed")
     if (failed > 0) System.exit(1)
 }
