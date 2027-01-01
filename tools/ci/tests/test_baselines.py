@@ -57,7 +57,7 @@ EXPECTED = {
                                     "verdict": "PASSED", "failing": []}),
     "ports-rust": ("cargo", cargo(14)),
     "ports-rust-msrv": ("cargo", cargo(14)),
-    "ports-kotlin": ("kotlin", {"exit": 0, "passed": 41, "failed": 0, "failing": []}),
+    "ports-kotlin": ("kotlin", {"exit": 0, "passed": 56, "failed": 0, "failing": []}),
     "ports-swift": ("xctest", {"exit": 0, "executed": 7, "failures": 0, "unexpected": 0,
                                "failing": []}),
     # P3.0 (#122). Each Wave 1 spec raises only its own row; the comment lines keep those edits apart.

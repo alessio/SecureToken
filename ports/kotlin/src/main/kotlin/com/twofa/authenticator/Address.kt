@@ -4,7 +4,7 @@ package com.twofa.authenticator
 fun parseAddress(s: String): ByteArray? {
     if (!s.startsWith("0x")) return null
     val h = s.substring(2)
-    if (h.length != 40 || !h.all { Character.digit(it, 16) >= 0 }) return null
+    if (h.length != 40 || !isHex(h)) return null
     val hasUpper = h.any { it in 'A'..'F' }
     val hasLower = h.any { it in 'a'..'f' }
     val bytes = bytesOf(h.toLowerCase())

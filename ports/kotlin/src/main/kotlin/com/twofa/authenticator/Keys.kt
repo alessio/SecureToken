@@ -51,6 +51,9 @@ fun hexOf(bytes: ByteArray): String {
     return sb.toString()
 }
 
+/** True if every character is 0-9, a-f or A-F. Character.digit also accepts the digits of other scripts. */
+fun isHex(s: String): Boolean = s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+
 fun bytesOf(hex: String): ByteArray {
     require(hex.length % 2 == 0) { "odd-length hex" }
     val out = ByteArray(hex.length / 2)
@@ -64,7 +67,7 @@ fun bytesOf(hex: String): ByteArray {
 fun parsePrivateKey(hex: String): BigInteger? {
     if (!hex.startsWith("0x") || hex.length != 66) return null
     val h = hex.substring(2)
-    if (!h.all { Character.digit(it, 16) >= 0 }) return null
+    if (!isHex(h)) return null
     val d = BigInteger(h, 16)
     return if (d.signum() > 0 && d < Secp256k1.n) d else null
 }

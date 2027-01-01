@@ -4,7 +4,7 @@ A Kotlin port of the Rust crate (`../rust`) and the JavaScript core (`../../pack
 
 ## Status
 
-- **Compiled and tested here:** the core and the vector harness. All 41 checks pass: the device address, 7 valid vectors (digest, summary, and signature), 7 invalid vectors, and 12 unit checks.
+- **Compiled and tested here:** the core and the vector harness. All 56 checks pass: the device address, 7 valid vectors (digest, summary, and signature), 7 invalid vectors, and 27 unit checks.
 - **Not yet tested:** Android itself (Gradle build, `BiometricPrompt`, Keystore). Those belong to the Android app, not this core.
 
 ## Run the checks

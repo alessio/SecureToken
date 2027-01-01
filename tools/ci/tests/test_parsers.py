@@ -570,7 +570,7 @@ class CargoTest(unittest.TestCase):
 class KotlinTest(unittest.TestCase):
     def test_passing_fixture(self):
         self.assertEqual(parse("kotlin", fixture("kotlin_pass.txt"), 0).compared,
-                         {"exit": 0, "passed": 41, "failed": 0, "failing": []})
+                         {"exit": 0, "passed": 56, "failed": 0, "failing": []})
 
     def test_failing_fixture(self):
         self.assertEqual(parse("kotlin", fixture("kotlin_fail.txt"), 1).compared, {
@@ -581,7 +581,7 @@ class KotlinTest(unittest.TestCase):
 
     def test_the_last_summary_wins(self):
         text = "passed=1 failed=0\n" + fixture("kotlin_pass.txt")
-        self.assertEqual(parse("kotlin", text, 0).compared["passed"], 41)
+        self.assertEqual(parse("kotlin", text, 0).compared["passed"], 56)
 
     def test_a_count_that_disagrees_with_the_fail_lines_is_unparsed(self):
         text = "FAIL formatUnits 1.5 \npassed=39 failed=2\n"
