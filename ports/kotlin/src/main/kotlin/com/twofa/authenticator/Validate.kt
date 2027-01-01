@@ -57,7 +57,12 @@ fun parseMessage(primaryType: String, message: Any?): Pair<Map<String, Field>, L
     return Pair(fields, errors)
 }
 
-private fun displayValue(v: Any?): String = v?.toString() ?: "undefined"
+/** A request value for an error message. An array or an object is not quoted, as in the JS and Rust cores. */
+private fun displayValue(v: Any?): String = when (v) {
+    null -> "undefined"
+    is String, is Number, is Boolean -> v.toString()
+    else -> "(not a string or number)"
+}
 
 /** Validate a request against the policy, as the JS and Rust cores do. */
 fun validate(request: Any?, policy: Policy): ValidationResult {
@@ -69,6 +74,7 @@ fun validate(request: Any?, policy: Policy): ValidationResult {
 
     // Domain: exact field set, pinned name and version, chain and contract on the allowlist.
     var chainKey = ""
+    var domainName = DOMAIN_NAME
     var verifying: ByteArray? = null
     val domain = obj["domain"] as? Map<*, *>
     if (domain == null) {
@@ -78,16 +84,18 @@ fun validate(request: Any?, policy: Policy): ValidationResult {
         if (keys.joinToString(",") != "chainId,name,verifyingContract,version") {
             errors.add("domain fields must be exactly name, version, chainId, verifyingContract (got ${keys.joinToString(",")})")
         }
-        if (domain["name"] != DOMAIN_NAME) errors.add("domain.name must be $DOMAIN_NAME")
-        if (domain["version"] != DOMAIN_VERSION) errors.add("domain.version must be $DOMAIN_VERSION")
         val chain = parseUint(domain["chainId"])?.toString()
         val policyChain = chain?.let { policy.chains[it] }
+        verifying = (domain["verifyingContract"] as? String)?.let { parseAddress(it) }
+        val token = if (policyChain != null && verifying != null) tokenFor(policyChain, checksumAddress(verifying)) else null
+        domainName = token?.name ?: DOMAIN_NAME
+        if (domain["name"] != domainName) errors.add("domain.name must be $domainName")
+        if (domain["version"] != DOMAIN_VERSION) errors.add("domain.version must be $DOMAIN_VERSION")
         if (chain != null && policyChain != null) {
             chainKey = chain
         } else {
             errors.add("chainId ${displayValue(domain["chainId"])} is not on the allowlist")
         }
-        verifying = (domain["verifyingContract"] as? String)?.let { parseAddress(it) }
         val allowed = policyChain?.contracts?.mapNotNull { parseAddress(it) }
             ?.any { verifying != null && it.contentEquals(verifying) } ?: false
         if (verifying == null || !allowed) {
@@ -113,7 +121,7 @@ fun validate(request: Any?, policy: Policy): ValidationResult {
     }
 
     return if (errors.isEmpty() && verifying != null) {
-        ValidationResult.Ok(Validated(primaryType, chainKey, verifying, fields))
+        ValidationResult.Ok(Validated(primaryType, chainKey, domainName, verifying, fields))
     } else {
         ValidationResult.Err(errors)
     }

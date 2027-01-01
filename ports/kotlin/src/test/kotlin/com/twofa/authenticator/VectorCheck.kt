@@ -86,7 +86,8 @@ fun main(args: Array<String>) {
     val ether = BigInteger.TEN.pow(18)
     check("formatUnits 40", formatUnits(ether.multiply(BigInteger.valueOf(40)), 18) == "40.0")
     check("formatUnits 1 wei", formatUnits(BigInteger.ONE, 18) == "0.000000000000000001")
-    check("formatUnits 1.5", formatUnits(ether.add(BigInteger.valueOf(500_000_000_000_000_000L)), 18) == "1.5")
+    check("formatUnits 1.5", formatUnits(ether.add(BigInteger.valueOf(500_000_000_000_000_000L)), 18) == "1.5" &&
+        formatUnits(BigInteger.valueOf(15), 1) == "1.5")
     check("formatUnits 0", formatUnits(BigInteger.ZERO, 18) == "0.0")
     check("isoUtc", isoUtc(1_800_000_000L) == "2027-01-15T08:00:00.000Z")
     fun signWith(privateKey: String) = signRequest(mapOf("domain" to mapOf("name" to DOMAIN_NAME, "version" to DOMAIN_VERSION,
@@ -110,6 +111,47 @@ fun main(args: Array<String>) {
         val result = signWith(same)
         check("$name key accepted", deviceAddress(same) != null && deviceAddress(same) == deviceAddress(lower) &&
             result is SignResult.Ok && expected is SignResult.Ok && result.signature == expected.signature)
+    }
+    // The token on Sepolia has its own domain name (#202). The digests and signatures come from the JavaScript core.
+    val token = "0x2D348C6b6Fbf4c98e18229595761d6c97B97A856"
+    fun transfer(name: String, type: Any = "SecureTransfer", chainId: Any = 11155111) = mapOf(
+        "domain" to mapOf("name" to name, "version" to DOMAIN_VERSION, "chainId" to chainId, "verifyingContract" to token),
+        "primaryType" to type, "message" to mapOf("from" to "0x00000000000000000000000000000000000000a1",
+        "to" to "0x00000000000000000000000000000000000000b0", "amount" to "1500000000000000000", "nonce" to "3", "deadline" to "1600"))
+    // The token key is in upper case, because keys are compared without their case.
+    fun tokenPolicy(name: String?, decimals: Int = 18) = Policy(1000L, mapOf("11155111" to
+        ChainPolicy(listOf(token), mapOf("0x" + token.substring(2).toUpperCase() to TokenMeta("E202FA", decimals, name)))))
+    fun errors(request: Any, policy: Policy) = (signRequest(request, policy, key) as? SignResult.Err)?.errors
+    for ((name, digest, signature) in listOf(
+        Triple("E202FA Token", "0xda357a88eea26e2e921b27508b1fd3f74c029d85f0a59ef6d94a9c06d1310424",
+            "0x3bc6f5327664097915ce88ab86f2509f3fcc71a96022d92ab18781c0e95cb84e6762b9d3ff0752f0ee06976d54551f9f2fc1ee65da7d433f51575b35ff7a30b31c"),
+        // Not ASCII: EIP-712 hashes UTF-8.
+        Triple("Jet\u00f3n 2FA", "0x3d1fd566080962d08e34cd19cf1992c16d34b6373e153c37b4a1fe1937baa92a",
+            "0x23017d7c4cb10a7faeceba471429a95d98f56b55aeadaa47e699df52cc06f0f179dd28dfa5f08ccd429e80867e1f474f0a76d50451bc0911a32a291a3b6402871c"))) {
+        val r = signRequest(transfer(name), tokenPolicy(name), key)
+        check("token named $name signed under that name", r is SignResult.Ok && r.lines[0] == "Send 1.5 E202FA" &&
+            r.digest == digest && r.signature == signature)
+    }
+    check("the default name refused for a named token",
+        errors(transfer(DOMAIN_NAME), tokenPolicy("E202FA Token")) == listOf("domain.name must be E202FA Token"))
+    // In the second policy the contract is listed without a token entry, and only another chain pins the name.
+    val elsewhere = Policy(1000L, mapOf("1" to tokenPolicy("E202FA Token").chains.getValue("11155111"),
+        "11155111" to ChainPolicy(listOf(token), emptyMap())))
+    check("a name that only the request gives refused", listOf(tokenPolicy(null), elsewhere).all {
+        errors(transfer("E202FA Token"), it) == listOf("domain.name must be TwoFactorToken") })
+    for ((kind, nested) in listOf("an array" to listOf("SecureTransfer"), "an object" to mapOf("a" to 1))) {
+        check("$kind as primaryType not quoted", errors(transfer(DOMAIN_NAME, type = nested), tokenPolicy(null))?.first() ==
+            "unknown primaryType: (not a string or number)")
+        check("$kind as chainId not quoted", errors(transfer(DOMAIN_NAME, chainId = nested), tokenPolicy(null))?.first() ==
+            "chainId (not a string or number) is not on the allowlist")
+    }
+    for ((decimals, line) in listOf(0 to "Send 1500000000000000000 E202FA", 80 to "Send 0." + "0".repeat(61) + "15 E202FA")) {
+        val r = signRequest(transfer(DOMAIN_NAME), tokenPolicy(null, decimals), key)
+        check("$decimals decimals rendered as in ethers", r is SignResult.Ok && r.lines[0] == line)
+    }
+    for (decimals in listOf(-1, 81)) {
+        check("$decimals decimals refused",
+            errors(transfer(DOMAIN_NAME), tokenPolicy(null, decimals)) == listOf("token decimals must be between 0 and 80"))
     }
     println("passed=$passed failed=$failed")
     if (failed > 0) System.exit(1)

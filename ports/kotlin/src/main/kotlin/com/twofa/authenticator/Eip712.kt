@@ -2,6 +2,7 @@ package com.twofa.authenticator
 
 import java.math.BigInteger
 
+/** The EIP-712 domain name of a token that the policy gives no name. */
 const val DOMAIN_NAME = "TwoFactorToken"
 const val DOMAIN_VERSION = "1"
 
@@ -40,7 +41,7 @@ fun digest(v: Validated): ByteArray {
     val chainId = BigInteger(v.chainKey)
     val domainSeparator = keccak256(
         domainType,
-        keccak256(DOMAIN_NAME.toByteArray(Charsets.US_ASCII)),
+        keccak256(v.domainName.toByteArray(Charsets.UTF_8)),
         keccak256(DOMAIN_VERSION.toByteArray(Charsets.US_ASCII)),
         toFixedBytes(chainId, 32),
         toFixedBytes(BigInteger(1, v.verifyingContract), 32))

@@ -159,22 +159,22 @@
     },
     "ports-rust": {
       "parser": "cargo",
-      "expect": {"exit": 0, "passed": 14, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 14 tests: 9 unit, 3 vector, 2 command-line",
+      "expect": {"exit": 0, "passed": 19, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 19 tests: 13 unit, 3 vector, 3 command-line",
       "source": "ports/rust/README.md",
       "note": "Rust 1.101.0"
     },
     "ports-rust-msrv": {
       "parser": "cargo",
-      "expect": {"exit": 0, "passed": 14, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 14 tests: 9 unit, 3 vector, 2 command-line. Requires Rust 1.89 or later",
+      "expect": {"exit": 0, "passed": 19, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 19 tests: 13 unit, 3 vector, 3 command-line. Requires Rust 1.89 or later",
       "source": "ports/rust/README.md",
       "note": "Rust 1.89.0"
     },
     "ports-kotlin": {
       "parser": "kotlin",
-      "expect": {"exit": 0, "passed": 56, "failed": 0, "failing": []},
-      "stated": "All 56 checks pass",
+      "expect": {"exit": 0, "passed": 68, "failed": 0, "failing": []},
+      "stated": "All 68 checks pass",
       "source": "ports/kotlin/README.md"
     },
     "ports-swift": {
