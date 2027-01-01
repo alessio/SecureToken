@@ -24,6 +24,8 @@ class Validated(
     val primaryType: String,
     /** Decimal chain id, the allowlist key. */
     val chainKey: String,
+    /** The domain name that the policy pins for the token. */
+    val domainName: String,
     val verifyingContract: ByteArray,
     val fields: Map<String, Field>
 )

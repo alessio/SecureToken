@@ -5,8 +5,13 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-/** Equivalent of ethers' formatUnits: "40.0" for exact values, otherwise trailing zeros trimmed. */
+/** The most decimals that ethers' formatUnits accepts. */
+private const val MAX_DECIMALS = 80
+
+/** Equivalent of ethers' formatUnits: "40.0" for exact values, otherwise trailing zeros trimmed. Throws for decimals outside 0 to 80. */
 fun formatUnits(value: BigInteger, decimals: Int): String {
+    require(decimals in 0..MAX_DECIMALS) { "token decimals must be between 0 and $MAX_DECIMALS" }
+    if (decimals == 0) return value.toString()
     val base = BigInteger.TEN.pow(decimals)
     val whole = value.divide(base)
     val frac = value.mod(base)
@@ -34,7 +39,10 @@ fun tokenFor(chain: ChainPolicy, contract: String): TokenMeta? {
     return chain.tokens.entries.firstOrNull { it.key.toLowerCase() == want }?.value
 }
 
-/** Human-readable lines computed from the validated fields, never from text in the request. */
+/**
+ * Human-readable lines computed from the validated fields, never from text in the request.
+ * Throws IllegalArgumentException if the policy gives the token's decimals outside 0 to 80.
+ */
 fun summarize(v: Validated, policy: Policy): List<String> {
     val chain = policy.chains[v.chainKey] ?: throw IllegalStateException("chain not in policy")
     val f = v.fields

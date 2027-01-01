@@ -17,6 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha3::{Digest, Keccak256};
 
+/// The EIP-712 domain name of a token that the policy gives no name.
 pub const DOMAIN_NAME: &str = "TwoFactorToken";
 pub const DOMAIN_VERSION: &str = "1";
 
@@ -47,6 +48,9 @@ pub struct ChainPolicy {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct TokenMeta {
+    /// The token's EIP-712 domain name; DOMAIN_NAME if absent. It comes only from the policy, never from a request.
+    #[serde(default)]
+    pub name: Option<String>,
     pub symbol: String,
     pub decimals: u32,
 }
@@ -138,6 +142,8 @@ pub struct Validated {
     pub primary_type: String,
     /// Decimal chain id, the allowlist key.
     pub chain_key: String,
+    /// The domain name that the policy pins for the token.
+    pub domain_name: String,
     pub verifying_contract: [u8; 20],
     pub fields: BTreeMap<String, Field>,
 }
@@ -213,8 +219,15 @@ fn to_dec(n: &BigUint) -> String {
     n.to_str_radix(10)
 }
 
+/// The most decimals that ethers' formatUnits accepts.
+const MAX_DECIMALS: u32 = 80;
+
 /// Equivalent of ethers' formatUnits: "40.0" for exact values, otherwise trailing zeros trimmed.
+/// Its time grows with `decimals`, so `summarize` refuses more than MAX_DECIMALS first.
 pub fn format_units(value: &BigUint, decimals: u32) -> String {
+    if decimals == 0 {
+        return to_dec(value);
+    }
     let base = BigUint::from(10u8).pow(decimals);
     let whole = value / &base;
     let frac = value % &base;
@@ -245,9 +258,11 @@ fn addr_to_32(a: &[u8; 20]) -> [u8; 32] {
 
 // ---------- validation ----------
 
+/// A request value for an error message. An array or an object is not quoted, as in the JS core.
 fn display_value(v: Option<&Value>) -> String {
     match v {
         Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(_) | Value::Object(_)) => "(not a string or number)".to_string(),
         Some(other) => other.to_string(),
         None => "undefined".to_string(),
     }
@@ -307,6 +322,7 @@ pub fn validate(request: &Value, policy: &Policy) -> Result<Validated, Vec<Strin
 
     // Domain: exact field set, pinned name and version, chain and contract on the allowlist.
     let mut chain_key = String::new();
+    let mut domain_name = DOMAIN_NAME.to_string();
     let mut verifying: Option<[u8; 20]> = None;
     match obj.get("domain").and_then(Value::as_object) {
         None => errors.push("missing domain".to_string()),
@@ -322,14 +338,19 @@ pub fn validate(request: &Value, policy: &Policy) -> Result<Validated, Vec<Strin
                     keys.join(",")
                 ));
             }
-            if d.get("name") != Some(&Value::String(DOMAIN_NAME.to_string())) {
-                errors.push(format!("domain.name must be {DOMAIN_NAME}"));
+            let chain = d.get("chainId").and_then(parse_uint).map(|n| to_dec(&n));
+            let policy_chain = chain.as_ref().and_then(|k| policy.chains.get(k));
+            verifying = d.get("verifyingContract").and_then(Value::as_str).and_then(parse_address);
+            let token = policy_chain.zip(verifying).and_then(|(c, a)| token_for(c, &checksum_address(&a)));
+            if let Some(name) = token.and_then(|t| t.name.clone()) {
+                domain_name = name;
+            }
+            if d.get("name").and_then(Value::as_str) != Some(domain_name.as_str()) {
+                errors.push(format!("domain.name must be {domain_name}"));
             }
             if d.get("version") != Some(&Value::String(DOMAIN_VERSION.to_string())) {
                 errors.push(format!("domain.version must be {DOMAIN_VERSION}"));
             }
-            let chain = d.get("chainId").and_then(parse_uint).map(|n| to_dec(&n));
-            let policy_chain = chain.as_ref().and_then(|k| policy.chains.get(k));
             match (&chain, policy_chain) {
                 (Some(key), Some(_)) => chain_key = key.clone(),
                 _ => errors.push(format!(
@@ -337,7 +358,6 @@ pub fn validate(request: &Value, policy: &Policy) -> Result<Validated, Vec<Strin
                     display_value(d.get("chainId"))
                 )),
             }
-            verifying = d.get("verifyingContract").and_then(Value::as_str).and_then(parse_address);
             let allowed = policy_chain.map_or(false, |c| {
                 c.contracts
                     .iter()
@@ -371,6 +391,7 @@ pub fn validate(request: &Value, policy: &Policy) -> Result<Validated, Vec<Strin
         Ok(Validated {
             primary_type,
             chain_key,
+            domain_name,
             verifying_contract: verifying.expect("checked above"),
             fields,
         })
@@ -433,6 +454,9 @@ pub fn summarize(v: &Validated, policy: &Policy) -> Result<Vec<String>, String> 
             let contract = checksum_address(&v.verifying_contract);
             let amount = f["amount"].as_uint().expect("uint");
             match token_for(chain, &contract) {
+                Some(t) if t.decimals > MAX_DECIMALS => {
+                    return Err(format!("token decimals must be between 0 and {MAX_DECIMALS}"));
+                }
                 Some(t) => lines.push(format!("Send {} {}", format_units(amount, t.decimals), t.symbol)),
                 None => lines.push(format!("Send {} base units of an unlisted token ({contract})", to_dec(amount))),
             }
@@ -497,7 +521,7 @@ pub fn digest(v: &Validated) -> [u8; 32] {
     let chain_id = BigUint::parse_bytes(v.chain_key.as_bytes(), 10).expect("decimal chain id");
     let mut domain = Vec::with_capacity(32 * 5);
     domain.extend_from_slice(&domain_type);
-    domain.extend_from_slice(&keccak(DOMAIN_NAME.as_bytes()));
+    domain.extend_from_slice(&keccak(v.domain_name.as_bytes()));
     domain.extend_from_slice(&keccak(DOMAIN_VERSION.as_bytes()));
     domain.extend_from_slice(&uint_to_32(&chain_id));
     domain.extend_from_slice(&addr_to_32(&v.verifying_contract));
