@@ -173,8 +173,8 @@
     },
     "ports-kotlin": {
       "parser": "kotlin",
-      "expect": {"exit": 0, "passed": 41, "failed": 0, "failing": []},
-      "stated": "All 41 checks pass",
+      "expect": {"exit": 0, "passed": 56, "failed": 0, "failing": []},
+      "stated": "All 56 checks pass",
       "source": "ports/kotlin/README.md"
     },
     "ports-swift": {
