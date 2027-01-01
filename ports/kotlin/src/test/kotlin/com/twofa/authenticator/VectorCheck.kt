@@ -86,7 +86,8 @@ fun main(args: Array<String>) {
     val ether = BigInteger.TEN.pow(18)
     check("formatUnits 40", formatUnits(ether.multiply(BigInteger.valueOf(40)), 18) == "40.0")
     check("formatUnits 1 wei", formatUnits(BigInteger.ONE, 18) == "0.000000000000000001")
-    check("formatUnits 1.5", formatUnits(ether.add(BigInteger.valueOf(500_000_000_000_000_000L)), 18) == "1.5")
+    check("formatUnits 1.5", formatUnits(ether.add(BigInteger.valueOf(500_000_000_000_000_000L)), 18) == "1.5" &&
+        formatUnits(BigInteger.valueOf(15), 1) == "1.5")
     check("formatUnits 0", formatUnits(BigInteger.ZERO, 18) == "0.0")
     check("isoUtc", isoUtc(1_800_000_000L) == "2027-01-15T08:00:00.000Z")
     fun signWith(privateKey: String) = signRequest(mapOf("domain" to mapOf("name" to DOMAIN_NAME, "version" to DOMAIN_VERSION,
@@ -117,8 +118,9 @@ fun main(args: Array<String>) {
         "domain" to mapOf("name" to name, "version" to DOMAIN_VERSION, "chainId" to chainId, "verifyingContract" to token),
         "primaryType" to type, "message" to mapOf("from" to "0x00000000000000000000000000000000000000a1",
         "to" to "0x00000000000000000000000000000000000000b0", "amount" to "1500000000000000000", "nonce" to "3", "deadline" to "1600"))
+    // The token key is in upper case, because keys are compared without their case.
     fun tokenPolicy(name: String?, decimals: Int = 18) = Policy(1000L, mapOf("11155111" to
-        ChainPolicy(listOf(token), mapOf(token.toLowerCase() to TokenMeta("E202FA", decimals, name)))))
+        ChainPolicy(listOf(token), mapOf("0x" + token.substring(2).toUpperCase() to TokenMeta("E202FA", decimals, name)))))
     fun errors(request: Any, policy: Policy) = (signRequest(request, policy, key) as? SignResult.Err)?.errors
     for ((name, digest, signature) in listOf(
         Triple("E202FA Token", "0xda357a88eea26e2e921b27508b1fd3f74c029d85f0a59ef6d94a9c06d1310424",
@@ -132,8 +134,11 @@ fun main(args: Array<String>) {
     }
     check("the default name refused for a named token",
         errors(transfer(DOMAIN_NAME), tokenPolicy("E202FA Token")) == listOf("domain.name must be E202FA Token"))
-    check("a name that only the request gives refused",
-        errors(transfer("E202FA Token"), tokenPolicy(null)) == listOf("domain.name must be TwoFactorToken"))
+    // In the second policy the contract is listed without a token entry, and only another chain pins the name.
+    val elsewhere = Policy(1000L, mapOf("1" to tokenPolicy("E202FA Token").chains.getValue("11155111"),
+        "11155111" to ChainPolicy(listOf(token), emptyMap())))
+    check("a name that only the request gives refused", listOf(tokenPolicy(null), elsewhere).all {
+        errors(transfer("E202FA Token"), it) == listOf("domain.name must be TwoFactorToken") })
     for ((kind, nested) in listOf("an array" to listOf("SecureTransfer"), "an object" to mapOf("a" to 1))) {
         check("$kind as primaryType not quoted", errors(transfer(DOMAIN_NAME, type = nested), tokenPolicy(null))?.first() ==
             "unknown primaryType: (not a string or number)")

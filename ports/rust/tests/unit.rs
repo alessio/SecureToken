@@ -37,6 +37,7 @@ fn format_units_matches_ethers() {
     assert_eq!(format_units(&BigUint::from(1u8), 18), "0.000000000000000001");
     assert_eq!(format_units(&(ether(1) + BigUint::from(500_000_000_000_000_000u64)), 18), "1.5");
     assert_eq!(format_units(&BigUint::from(0u8), 18), "0.0");
+    assert_eq!(format_units(&BigUint::from(15u8), 1), "1.5");
 }
 
 #[test]
@@ -63,11 +64,12 @@ fn iso_timestamps_match_js_to_iso_string() {
 const KEY: &str = "0x1111111111111111111111111111111111111111111111111111111111111111";
 
 /// A policy for the token on Sepolia, with the given domain name (null for none) and decimals.
+/// Its token key is in upper case, because keys are compared without their case.
 fn token_policy(name: Value, decimals: u32) -> Policy {
     serde_json::from_value(json!({
         "now": 1_000u64,
         "chains": { "11155111": { "contracts": ["0x2D348C6b6Fbf4c98e18229595761d6c97B97A856"],
-            "tokens": { "0x2d348c6b6fbf4c98e18229595761d6c97b97a856": { "name": name, "symbol": "E202FA", "decimals": decimals } } } }
+            "tokens": { "0x2D348C6B6FBF4C98E18229595761D6C97B97A856": { "name": name, "symbol": "E202FA", "decimals": decimals } } } }
     })).unwrap()
 }
 
@@ -104,6 +106,12 @@ fn the_domain_name_comes_from_the_policy_and_never_from_the_request() {
     assert_eq!(errors("TwoFactorToken", token_policy(json!("E202FA Token"), 18)), ["domain.name must be E202FA Token"]);
     assert_eq!(errors("E202FA Token", token_policy(Value::Null, 18)), ["domain.name must be TwoFactorToken"]);
     assert!(validate(&token_transfer("TwoFactorToken"), &token_policy(Value::Null, 18)).is_ok());
+    // The contract is listed without a token entry, and only another chain pins the name.
+    let mut elsewhere = token_policy(json!("E202FA Token"), 18);
+    let named = elsewhere.chains["11155111"].clone();
+    elsewhere.chains.get_mut("11155111").unwrap().tokens.clear();
+    elsewhere.chains.insert("1".to_string(), named);
+    assert_eq!(errors("E202FA Token", elsewhere), ["domain.name must be TwoFactorToken"]);
 }
 
 #[test]
