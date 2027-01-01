@@ -159,15 +159,15 @@
     },
     "ports-rust": {
       "parser": "cargo",
-      "expect": {"exit": 0, "passed": 12, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 12 tests: 9 unit, 3 vector",
+      "expect": {"exit": 0, "passed": 14, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 14 tests: 9 unit, 3 vector, 2 command-line",
       "source": "ports/rust/README.md",
       "note": "Rust 1.101.0"
     },
     "ports-rust-msrv": {
       "parser": "cargo",
-      "expect": {"exit": 0, "passed": 12, "failed": 0, "ignored": 0, "failing": []},
-      "stated": "cargo test # 12 tests: 9 unit, 3 vector. Requires Rust 1.89 or later",
+      "expect": {"exit": 0, "passed": 14, "failed": 0, "ignored": 0, "failing": []},
+      "stated": "cargo test # 14 tests: 9 unit, 3 vector, 2 command-line. Requires Rust 1.89 or later",
       "source": "ports/rust/README.md",
       "note": "Rust 1.89.0"
     },
