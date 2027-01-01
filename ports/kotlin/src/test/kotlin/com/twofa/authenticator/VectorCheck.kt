@@ -76,9 +76,13 @@ fun main(args: Array<String>) {
     check("mixed-case bad checksum rejected", parseAddress("0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAEd") == null)
     check("lowercase accepted", parseAddress("0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed") != null)
     // Only 0-9, a-f and A-F are hex digits (#191): Character.digit and BigInteger also read other scripts' digits.
-    for ((name, end) in listOf("an Arabic-Indic digit" to "\u0661", "a full-width letter" to "\uff21", "a g" to "g")) {
+    for ((name, end) in listOf("an Arabic-Indic digit" to "\u0661", "a full-width letter" to "\uff21")) {
         check("address with $name rejected", parseAddress("0x" + "0".repeat(39) + end) == null)
     }
+    check("only the 22 hex digits accepted in an address and a key", ('\u0000'..'\uffff').all {
+        val hex = it in "0123456789abcdefABCDEF"
+        (parseAddress("0x$it" + "0".repeat(39)) != null) == hex && (parsePrivateKey("0x$it" + "1".repeat(63)) != null) == hex
+    })
     val ether = BigInteger.TEN.pow(18)
     check("formatUnits 40", formatUnits(ether.multiply(BigInteger.valueOf(40)), 18) == "40.0")
     check("formatUnits 1 wei", formatUnits(BigInteger.ONE, 18) == "0.000000000000000001")

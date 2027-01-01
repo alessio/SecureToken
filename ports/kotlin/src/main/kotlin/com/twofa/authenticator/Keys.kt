@@ -54,7 +54,8 @@ fun hexOf(bytes: ByteArray): String {
 /** True if every character is 0-9, a-f or A-F. Character.digit also accepts the digits of other scripts. */
 fun isHex(s: String): Boolean = s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
-fun bytesOf(hex: String): ByteArray {
+/** Bytes of hex that the caller has checked with isHex. */
+internal fun bytesOf(hex: String): ByteArray {
     require(hex.length % 2 == 0) { "odd-length hex" }
     val out = ByteArray(hex.length / 2)
     for (i in out.indices) {
