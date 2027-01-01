@@ -325,6 +325,8 @@ jobs:
           - {suite: fuzz-scenarios-flows, dir: packages/fuzz-scenarios, command: [node, --test, test/fuzz-flows.test.mjs]}
           # The console and the phone page together, in headless Chromium on anvil (P3.D1, #141).
           - {suite: poc-e2e, dir: apps/console, command: [node, --test, test/poc.e2e.test.mjs], web_build: true}
+          # The PoC release bundle: its builder, and the checksums of the committed release (P3.D2, #142).
+          - {suite: poc-bundle, dir: ".", command: [node, --test, scripts/test/build-poc-bundle.test.mjs]}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}

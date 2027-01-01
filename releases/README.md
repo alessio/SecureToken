@@ -8,6 +8,9 @@ releases/
   v0.1.0-testnet/
     RELEASE.md          notes, checklist, deployment links
     artefacts/          ABI, standard-JSON input, bytecode, SHA256SUMS
+  v0.2.0-poc/
+    RELEASE.md          notes, checklist, known limits, the owner's smoke test
+    bundle/             the console and the phone page, their licences, SHA256SUMS
 ```
 
 Rules:
@@ -22,6 +25,7 @@ Rules:
   - `TwoFactorToken.deployed-bytecode.hex`: the runtime code as compiled, with the immutables still zero (the on-chain code differs at the immutable references; the explorer handles that when it verifies);
   - `SHA256SUMS` over the other four.
 - Write them with `python3 tools/deploy/deploy_tool.py artefacts export --artifact contracts/out/TwoFactorToken.sol/TwoFactorToken.json --project contracts --out <empty dir>` after `forge build`, and copy the folder to `releases/<version>/artefacts/`. Check with `python3 tools/deploy/deploy_tool.py artefacts verify --dir releases/<version>/artefacts --solc <solc 0.8.24>` (it recompiles the standard-JSON input and compares both bytecodes) and `cd releases/<version>/artefacts && sha256sum --check --strict SHA256SUMS`.
+- `bundle/` holds the static pages of a proof-of-concept release, built for one deployment by `node scripts/build-poc-bundle.mjs --record <record> --out <empty dir>` after `npm ci`. Its `SHA256SUMS` covers every other file in it. The `poc-bundle` job checks the committed files but does not rebuild them, because the apps change after a release. The reviewer of the release rebuilds the bundle once and compares it. A release that ships no new contract has no `artefacts/`.
 - CI runs `tools/deploy/deploy_tool.py check` on every pull request, and its `deps` job recompiles every committed release's artefacts.
 - Each deployment of a release has a record in `deployments/<network>/` that names the release.
 - A change to a signed type, the EIP-712 domain or a nonce rule is a breaking release (new minor version before 1.0).

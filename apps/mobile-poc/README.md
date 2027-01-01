@@ -47,7 +47,10 @@ then open `http://localhost:8080/`. A phone needs the folder served over HTTPS.
 
 ## Test
 
-`node --test test/vault.test.mjs` (13 tests).
+From `apps/mobile-poc`:
+
+- `node --test test/vault.test.mjs` (13 tests)
+- `node --test test/qr.test.mjs` (10 tests)
 
 ## Limits
 
@@ -56,4 +59,7 @@ then open `http://localhost:8080/`. A phone needs the folder served over HTTPS.
   origin can read an unlocked key. Serve the app on an origin that serves nothing else.
 - **No zeroing.** JavaScript cannot erase a key or a passphrase from memory. Lock drops the reference only.
 - **No backup and no export.** Clearing the browser's data loses the key. Set a guardian when you enroll.
+- **Safari deletes stored data.** Safari removes what a site has stored after 7 days of Safari use without a visit,
+  unless the page was added to the home screen ([WebKit](https://webkit.org/tracking-prevention/); not tested here).
+  That loses the key. Add the page to the home screen before you create the key.
 - **Offline.** The phone cannot see the chain, so it cannot warn about a pending recovery. Check the console.
