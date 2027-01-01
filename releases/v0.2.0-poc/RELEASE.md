@@ -15,7 +15,7 @@ A proof of concept of the whole flow on Sepolia: a console for MetaMask on a com
 - Commit: the merge commit of the pull request that closes #142, tagged by the owner (#143)
 - Tag: `v0.2.0-poc`, made by the owner after the smoke test below (#143)
 - Stage: a proof of concept beside Stage 2 (`docs/plans/0003-poc-bundle.md`)
-- Spec issues: #122, #123, #124, #125, #126, #127, #128, #141, #142
+- Spec issues: #122, #123, #124, #125, #126, #127, #128, #137, #138, #141, #142, #147, #151
 
 ## Changes
 
@@ -94,30 +94,30 @@ diff -r artefacts/poc-bundle releases/v0.2.0-poc/bundle
 
 1. Make two **new** MetaMask accounts, the owner and the guardian. Get 0.01 Sepolia ETH for the owner and 0.005 for the guardian. Never import the deployer's key or the walkthrough phrase.
 2. In a clone at this release's commit, check the bundle as above.
-3. Serve the console on your computer:
+3. Serve the console on your computer. Use the ports given here, not those of `docs/smoke-testing.md`. On an address that you used before, MetaMask connects without asking, and the browser can run the old files from its cache.
 
    ```sh
-   python3 -m http.server 8082 --bind 127.0.0.1 --directory releases/v0.2.0-poc/bundle/console
+   python3 -m http.server 8086 --bind 127.0.0.1 --directory releases/v0.2.0-poc/bundle/console
    ```
 
 4. Serve the phone page in one of these ways. It needs HTTPS, or `localhost` on the phone itself.
-   - **Android with a USB cable.** Nothing is published. Run both commands, the second in another terminal, then open `http://localhost:8083/` in Chrome on the phone:
+   - **Android with a USB cable.** Nothing is published. Run both commands, the second in another terminal, then open `http://localhost:8087/` in Chrome on the phone:
 
      ```sh
-     adb reverse tcp:8083 tcp:8083
+     adb reverse tcp:8087 tcp:8087
      ```
 
      ```sh
-     python3 -m http.server 8083 --bind 127.0.0.1 --directory releases/v0.2.0-poc/bundle/mobile-poc
+     python3 -m http.server 8087 --bind 127.0.0.1 --directory releases/v0.2.0-poc/bundle/mobile-poc
      ```
 
    - **A static host with HTTPS.** It works on any phone, and the page is public. Give it an origin that serves nothing else, because any other page on the same origin can read its storage. All GitHub Pages projects of one account share an origin, unless they have their own domain.
    - **A temporary HTTPS tunnel** to your computer. The tunnel's provider could change the page, and a new address means a new, empty key store.
-5. Select the owner account in MetaMask, then open `http://localhost:8082/`.
+5. Select the owner account in MetaMask, then open `http://localhost:8086/`.
 
 ### Steps
 
-After each action, wait for the buttons to come back. If the console says "sent, not yet confirmed", look at the wallet's activity before you try again.
+After each action, wait for the buttons to come back. If the console says "sent, not yet confirmed", look at the wallet's activity before you try again. If it says that the transaction may still go out, do what that message says instead: MetaMask can list a transaction as failed although it went through (#158).
 
 | # | Do | Expect |
 |---|---|---|
@@ -137,7 +137,7 @@ Execute is left out, because it needs a wait of at least 2 days. The Stage 1 wal
 ### Afterwards
 
 1. Report on #143: the phone, browser and MetaMask versions, how you served the phone page, pass or fail for each step, the transaction hashes, and whether the camera worked in each direction in steps 3 and 4. Never post a screenshot that shows a key, a recovery phrase, a passphrase or an RPC URL.
-2. On the phone, click **Lock**, then **Delete stored key**. Take the phone page down, or say on #143 that it stays up.
+2. On the phone, click **Done** if a response is still on the screen, then **Lock**, then **Delete stored key**. Stop both servers with Ctrl-C. If you used a USB cable, also run `adb reverse --remove tcp:8087`. Take the phone page down, or say on #143 that it stays up.
 3. If the steps pass, or you accept the failures on #143, tag this release's commit:
 
    ```sh

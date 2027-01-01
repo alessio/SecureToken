@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEST_KEYS, TEST_MNEMONIC } from '../../apps/console/scripts/chain.mjs';
+import { configFromRecord } from '../../apps/console/scripts/site.mjs';
 import { DEVICE_KEY } from '../../apps/console/test/helpers.mjs';
 import { buildBundle } from '../build-poc-bundle.mjs';
 
@@ -94,6 +95,7 @@ test('3. both configs hold the record, with no RPC URL, owner, test wallet or pu
     assert.equal(CONFIG.tokenMeta.symbol, FIXTURE_RECORD.constructorArgs.symbol, name);
     assert.equal(CONFIG.rpcUrl, null, name);
     assert.equal(CONFIG.owner, null, name);
+    assert.deepEqual(CONFIG, configFromRecord(FIXTURE_RECORD), name);   // the decimals and the gas limit too
   }
   const secrets = [TEST_MNEMONIC, ...[...TEST_KEYS, DEVICE_KEY].map((key) => key.slice(2))];
   for (const file of filesIn(dir)) {
@@ -170,6 +172,9 @@ test('7. the committed release: checksums, no unlisted file, the Sepolia record,
   assert.deepEqual(fs.readdirSync(release).sort(), ['RELEASE.md', 'bundle']);
   const sums = checkSums(dir);
   assert.equal(sums.status, 0, sums.stdout + sums.stderr);
+  // The release is frozen: a change to any of its files also changes this digest.
+  assert.equal(createHash('sha256').update(read(dir, 'SHA256SUMS')).digest('hex'),
+    'daa8a246f13c2f09eee13224244ebb6acab6ea1f812645a65f3229adca087477');
   const listed = read(dir, 'SHA256SUMS').toString('utf8').trimEnd().split('\n').map((line) => line.slice(66));
   assert.deepEqual(listed, filesIn(dir).filter((f) => f !== 'SHA256SUMS'));
 
