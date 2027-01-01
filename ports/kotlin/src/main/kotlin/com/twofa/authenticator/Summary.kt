@@ -33,11 +33,14 @@ private fun addrOrNone(f: Field?): String {
     return if (isZeroAddress(b)) "none" else checksumAddress(b)
 }
 
-/** Token metadata lookup. Keys are compared case-insensitively. */
-fun tokenFor(chain: ChainPolicy, contract: String): TokenMeta? {
+/** The policy's entries for a token. Keys are compared case-insensitively. `validate` refuses more than one. */
+internal fun tokensFor(chain: ChainPolicy, contract: String): List<TokenMeta> {
     val want = contract.toLowerCase()
-    return chain.tokens.entries.firstOrNull { it.key.toLowerCase() == want }?.value
+    return chain.tokens.filterKeys { it.toLowerCase() == want }.values.toList()
 }
+
+/** Token metadata lookup. Returns null if the token is not listed. */
+fun tokenFor(chain: ChainPolicy, contract: String): TokenMeta? = tokensFor(chain, contract).firstOrNull()
 
 /**
  * Human-readable lines computed from the validated fields, never from text in the request.

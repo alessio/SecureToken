@@ -4,7 +4,7 @@ A Kotlin port of the Rust crate (`../rust`) and the JavaScript core (`../../pack
 
 ## Status
 
-- **Compiled and tested here:** the core and the vector harness. All 68 checks pass: the device address, 7 valid vectors (digest, summary, and signature), 7 invalid vectors, and 39 unit checks.
+- **Compiled and tested here:** the core and the vector harness. All 71 checks pass: the device address, 7 valid vectors (digest, summary, and signature), 7 invalid vectors, and 42 unit checks.
 - **Not yet tested:** Android itself (Gradle build, `BiometricPrompt`, Keystore). Those belong to the Android app, not this core.
 
 ## Run the checks
@@ -35,7 +35,7 @@ It expects `kotlinc` on `PATH` and the Bouncy Castle, json-lib, and Kotlin stdli
 - **Bouncy Castle is used through its lightweight API.** Android ships its own trimmed Bouncy Castle provider, which conflicts with the full library. Use `org.bouncycastle:bcprov-jdk18on` and do not register it as a security provider. The core needs only the digest, signer, and curve classes.
 - **Signing is deterministic (RFC 6979)** and low-S, which is what the vectors and the contract expect.
 - **Keys are not zeroised by this code.** `ByteArray` buffers are cleared only where the caller clears them. The Android layer must hold the key in the Keystore-wrapped store, unwrap it after the biometric check, sign, and clear the buffers. Test that on a device.
-- **The domain name comes from the policy.** `TokenMeta.name` is the token's EIP-712 domain name, which is its ERC-20 name. Without it, only `TwoFactorToken` is accepted. A name in a request alone is never trusted. A token may have at most 80 decimals, as in ethers.
+- **The domain name comes from the policy.** `TokenMeta.name` is the token's EIP-712 domain name, which is its ERC-20 name. Without it, only `TwoFactorToken` is accepted. A name in a request alone is never trusted. A policy that lists the token twice, with keys that differ only in case, is refused. A token may have at most 80 decimals, as in ethers.
 - **Kotlin 1.3 syntax.** Written to compile with the 1.3 compiler used for testing. Newer Kotlin accepts it, with deprecation warnings for `toLowerCase` and `toUpperCase`.
 
 ## Gradle (for the Android app)

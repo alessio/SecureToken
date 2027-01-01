@@ -1,5 +1,5 @@
    Compiling twofa-authenticator v0.1.0 (/home/runner/work/SecureToken/SecureToken/ports/rust)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s
      Running unittests src/lib.rs (target/debug/build/twofa-authenticator/81e5594129c9843b/out/twofa_authenticator-81e5594129c9843b)
 
 running 0 tests
@@ -23,28 +23,30 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
      Running tests/unit.rs (target/debug/build/twofa-authenticator/3bb86d034ced1b79/out/unit-3bb86d034ced1b79)
 
-running 13 tests
+running 15 tests
+test a_policy_that_lists_the_token_twice_is_refused ... ok
+test a_token_pinned_with_a_name_is_signed_under_that_name ... ok
 test all_lowercase_and_all_uppercase_are_accepted_without_checksum ... ok
 test an_error_does_not_quote_an_array_or_an_object ... ok
-test eip55_reference_addresses_round_trip ... ok
-test format_units_matches_ethers ... ok
-test iso_timestamps_match_js_to_iso_string ... ok
-test mixed_case_with_a_wrong_checksum_is_rejected ... ok
-test a_token_pinned_with_a_name_is_signed_under_that_name ... ok
 test a_malformed_private_key_is_refused_without_quoting_it ... ok
-test private_key_hex_may_be_in_either_case ... ok
+test format_units_matches_ethers ... ok
+test a_number_has_at_most_the_78_digits_of_the_largest_uint256 ... ok
+test mixed_case_with_a_wrong_checksum_is_rejected ... ok
+test eip55_reference_addresses_round_trip ... ok
 test a_private_key_must_be_32_bytes ... ok
 test the_domain_name_comes_from_the_policy_and_never_from_the_request ... ok
+test iso_timestamps_match_js_to_iso_string ... ok
+test private_key_hex_may_be_in_either_case ... ok
 test token_decimals_are_limited_to_80_as_in_ethers ... ok
 test signatures_are_low_s_and_use_v_27_or_28 ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
 
      Running tests/vectors.rs (target/debug/build/twofa-authenticator/3ab89e8118348935/out/vectors-3ab89e8118348935)
 
 running 3 tests
-test negative_vectors_are_rejected_with_the_expected_error ... ok
 test device_address_matches_the_vector_file ... ok
+test negative_vectors_are_rejected_with_the_expected_error ... ok
 test positive_vectors_match_digest_summary_and_signature ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s

@@ -9,7 +9,7 @@ The shared signing logic for the device key (factor 2) of TwoFactorToken. It val
 | `src/core.mjs` | Validation (allowlisted domain, exact fields and types, deadline window), summary rendering, digest, signing |
 | `src/transport.mjs` | The QR text codec (`twofa:req:1:`, `twofa:sig:1:`). Texts over 4096 characters and malformed payloads are refused |
 | `src/device-app.mjs` | The phone app's request handler: decode, validate, ask for approval, sign |
-| `test/core.test.mjs` | 22 unit tests, one per rejection path, plus summary, pinned-name, wrong-type and private key regressions |
+| `test/core.test.mjs` | 24 unit tests, one per rejection path, plus summary, pinned-name, wrong-type and private key regressions |
 | `test/transport.test.mjs` | 5 codec tests: round trips, malformed texts, the size limit, the package exports |
 | `test/vectors.test.mjs` | Regression check against `vectors/vectors.json` |
 | `test/chain.test.mjs` | End-to-end: the core signs, the real contract (the canonical v5 + ERC-1271 token, from `../../contracts/src`) accepts or rejects |
@@ -20,13 +20,13 @@ The shared signing logic for the device key (factor 2) of TwoFactorToken. It val
 
 Node code and the browser import map read `two-factor-authenticator-core/core.mjs`, `/transport.mjs` and `/device-app.mjs`. The console keeps generated copies of the three in `apps/console/src/` (`npm run abi` there).
 
-The EIP-712 domain name is the token's ERC-20 name. A policy pins it per token (`tokens[address].name`); without it, only `TwoFactorToken` is accepted. A name in a request alone is never trusted. The version is always `1`.
+The EIP-712 domain name is the token's ERC-20 name. A policy pins it per token (`tokens[address].name`); without it, only `TwoFactorToken` is accepted. A name in a request alone is never trusted. A policy that lists the token twice, with keys that differ only in case, is refused. The version is always `1`.
 
 ## Run
 
 ```bash
 npm install
-npm test          # 46 checks; needs ../../contracts/src/TwoFactorToken.sol for the chain test
+npm test          # 48 checks; needs ../../contracts/src/TwoFactorToken.sol for the chain test
 npm run vectors   # regenerate vectors (review the diff before committing)
 ```
 
