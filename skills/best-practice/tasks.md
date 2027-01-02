@@ -25,6 +25,16 @@ Entry format:
 
 ## Open
 
+### P-016 [rule] An error never quotes input that can hold a key
+- Source: #193, #194 (PRs #195, #198)
+- Detail: Parsers and libraries often quote the value they could not read. `twofa` passed on such a message, and it could hold all or part of the device key. Where the input can hold a key, print a fixed text, or only the kind of the value. Test it with a key in every field, in damaged input, and in stdout and stderr.
+- Status: open
+
+### P-015 [rule] Read untrusted text with an ASCII allowlist, and check its length first
+- Source: #191, #203, #207 (PRs #204, #208)
+- Detail: Library parsers accept more than they seem to. Kotlin's digit functions took full-width and other non-ASCII digits in a key and an address, and Swift's `UInt8(_, radix: 16)` takes a sign. Check every character against the allowed ASCII set yourself. Check the length before a costly conversion: a number of a million digits took Kotlin 16 s.
+- Status: open
+
 ### P-014 [decision] The project is CC0-1.0
 - Source: #69 (owner decision, 2026-12), #87
 - Detail: The project's own code and documentation are dedicated to the public domain under CC0 1.0 Universal (`LICENSE`, pinned by size and SHA-256 in `tools/deploy/deploytool/licence.py`). Third-party code and media keep their own licences: OpenZeppelin (MIT) and its copies under `tools/deploy/tests/fixtures/sources/openzeppelin/`, every package dependency, and the Unsplash cover photo. The frozen token snapshot under `tools/deploy/tests/fixtures/sources/project/` is the project's own code and is covered by `LICENSE`; its MIT header is historical and stays because the export tests pin its hash. New project files carry the CC0 1.0 identifier on an SPDX line, and `tools/deploy/tests/test_repo_licence.py` enforces it for every tracked file outside `tools/deploy/tests/fixtures/sources/`. Do not add a `license` field to a `package.json` without running the Lockfiles workflow, since it changes `package-lock.json`.
