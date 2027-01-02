@@ -26,13 +26,13 @@ Entry format:
 ## Open
 
 ### P-016 [rule] An error never quotes input that can hold a key
-- Source: #193, #194 (PRs #195, #198)
-- Detail: Parsers and libraries often quote the value they could not read. `twofa` passed on such a message, and it could hold all or part of the device key. Where the input can hold a key, print a fixed text, or only the kind of the value. Test it with a key in every field, in damaged input, and in stdout and stderr.
+- Source: #193, #194 (PRs #195, #198, 2027-01-02)
+- Detail: Parsers and libraries often quote the value they could not read. `twofa` passed on such a message, and it could hold all or part of the device key. Where the input can hold a key, print a fixed text, or only the kind and place of the error. Test it with a key in the wrong place, in damaged input, and in stdout and stderr. One limit is accepted: once the input can be read, the cores' errors can still quote the request and the policy, such as `primaryType` or `chainId` (`ports/rust/README.md`).
 - Status: open
 
 ### P-015 [rule] Read untrusted text with an ASCII allowlist, and check its length first
-- Source: #191, #203, #207 (PRs #204, #208)
-- Detail: Library parsers accept more than they seem to. Kotlin's digit functions took full-width and other non-ASCII digits in a key and an address, and Swift's `UInt8(_, radix: 16)` takes a sign. Check every character against the allowed ASCII set yourself. Check the length before a costly conversion: a number of a million digits took Kotlin 16 s.
+- Source: #191, #203, #207 (PRs #204, #208, 2027-01-02)
+- Detail: Library parsers accept more than they seem to. In Kotlin, `Character.digit` took full-width and other non-ASCII digits in a key and an address, and Swift's `UInt8(_, radix: 16)` takes a sign. Check every character against the allowed ASCII set yourself. Check the length before a costly conversion: a number of a million digits took Kotlin 16 s.
 - Status: open
 
 ### P-014 [decision] The project is CC0-1.0

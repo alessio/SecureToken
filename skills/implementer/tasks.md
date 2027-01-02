@@ -26,8 +26,8 @@ Entry format:
 ## Open
 
 ### IM-009 [lesson] The records that change with a signing core
-- Source: #191, #202, #207 (PRs #204, #206, #208)
-- Detail: `packages/authenticator-core/src/core.mjs` is the reference, and the ports follow it. After a change to it, run `npm run abi` in `apps/console`, which writes the console's copies. When a test count changes, change the count in the suite's README, `tools/ci/baselines.json`, `EXPECTED` in `tools/ci/tests/test_baselines.py`, and the fixtures and counts of `test_parsers.py`. Each imported file needs its hash and a reason in the manifest (IM-004), and `tools/import/tests/test_cross_paths.py` lists every reason of the core's README. `releases/<version>/bundle/` is a frozen release: a core change does not rebuild it.
+- Source: #191, #202, #207 (PRs #204, #206, #208, 2027-01-02)
+- Detail: `packages/authenticator-core/src/core.mjs` is the reference, and the ports follow it. After a change to it, run `npm run abi` in `apps/console`, which writes the console's copies. When a test count changes, change the count in the suite's README, `tools/ci/baselines.json`, `EXPECTED` in `tools/ci/tests/test_baselines.py`, and the fixtures and counts of `test_parsers.py`. Update the rows on those fixtures in `tools/ci/README.md` too: no test checks them. List the new baseline in the PR body. Each imported file needs its hash and a reason in the manifest (IM-004), and `tools/import/tests/test_cross_paths.py` lists every reason of the core's README. `releases/<version>/bundle/` is a frozen release: a core change does not rebuild it.
 - Status: open
 
 ### IM-008 [rule] Never invent a SHA, version or hash
@@ -37,7 +37,7 @@ Entry format:
 
 ### IM-007 [rule] Try the package registries, and keep the lockfile to its workflow
 - Source: #209 (2027-01-02), replaces IM-001
-- Detail: The npm registry, crates.io and Maven Central answered from a cloud session on 2027-01-02. The environment's network settings decide this, so try before you say that a suite cannot run here. Run every suite that the container can run, and leave the others to CI, such as Swift. Only the Lockfiles workflow writes `package-lock.json`.
+- Detail: The npm registry, crates.io and Maven Central answered from a cloud session on 2027-01-02. The environment's network settings decide this, so try before you say that a suite cannot run here. Run every suite that the container can run, and leave the others to CI, such as Swift. Only the Lockfiles workflow writes `package-lock.json`, so install with `npm ci`.
 - Status: open
 
 ### IM-006 [lesson] Use --json for gh issue view and explicit --base/--head for gh pr create

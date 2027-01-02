@@ -26,18 +26,18 @@ Entry format:
 ## Open
 
 ### T-017 [lesson] Prove a timed test both ways
-- Source: #207, PR #208 review
+- Source: #207, PR #208 review (2027-01-02)
 - Detail: A test that limits a time must fail without the fix in a debug and in a release build, and pass with a wide margin on a busy machine. The first Rust test used 1,000,000 digits: the old code took 13 s in a debug build but only 0.94 s in a release build, under the 2 s limit, so the test missed it there. With 2,000,000 digits it fails in both.
 - Status: open
 
 ### T-016 [lesson] Vary one condition at a time, and put a wrong value in every place
-- Source: #191, #202, #207 (reviews of PRs #204, #206, #208)
-- Detail: Reviewers made deliberate mistakes that our new tests did not notice. The missing cases were: a wrong character anywhere but at the end of a key; an entry under another chain; a key in another case; two duplicates that are equal; a request type other than the usual one; and the valid neighbour, such as one entry on each of two chains. Before a pull request, break each condition of the new check in a copy of the code, and see a test fail.
+- Source: #191, #202, #207 (reviews of PRs #204, #206, #208, 2027-01-02)
+- Detail: Reviewers made deliberate mistakes that our new tests did not notice. The missing cases were: a wrong character anywhere but at the end of a private key; a token entry under another chain; a token's address in another case; two duplicates that are equal; a request type other than the usual one; and the valid neighbour, such as one entry on each of two chains. Before a pull request, break each condition of the new check in a separate worktree (RV-009), and see a test fail.
 - Status: open
 
 ### T-015 [rule] Compare the signing cores on random inputs
-- Source: #191, #202, #207 (PRs #204, #206, #208)
-- Detail: The JavaScript core is the reference. After a change to a core or a port, send the same random requests and policies, valid and damaged, through it and every port that runs here. Compare the result, lines, digest, signature and errors, in order. Explain each difference as known (#130) or fix it. The seven positive and seven negative vectors did not show any of the faults in #191, #202 and #207. Swift does not run here: write what it needs on an issue.
+- Source: #191, #202, #207 (PRs #204, #206, #208, 2027-01-02)
+- Detail: The JavaScript core is the reference. After a change to a core or a port, send the same random requests and policies, valid and damaged, through it and every port that runs here. Compare the result, lines, digest, signature and errors, in order. Explain each difference as known (#130). If it is not, find out which core is wrong before you change one: it can be the JavaScript core. The seven positive and seven negative vectors did not show any of the faults in #191, #202 and #207. Swift does not run here: write what it needs on an issue.
 - Status: open
 
 ### T-014 [rule] Copy and freeze caller inputs before validating them in JS helpers
