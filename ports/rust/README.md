@@ -17,13 +17,13 @@ A Rust port of `../../packages/authenticator-core/src/core.mjs`. It implements t
 Requires Rust 1.89 or later (`keccak` 0.2.4, which `sha3` uses, needs it). The crate lives at `ports/rust` in this repository, next to `packages/authenticator-core`, because the tests read the vectors from there.
 
 ```bash
-cargo test                       # 19 tests: 13 unit, 3 vector, 3 command-line
+cargo test                       # 21 tests: 15 unit, 3 vector, 3 command-line
 cargo run --bin twofa < input.json
 ```
 
 `input.json` is `{"request": ..., "policy": ..., "deviceKey": "0x..."}`. Exit code 0 means signed; exit code 1 means the validation errors are in the output; exit code 2 means that the input could not be read. Then stderr gives only the kind of error and its place, never the input, which can hold the key. A `Data` error is a missing or repeated field, or a value that does not fit its field. With exit codes 0 and 1, the output can quote the request and the policy, so never put the key in either.
 
-The EIP-712 domain name is the token's ERC-20 name. The policy pins it per token (`tokens[address].name`); without it, only `TwoFactorToken` is accepted. A name in a request alone is never trusted. A token may have at most 80 decimals, as in ethers.
+The EIP-712 domain name is the token's ERC-20 name. The policy pins it per token (`tokens[address].name`); without it, only `TwoFactorToken` is accepted. A name in a request alone is never trusted. A policy that lists the token twice, with keys that differ only in case, is refused. A token may have at most 80 decimals, as in ethers.
 
 ## Results
 

@@ -170,6 +170,37 @@ test('a token pinned with a name accepts that domain name, and the digest uses i
 test('the domain name comes from the policy, never from the request alone', () => {
   assert.match(validateRequest(transfer(), namedPolicy).errors.join(' '), /domain\.name must be E202FA Token/);
   assert.match(validateRequest(namedTransfer(), policy).errors.join(' '), /domain\.name must be TwoFactorToken/);
+  // The contract is listed without a token entry, and only another chain pins the name.
+  const elsewhere = { now: NOW, chains: { 1: namedPolicy.chains[CHAIN], [CHAIN]: { contracts: [CONTRACT] } } };
+  assert.deepEqual(validateRequest(namedTransfer(), elsewhere).errors, ['domain.name must be TwoFactorToken']);
+});
+
+// The same address as CONTRACT, in upper case: token keys are compared without their case.
+const UPPER = '0x' + CONTRACT.slice(2).toUpperCase();
+
+test('a token key in another case gives the name', () => {
+  const tokens = { [UPPER]: namedPolicy.chains[CHAIN].tokens[CONTRACT] };
+  const upper = { now: NOW, chains: { [CHAIN]: { contracts: [CONTRACT], tokens } } };
+  assert.deepEqual(validateRequest(namedTransfer(), upper).errors, []);
+});
+
+test('a policy that lists the token twice is refused, in either order', () => {
+  const named = { name: NAMED, symbol: 'E202FA', decimals: 18 };
+  const plain = { symbol: 'T2F', decimals: 6 };
+  for (const tokens of [{ [CONTRACT]: named, [UPPER]: plain }, { [UPPER]: plain, [CONTRACT]: named }]) {
+    const twice = { now: NOW, chains: { [CHAIN]: { contracts: [CONTRACT], tokens } } };
+    for (const request of [transfer(), namedTransfer()]) {
+      const out = signRequest(request, twice, DEVICE_KEY);
+      assert.deepEqual(out, { ok: false, errors: ['the policy lists this token more than once'] });
+    }
+  }
+  // Two equal entries count too, and for every type. One entry on each of two chains does not.
+  const equal = { now: NOW, chains: { [CHAIN]: { contracts: [CONTRACT], tokens: { [CONTRACT]: named, [UPPER]: named } } } };
+  for (const primaryType of ['SecureTransfer', 'Enroll']) {
+    assert.equal(validateRequest({ ...namedTransfer(), primaryType }, equal).errors[0], 'the policy lists this token more than once');
+  }
+  const twoChains = { now: NOW, chains: { 1: namedPolicy.chains[CHAIN], ...namedPolicy.chains } };
+  assert.deepEqual(validateRequest(namedTransfer(), twoChains).errors, []);
 });
 
 test('values of the wrong type return errors and never throw', () => {

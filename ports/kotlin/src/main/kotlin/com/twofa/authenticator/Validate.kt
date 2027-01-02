@@ -8,7 +8,8 @@ val UINT256_MAX: BigInteger = BigInteger.ONE.shiftLeft(256).subtract(BigInteger.
 /** JavaScript's Number.MAX_SAFE_INTEGER. Larger JSON numbers are rejected, as in the JS and Rust cores. */
 const val MAX_SAFE_INTEGER: Long = (1L shl 53) - 1
 
-private val CANONICAL_DECIMAL = Regex("^(0|[1-9][0-9]*)$")
+/** At most the 78 digits of UINT256_MAX: converting a long string is slow, so its length is checked first. */
+private val CANONICAL_DECIMAL = Regex("^(0|[1-9][0-9]{0,77})$")
 
 /**
  * Accepts a safe integer, or a canonical decimal string, as the JS and Rust cores do.
@@ -87,9 +88,10 @@ fun validate(request: Any?, policy: Policy): ValidationResult {
         val chain = parseUint(domain["chainId"])?.toString()
         val policyChain = chain?.let { policy.chains[it] }
         verifying = (domain["verifyingContract"] as? String)?.let { parseAddress(it) }
-        val token = if (policyChain != null && verifying != null) tokenFor(policyChain, checksumAddress(verifying)) else null
-        domainName = token?.name ?: DOMAIN_NAME
-        if (domain["name"] != domainName) errors.add("domain.name must be $domainName")
+        val listed = if (policyChain != null && verifying != null) tokensFor(policyChain, checksumAddress(verifying)) else emptyList()
+        domainName = listed.firstOrNull()?.name ?: DOMAIN_NAME
+        if (listed.size > 1) errors.add("the policy lists this token more than once")
+        else if (domain["name"] != domainName) errors.add("domain.name must be $domainName")
         if (domain["version"] != DOMAIN_VERSION) errors.add("domain.version must be $DOMAIN_VERSION")
         if (chain != null && policyChain != null) {
             chainKey = chain

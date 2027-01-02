@@ -26,6 +26,9 @@ fn uint256_max() -> BigUint {
     (BigUint::from(1u8) << 256u32) - BigUint::from(1u8)
 }
 
+/// Decimal digits of the largest uint256.
+const MAX_DIGITS: usize = 78;
+
 /// JavaScript's Number.MAX_SAFE_INTEGER. Larger JSON numbers are rejected, as in the JS core.
 const MAX_SAFE_INTEGER: u64 = (1u64 << 53) - 1;
 
@@ -202,7 +205,8 @@ fn parse_uint(v: &Value) -> Option<BigUint> {
         Value::String(s) => {
             let canonical = s == "0" || (s.as_bytes().first().map_or(false, |c| (b'1'..=b'9').contains(c))
                 && s.bytes().all(|c| c.is_ascii_digit()));
-            if !canonical {
+            // Converting a long string is slow, so its length is checked first.
+            if !canonical || s.len() > MAX_DIGITS {
                 return None;
             }
             BigUint::parse_bytes(s.as_bytes(), 10)?
@@ -341,11 +345,13 @@ pub fn validate(request: &Value, policy: &Policy) -> Result<Validated, Vec<Strin
             let chain = d.get("chainId").and_then(parse_uint).map(|n| to_dec(&n));
             let policy_chain = chain.as_ref().and_then(|k| policy.chains.get(k));
             verifying = d.get("verifyingContract").and_then(Value::as_str).and_then(parse_address);
-            let token = policy_chain.zip(verifying).and_then(|(c, a)| token_for(c, &checksum_address(&a)));
-            if let Some(name) = token.and_then(|t| t.name.clone()) {
+            let listed = policy_chain.zip(verifying).map_or(Vec::new(), |(c, a)| tokens_for(c, &checksum_address(&a)));
+            if let Some(name) = listed.first().and_then(|t| t.name.clone()) {
                 domain_name = name;
             }
-            if d.get("name").and_then(Value::as_str) != Some(domain_name.as_str()) {
+            if listed.len() > 1 {
+                errors.push("the policy lists this token more than once".to_string());
+            } else if d.get("name").and_then(Value::as_str) != Some(domain_name.as_str()) {
                 errors.push(format!("domain.name must be {domain_name}"));
             }
             if d.get("version") != Some(&Value::String(DOMAIN_VERSION.to_string())) {
@@ -453,7 +459,7 @@ pub fn summarize(v: &Validated, policy: &Policy) -> Result<Vec<String>, String> 
         "SecureTransfer" => {
             let contract = checksum_address(&v.verifying_contract);
             let amount = f["amount"].as_uint().expect("uint");
-            match token_for(chain, &contract) {
+            match tokens_for(chain, &contract).first() {
                 Some(t) if t.decimals > MAX_DECIMALS => {
                     return Err(format!("token decimals must be between 0 and {MAX_DECIMALS}"));
                 }
@@ -498,13 +504,15 @@ pub fn summarize(v: &Validated, policy: &Policy) -> Result<Vec<String>, String> 
     Ok(lines)
 }
 
-fn token_for<'a>(chain: &'a ChainPolicy, contract: &str) -> Option<&'a TokenMeta> {
+/// The policy's entries for a token. Keys are compared case-insensitively. `validate` refuses more than one.
+fn tokens_for<'a>(chain: &'a ChainPolicy, contract: &str) -> Vec<&'a TokenMeta> {
     let want = contract.to_ascii_lowercase();
     chain
         .tokens
         .iter()
-        .find(|(k, _)| k.to_ascii_lowercase() == want)
+        .filter(|(k, _)| k.to_ascii_lowercase() == want)
         .map(|(_, t)| t)
+        .collect()
 }
 
 // ---------- EIP-712 ----------

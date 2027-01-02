@@ -99,9 +99,10 @@ export function validateRequest(request, policy) {
     if (keys !== 'chainId,name,verifyingContract,version') fail(`domain fields must be exactly name, version, chainId, verifyingContract (got ${keys})`);
     const chainId = toUint(domain.chainId);
     const chain = chainId !== null ? policy.chains[chainId.toString()] : undefined;
-    const token = chain && isAddress(domain.verifyingContract) ? tokenFor(chain, domain.verifyingContract) : undefined;
-    const name = token?.name ?? DOMAIN_NAME;
-    if (domain.name !== name) fail(`domain.name must be ${name}`);
+    const listed = chain && isAddress(domain.verifyingContract) ? tokenKeys(chain, domain.verifyingContract) : [];
+    const name = (listed.length > 0 ? chain.tokens[listed[0]]?.name : undefined) ?? DOMAIN_NAME;
+    if (listed.length > 1) fail('the policy lists this token more than once');
+    else if (domain.name !== name) fail(`domain.name must be ${name}`);
     if (domain.version !== DOMAIN_VERSION) fail(`domain.version must be ${DOMAIN_VERSION}`);
     if (!chain) fail(`chainId ${show(domain.chainId)} is not on the allowlist`);
     else if (!isAddress(domain.verifyingContract) || !chain.contracts.map((a) => a.toLowerCase()).includes(domain.verifyingContract.toLowerCase())) {
@@ -124,11 +125,16 @@ export function validateRequest(request, policy) {
   return { ok: errors.length === 0, errors, value };
 }
 
+/** The policy's keys for a token, compared case-insensitively. A valid policy has at most one. */
+function tokenKeys(chain, address) {
+  const want = address.toLowerCase();
+  return Object.keys(chain.tokens ?? {}).filter((k) => k.toLowerCase() === want);
+}
+
 /** Token metadata lookup. Keys are compared case-insensitively. Returns undefined if the token is not listed. */
 export function tokenFor(chain, address) {
-  const want = address.toLowerCase();
-  const key = Object.keys(chain.tokens ?? {}).find((k) => k.toLowerCase() === want);
-  return key ? chain.tokens[key] : undefined;
+  const [key] = tokenKeys(chain, address);
+  return key === undefined ? undefined : chain.tokens[key];
 }
 
 /**

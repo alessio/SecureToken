@@ -391,8 +391,8 @@ class ForgeTest(unittest.TestCase):
 class NodeTestTest(unittest.TestCase):
     """Test case 4: TAP and the spec reporter give the same counts; the last summary wins."""
 
-    # The passing fixtures are authenticator-core's 46-test run (P3.0b, #193); the failing ones have 36.
-    PASSING = {"exit": 0, "tests": 46, "pass": 46, "fail": 0, "cancelled": 0, "skipped": 0,
+    # The passing fixtures are authenticator-core's 48-test run (D6f, #207); the failing ones have 36.
+    PASSING = {"exit": 0, "tests": 48, "pass": 48, "fail": 0, "cancelled": 0, "skipped": 0,
                "todo": 0, "failing": []}
     FAILING = {"exit": 1, "tests": 36, "pass": 33, "fail": 3, "cancelled": 0, "skipped": 0,
                "todo": 0, "failing": [
@@ -546,12 +546,12 @@ class SolcCompileTest(unittest.TestCase):
 class CargoTest(unittest.TestCase):
     """Test case 5: every `test result:` line is summed."""
 
-    def test_six_result_lines_sum_to_nineteen(self):
+    def test_six_result_lines_sum_to_twenty_one(self):
         text = fixture("cargo_pass.txt")
         self.assertEqual(text.count("test result: "), 6)
         result = parse("cargo", text, 0)
         self.assertEqual(result.compared,
-                         {"exit": 0, "passed": 19, "failed": 0, "ignored": 0, "failing": []})
+                         {"exit": 0, "passed": 21, "failed": 0, "ignored": 0, "failing": []})
         self.assertEqual(result.info, {"targets": 6, "measured": 0, "filtered_out": 0})
 
     def test_failed_lines_add_their_failures(self):
@@ -570,7 +570,7 @@ class CargoTest(unittest.TestCase):
 class KotlinTest(unittest.TestCase):
     def test_passing_fixture(self):
         self.assertEqual(parse("kotlin", fixture("kotlin_pass.txt"), 0).compared,
-                         {"exit": 0, "passed": 68, "failed": 0, "failing": []})
+                         {"exit": 0, "passed": 73, "failed": 0, "failing": []})
 
     def test_failing_fixture(self):
         self.assertEqual(parse("kotlin", fixture("kotlin_fail.txt"), 1).compared, {
@@ -581,7 +581,7 @@ class KotlinTest(unittest.TestCase):
 
     def test_the_last_summary_wins(self):
         text = "passed=1 failed=0\n" + fixture("kotlin_pass.txt")
-        self.assertEqual(parse("kotlin", text, 0).compared["passed"], 68)
+        self.assertEqual(parse("kotlin", text, 0).compared["passed"], 73)
 
     def test_a_count_that_disagrees_with_the_fail_lines_is_unparsed(self):
         text = "FAIL formatUnits 1.5 \npassed=39 failed=2\n"
