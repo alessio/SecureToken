@@ -194,6 +194,13 @@ test('a policy that lists the token twice is refused, in either order', () => {
       assert.deepEqual(out, { ok: false, errors: ['the policy lists this token more than once'] });
     }
   }
+  // Two equal entries count too, and for every type. One entry on each of two chains does not.
+  const equal = { now: NOW, chains: { [CHAIN]: { contracts: [CONTRACT], tokens: { [CONTRACT]: named, [UPPER]: named } } } };
+  for (const primaryType of ['SecureTransfer', 'Enroll']) {
+    assert.equal(validateRequest({ ...namedTransfer(), primaryType }, equal).errors[0], 'the policy lists this token more than once');
+  }
+  const twoChains = { now: NOW, chains: { 1: namedPolicy.chains[CHAIN], ...namedPolicy.chains } };
+  assert.deepEqual(validateRequest(namedTransfer(), twoChains).errors, []);
 });
 
 test('values of the wrong type return errors and never throw', () => {

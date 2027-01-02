@@ -139,10 +139,18 @@ fun main(args: Array<String>) {
         "11155111" to ChainPolicy(listOf(token), emptyMap())))
     check("a name that only the request gives refused", listOf(tokenPolicy(null), elsewhere).all {
         errors(transfer("E202FA Token"), it) == listOf("domain.name must be TwoFactorToken") })
+    // A token listed twice (#207).
     val twice = Policy(1000L, mapOf("11155111" to ChainPolicy(listOf(token), mapOf(
         token to TokenMeta("E202FA", 18, "E202FA Token"), token.toLowerCase() to TokenMeta("T2F", 6)))))
     check("a token listed twice in the policy refused", listOf(DOMAIN_NAME, "E202FA Token").all {
         errors(transfer(it), twice) == listOf("the policy lists this token more than once") })
+    // Two equal entries count too, and for every type. One entry on each of two chains does not.
+    val one = tokenPolicy("E202FA Token").chains.getValue("11155111")
+    val equal = Policy(1000L, mapOf("11155111" to ChainPolicy(one.contracts, one.tokens + (token to one.tokens.values.first()))))
+    check("two equal entries of a token refused for every type", listOf("SecureTransfer", "Enroll").all {
+        errors(transfer("E202FA Token", it), equal)?.first() == "the policy lists this token more than once" })
+    check("a token listed once on each of two chains accepted",
+        signRequest(transfer("E202FA Token"), Policy(1000L, mapOf("1" to one, "11155111" to one)), key) is SignResult.Ok)
     check("the largest uint256 accepted and the next number refused",
         parseUint(UINT256_MAX.toString()) == UINT256_MAX && parseUint(UINT256_MAX.add(BigInteger.ONE).toString()) == null)
     // Converting these digits takes many times as long as the limit here (#207).

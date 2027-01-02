@@ -124,6 +124,19 @@ fn a_policy_that_lists_the_token_twice_is_refused() {
     for name in ["TwoFactorToken", "E202FA Token"] {
         assert_eq!(sign_request(&token_transfer(name), &twice, KEY).unwrap_err(), ["the policy lists this token more than once"]);
     }
+    // Two equal entries count too, and for every type. One entry on each of two chains does not.
+    let mut equal = token_policy(json!("E202FA Token"), 18);
+    let chain = equal.chains["11155111"].clone();
+    equal.chains.insert("1".to_string(), chain);
+    assert!(validate(&token_transfer("E202FA Token"), &equal).is_ok());
+    let tokens = &mut equal.chains.get_mut("11155111").unwrap().tokens;
+    let same = tokens.values().next().unwrap().clone();
+    tokens.insert("0x2d348c6b6fbf4c98e18229595761d6c97b97a856".to_string(), same);
+    for primary_type in ["SecureTransfer", "Enroll"] {
+        let mut request = token_transfer("E202FA Token");
+        request["primaryType"] = json!(primary_type);
+        assert_eq!(validate(&request, &equal).err().unwrap()[0], "the policy lists this token more than once");
+    }
 }
 
 #[test]
@@ -139,7 +152,7 @@ fn a_number_has_at_most_the_78_digits_of_the_largest_uint256() {
     assert_eq!(errors(&limit.to_string()), refused);
     // Converting these digits takes many times as long as the limit here (#207).
     let start = std::time::Instant::now();
-    assert_eq!(errors(&"9".repeat(1_000_000)), refused);
+    assert_eq!(errors(&"9".repeat(2_000_000)), refused);
     assert!(start.elapsed() < std::time::Duration::from_secs(2), "took {:?}", start.elapsed());
 }
 
